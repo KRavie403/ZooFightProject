@@ -230,6 +230,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 주체가 아이템일때
         else if (component.GetComponent<Items>() != null) 
         {
+            // 아이템 효과는 맞은 플레이어 본인의 클라이언트에서만 적용한다
+            // (각 클라이언트가 아이템 동작을 똑같이 재생하므로, 다른 클라이언트의 캐릭터에는 적용하지 않는다)
+            // 효과로 바뀐 위치와 상태는 본인 클라이언트의 이동 동기화로 전달된다
+            if (Gamemanager.Inst.currentPlayer != this) return;
+
             Items item = component.GetComponent<Items>();
             switch (item.myCode)
             {

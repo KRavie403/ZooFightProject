@@ -24,7 +24,7 @@
 | ID | 위치 | 내용 | 근거 | 상태 |
 |---|---|---|---|---|
 | KI-001 | `Gamemanager.cs:98-150` | `RedTeamPlayers`, `BlueTeamPlayers`, `SpawnObject`, `ActiveObjects` 등의 Dictionary를 생성하는 코드가 없다(public이지만 Unity는 Dictionary를 직렬화하지 않는다). `GetTeam(...).Add`, `Refresh*`, `PlayerIdToGetPlayerController` 등에서 NRE가 발생한다 | 재확인 | 미수정 |
-| KI-002 | `EffectSystem/Effectmanager.cs` + 씬 배치 | `EffectManager`가 빌드 씬에 없다(TestScenes/ScriptTest에만 있다). `PlayerController.cs:1390,1423`, `Item_Bomb.cs:96`, `Item_BlockChangeScroll.cs:72`의 `EffectManager.Inst.effectPool`이 자동 생성된 빈 인스턴스를 가리키므로 null일 가능성이 높다 | 분석 / NRE 발생은 추정 | 미수정 |
+| KI-002 | `EffectSystem/Effectmanager.cs` + 씬 배치 | GameScene에 `EffectManager` 프리팹 인스턴스를 배치했고, `EffectPool`에 `E_Bomb_Explose`, `E_BlockChangeScroll`, `E_IncreseStatus`, `E_DecreseStatus`를 등록했다. 남은 문제: `E_BananaTrap`, `E_CurseScroll`, `E_CharacterDamaged`, `E_PowerDrink` 등은 이펙트 프리팹이 없어서 `GetEffectObject`가 null을 반환한다(`PlayerController.cs` 기절/키 반전, `Item_PowerDrink.cs`는 null 검사 없이 사용). `EffectManager`가 `base.Awake()`를 호출하지 않으므로 DDOL이 아니고 씬마다 새로 생성된다(KI-060) | 분석 | 일부 수정 |
 | KI-003 | `Server/World/WorldManager.cs:451-453` | 게임 타이머가 끝나면 시간 종료 메시지가 아니라 `GameStartMessage`를 보낸다. `GameTimeOver` case도 `GameTimerMessage`로 파싱한다(`:536`) | 재확인 | 미수정 |
 | KI-004 | `Server/BackEnd/BackendGameData.cs:145-149` | `action?.Invoke()`가 `#if DEBUG \|\| UNITY_EDITOR` 안에 있어서 릴리스 빌드에서는 저장 완료 콜백이 실행되지 않는다 | 재확인 | 미수정 |
 | KI-005 | `Server/BackEnd/BackEndMatchManager.cs:875-876` | `FirstOrDefault` 결과가 null일 수 있는데 `result.Equals(...)`를 호출해 NRE가 난다 | 재확인 | 미수정 |

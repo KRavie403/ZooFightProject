@@ -13618,7 +13618,7 @@ MonoBehaviour:
   myType: 0
   myObjectId: 0
   Value1: 0
-  Value2: 0
+  Value2: 5
   Value3: 3
   Value4: 2
   Value5: 5
@@ -34421,6 +34421,64 @@ ParticleSystemRenderer:
   m_MeshWeighting2: 1
   m_MeshWeighting3: 1
   m_MaskInteraction: 0
+--- !u!1001 &1987650001
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2977962954200985373, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: m_Name
+      value: EffectManager
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.size
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[0].prefab
+      value: 
+      objectReference: {fileID: 8352704850617347707, guid: 9828142d6e92fca4494341978312e979, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[0].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[1].prefab
+      value: 
+      objectReference: {fileID: 4902877850562569092, guid: 88ab27fe57408484eb647377f2c893ef, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[1].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[2].prefab
+      value: 
+      objectReference: {fileID: 7904738960617721181, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[2].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[3].prefab
+      value: 
+      objectReference: {fileID: 6971238383044317469, guid: 26b99f5809a2a9744b954796bc9858b1, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[3].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+--- !u!4 &1987650002 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6257753815743365643, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+  m_PrefabInstance: {fileID: 1987650001}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -34469,3 +34527,4 @@ SceneRoots:
   - {fileID: 732876409}
   - {fileID: 1340243207}
   - {fileID: 1052995133}
+  - {fileID: 1987650002}

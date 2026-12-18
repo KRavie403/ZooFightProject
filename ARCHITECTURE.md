@@ -37,10 +37,10 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 |---|---|
 | **LoginScene** | `BackEndServerManager` + `BackEndMatchManager` + `SendQueueMgr`(한 GameObject), `Dispatcher`, `DataParser`, `Gamemanager`, `AudioManager`, `KeyController`, `SettingsController`, `GraphicManager`, `ResolutionManager`, `UIManager`, `MenuUI`, `ConnectionUI`, `LoadingManager`, `Login`/`RegisterAccount`/`FindID`/`FindPW` |
 | **MainMenuScene** | `MainMenuManager`(+ partial `RoomUI`), `MainMenuScenario`, `UserInfo`, `UserNickname`, `TabUI`, `CharacterSwitcher`, `CameraSwitch`, `LoadingProgress`, `LoadingProgressManager` |
-| **GameScene** | `Gamemanager`, `WorldManager`, `BlockManager`, `MapManager`, `MapInfo`, `InputManager`, `ClientInputManager`, `ItemSystem`, `HitScan`, `BattleSystems`, `RouteMaker`, `ObjectPoolingManager`, `VictoryDecision`, `GameSceneManager`, `ItemIconUI`, `MiinimapUI`, `CameraController`, `LoadResultUI`, `ResultUI`, `MenuUI`, 테스트용 `EffTest`·`efftest2`·`ScreenEffectScaler` |
+| **GameScene** | `Gamemanager`, `WorldManager`, `BlockManager`, `MapManager`, `MapInfo`, `InputManager`, `ClientInputManager`, `ItemSystem`, `HitScan`, `BattleSystems`, `RouteMaker`, `ObjectPoolingManager`, `EffectManager`(`Resources/ManagerObjs/EffectManager` 프리팹 인스턴스), `VictoryDecision`, `GameSceneManager`, `ItemIconUI`, `MiinimapUI`, `CameraController`, `LoadResultUI`, `ResultUI`, `MenuUI`, 테스트용 `EffTest`·`efftest2`·`ScreenEffectScaler` |
 | 공통 | `SoundPool`, `StyledText` |
 
-- **빌드 씬 어디에도 없는 매니저:** `EffectManager`(TestScenes/ScriptTest에만 있다), `Clientmanager`, `StyleManager`, `Soundmanager`, `AudioBootStrapper`, `Lightmanager`, `BackendManager`(TestServer에만 있다).
+- **빌드 씬 어디에도 없는 매니저:** `Clientmanager`, `StyleManager`, `Soundmanager`, `AudioBootStrapper`, `Lightmanager`, `BackendManager`(TestServer에만 있다).
   - 이 중 `Singleton<T>` 파생 클래스에 접근하면 빈 인스턴스가 자동 생성된다.
 - **`PlayerController`는 씬에 없다.** `WorldManager.playerPrefeb[]` 프리팹(`Player` 컴포넌트와 함께)을 런타임에 생성한다.
 - `LobbyScene`, `LoadingScene`, `GameResultScene`, `CreditScene`은 빌드 씬이 아니다. 다만 코드에 이 씬 이름 문자열이 남아 있다(`Gamemanager`의 `READY`/`RESULT`/`CREDIT` 상수, `LoadingManager`).
@@ -151,12 +151,13 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 6-3. 아이템 (`ItemSystem/`)
 - `Items`(현재 사용하는 베이스)를 `Item_*` 12종이 상속한다. `ItemProperty`가 `Value1~5`, `ItemCode`, `EffectCode`, `SoundCode`를 가진다.
 - `ItemSystem`(`Singleton`)이 Inspector 리스트로 `ItemKeys[ItemCode]`를 구성한다. `GiveItem`은 `ObjectPoolingManager.GetObject<Items>(prefab.name)`으로 생성한다.
-- 효과 적용: `PlayerController.Hit`(`IHitScanTarget`)가 `item.myCode`로 `switch`해 `GetComponent<Item_X>().ValueN`을 읽는다.
+- 효과 적용: `PlayerController.Hit`(`IHitScanTarget`)가 `item.myCode`로 `switch`해 `GetComponent<Item_X>().ValueN`을 읽는다. 아이템 효과는 맞은 플레이어 본인의 클라이언트(`Gamemanager.Inst.currentPlayer == this`)에서만 적용한다.
+- 명중 검사: 아이템이 `Items.ScanHitTarget(range)`를 호출한다. `HitScan`으로 찾은 플레이어 중 사용자 본인과 같은 팀을 빼고, 적 팀 첫 대상에 대해 `IHitScanner.AddTarget`/`Hit`를 호출한다. 현재 Bomb, BananaTrap만 사용한다.
 - 사거리 표시: `RangeViewer`/`RangeArc`/`RangeCircle`. 투사체 경로: `BattleSystems/RouteMaker`(`Route_Arc`, `Route_Straight`)
 - `ItemBase`/`TestItem`은 이전 구조이며 현재 흐름에서 쓰지 않는다.
 
 ### 6-4. 전투 판정 (`BattleSystems/`)
-- `HitScan`(`Singleton`): 오버랩 스캔을 하고 `IHitScanTarget.Hit`를 호출한다. `Team`, `ScanType` 등의 enum과 인터페이스도 이 파일에 있다.
+- `HitScan`(`Singleton`): 오버랩 스캔을 하고 스캐너의 `IHitScanner.AddTarget`에 대상을 넘긴다. 팀 구분과 `Hit()` 호출은 하지 않는다(아이템은 `Items.ScanHitTarget`에서 처리). `Team`, `ScanType` 등의 enum과 인터페이스도 이 파일에 있다.
 - `HitScanner`: 아이템별 스캐너 컴포넌트
 
 ### 6-5. 퍼즐과 맵 (`PuzzleSystem/`, `BattleSystems/`)
@@ -176,7 +177,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | 시스템 | 실제 사용 경로 | 비고 |
 |---|---|---|
 | 사운드 | `AudioManager`(LoginScene, DDOL): 씬 이름과 같은 이름의 BGM 클립을 재생하고, SFX 배열 4개를 가진다. 설정은 `persistentDataPath/audioSettings.json`에 저장한다 | `Soundmanager`, `AudioBootStrapper`, `CloneSpeaker`는 사용하지 않는다. `SoundPool`/`LoginSoundSpeaker`는 UI 클릭음을 낸다 |
-| 이펙트 | `EffectManager.Inst` → `EffectPool`(`ObjectPoolingManager` 위임) → `EffectPlayer`, `EffectCode`로 식별 | `EffectManager`가 빌드 씬에 없다(KNOWN_ISSUES 참고) |
+| 이펙트 | `EffectManager.Inst` → `EffectPool`(`ObjectPoolingManager` 위임) → `EffectPlayer`, `EffectCode`로 식별 | GameScene에만 배치. 풀에 등록된 이펙트는 4종뿐이다(KNOWN_ISSUES KI-002) |
 | 풀링 | `ObjectPoolingManager.instance`(GameScene): prefab 이름을 키로 쓰고, Inspector 리스트로 `Awake`에서 미리 생성한다 | 이펙트와 아이템만 사용한다 |
 | UI | 씬마다 매니저가 따로 있다(`GameSceneManager`, `MainMenuManager`, `LoadResultUI`/`ResultUI`). 공통 설정은 `SettingsController`(ESC 패널), `GraphicManager`(PlayerPrefs `DisplayMode`/`ResolutionIndex`/`Brightness`, Win32 P/Invoke), `KeyController` | `UIManager`는 대부분 주석 처리되어 있다 |
 | 텍스트 스타일 | `StyledText` → `StyleManager` → `FontStyleData`(SO) | `StyleManager`가 씬에 없다 |

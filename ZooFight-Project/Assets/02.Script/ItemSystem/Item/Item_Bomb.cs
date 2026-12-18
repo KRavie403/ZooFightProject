@@ -78,6 +78,16 @@ public class Item_Bomb : Items ,IHitScanner
         base.Update();
 
     }
+
+    public override void Initate(List<float> Values, PlayerController player)
+    {
+        base.Initate(Values, player);
+
+        // 풀에서 재사용될 때 이전 명중 정보 초기화
+        isHit = false;
+        myTarget = null;
+    }
+
     public void BombSetting(Vector3 pos)
     {
         //ItemAction = BombActive(pos);
@@ -142,7 +152,7 @@ public class Item_Bomb : Items ,IHitScanner
             //    isDone = false;
             //}
 
-            HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
+            ScanHitTarget(0.5f);
 
             if (isHit)
             {
