@@ -123,6 +123,23 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 - **[확인]** 메시지 체계는 `Protocol`(`Protocol.Type` + `Message` 상속)과 `DataScripts`(`DataTypes` + `BasicData` 상속) 두 가지가 공존한다.
   - **[제안]** 새 메시지를 어느 체계에 추가할지 팀이 결정해야 한다. 결정 전에는 같은 기능의 기존 메시지가 쓰는 체계를 따른다.
 - **[신규]** 새 메시지를 추가할 때는 송신 지점, 수신 `switch`의 case, 자기 메시지 무시 여부, 호스트 전용 여부를 함께 구현하고 PR에 적는다.
+- **[확인]** 수신 단계별 필터:
+  | 단계 | 처리 |
+  |---|---|
+  | `PrevGameMessage` | `AIPlayerInfo`, `LoadRoomScene`, `LoadGameScene`을 처리하고 `true`를 반환하면 이후 단계로 넘기지 않는다 |
+  | `OnMatchRelay` | `WorldManager.Inst`나 `BlockManager.instance`가 없으면 버린다 |
+  | `WorldManager.OnRecieve`, `BlockManager.OnRecieve` | 비호스트는 `args.From.SessionId == myPlayerIndex`(자기 메시지)를 버린다. **호스트는 자기 메시지도 처리한다** |
+  - 따라서 호스트에서도 자기 메시지를 무시해야 하는 처리는 case 안에서 다시 확인한다. 기존 방식: `BackEndMatchManager.IsMySessionId(session)`, `args.From.SessionId == Backend.Match.GetMySessionId()`, 메시지의 `playerSession`/`playerId` 비교
+- **[확인]** `WorldManager.OnRecieve`는 한 메시지를 `Protocol.Message`와 `DataScripts.BasicData`로 각각 역직렬화하고 두 `switch`를 모두 실행한다. 두 enum은 번호가 겹친다(예: `DataTypes.BlockData`(3) = `Protocol.Type.PlayerAttack`(3)).
+  - **[신규]** 새 메시지를 추가하거나 기존 메시지를 송신하기 시작할 때, 그 번호가 다른 체계의 case에서 어떻게 처리되는지 확인한다. 겹치면 사용자에게 알린다.
+  - 블록 이동은 이 충돌 때문에 `DataScripts.BlockData` 대신 `Protocol.BlockMoveMessage`/`BlockNoMove`를 쓴다.
+- **[확인]** 호스트가 서버를 거치지 않고 처리하는 입력은 `BackEndMatchManager.AddMsgToLocalQueue(KeyMessage)` → `WorldManager.OnRecieveForLocal`로 처리한다. 호스트가 아니거나 큐가 없으면 넣지 않는다.
+- **[확인]** 원격 데이터 적용 방식:
+  - 원격 캐릭터: 받은 위치를 `curNetPos`에 저장하고 Lerp로 따라간다.
+  - 블록: 블록을 잡은 클라이언트가 이동 후 `BlockMoveMessage`, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `BlockManager.GetBlockDict()`에서 `blockId`로 찾아 `BlockObject.ApplyNetworkPosition`을 호출한다. 이 클라이언트가 잡고 있는 블록은 수신 값을 무시한다.
+  - **[신규]** 새 동기화도 같은 방식을 쓴다. 권한을 가진 쪽만 보내고, 받은 쪽은 목표값으로 저장해 적용한다. 받은 ID와 인덱스는 `TryGetValue`나 범위 검사 뒤에 쓴다(7장).
+- **[확인]** 인게임 메시지의 ID 값은 모든 클라이언트에서 같은 값이어야 한다. 블록 ID는 맵 데이터의 `blockNum`(현재 맵 기준 0~1201)이므로 `byte`에 담을 수 없다.
+  - **[신규]** 새 메시지의 ID 필드는 실제 값의 범위를 확인하고 타입을 정한다.
 
 ### 4-4. 입력과 물리
 - **[확인]** 입력은 레거시 `UnityEngine.Input`을 쓴다. 키 매핑은 `KeySetting.keys[KeyAction.X]`로 조회하고, `ClientInputManager`가 `Gamemanager.Inst.currentPlayer`를 조작한다.

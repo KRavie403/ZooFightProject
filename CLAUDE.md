@@ -231,3 +231,41 @@ AI가 뒤끝 연동 코드를 다룰 때 지켜야 할 원칙이다. 코드 작�
 - 서버 연동 코드를 바꾼 뒤에는 정적 확인(호출 순서, 콜백 성공/실패 분기, 콜백 안의 Unity API 사용 위치)까지만 AI가 하고, 실제 동작은 사용자 확인 항목으로 보고한다.
 - 사용자에게 서버 테스트를 요청할 때는 어떤 테이블과 어떤 값이 바뀌는지 함께 알린다. 테스트용 계정 사용을 권장한다.
 - SDK 버전 업그레이드는 6장의 패키지 변경과 같은 수준의 승인 대상이다. `UpdateV2`, `FlattenRows`, `Backend.Match` 이벤트 시그니처에 영향이 있을 수 있다.
+
+### 10-6. 기존 네트워크 구조 존중
+
+ZooFight의 모든 서버 통신과 인게임 통신은 뒤끝 SDK를 기반으로 한다. 경로별 코드 규칙은 Convention.md 4-3과 11장에 있다.
+
+**재사용할 기존 구조 (2026-12 확인)**
+
+| 용도 | 사용할 구조 |
+|---|---|
+| 인게임 송신 | `BackEndMatchManager.SendDataToInGame<T>`. `Backend.Match.SendDataToInGameRoom`을 직접 호출하는 곳은 이 메서드 하나뿐이다 |
+| 직렬화 | `DataParser.DataToJsonData` / `ReadJsonData` |
+| 인게임 수신 | `OnMatchRelay` → `PrevGameMessage` → `WorldManager.OnRecieve` → `BlockManager.OnRecieve`. 새 메시지는 이 `switch`들에 case를 추가한다 |
+| 호스트 로컬 처리 | `AddMsgToLocalQueue` → `WorldManager.OnRecieveForLocal` (서버로 보내지 않는다) |
+| 서버 API | 초기화 `BackEndServerManager`, 매치 `BackEndMatchManager`, 유저 데이터 `BackendGameData`, 프로필 `UserInfo` |
+
+- 새 네트워크 기능은 위 구조를 먼저 검색하고 확장한다. 같은 역할의 새 Manager, 송수신 래퍼, 별도 큐를 만들지 않는다.
+- 프로젝트에서 쓰지 않는 통신 수단(Netcode, Photon, Mirror, 소켓, 직접 HTTP 요청 등)을 도입하지 않는다.
+  - `UISystems/ImageLoad.cs`의 `UnityWebRequest`는 URL이 `"서버주소"`로 비어 있고 씬과 프리팹에 연결되지 않은 코드다. 선례로 삼지 않는다.
+  - `NetworkIOSystem/`의 스텁(`NetworkIOmanager` 등)은 동작하는 경로가 아니다. 이 위에 새 구조를 쌓지 않는다.
+- 서버에서 받은 값과 클라이언트 내부 값을 구분한다. 원격 데이터는 목표값으로 저장해 따라가고(`curNetPos`, `BlockObject.ApplyNetworkPosition`), 이 클라이언트가 권한을 가진 오브젝트를 수신 값으로 덮어쓰지 않는다.
+- 앞 요청의 결과가 필요한 로직은 응답 콜백 안에서 진행한다. 응답을 기다리지 않는 기존 흐름(로그인 직후 씬 전환 등)은 그대로 두되, 새 코드의 선례로 삼지 않는다.
+- 중복 요청 방지와 에러 처리는 기존 방식을 따른다(Convention.md 11-5, 11-6). 실패 분기를 지우거나 로그만 남기는 방식으로 바꾸지 않는다.
+
+**변경 전 영향 분석이 필요한 것**
+
+다음을 바꿔야 하면 구현 전에 영향을 정리해 사용자 승인을 받는다(6장의 승인 대상과 같은 수준).
+
+- 메시지 클래스의 필드 이름과 타입, `type` 번호, 직렬화 방식
+- 서버 데이터 구조(테이블, 컬럼, 저장 값의 의미)
+- API 호출 순서, 콜백 처리 구조, 수신 `switch`의 처리 순서
+
+영향 분석에는 다음을 포함한다.
+
+1. 송신 지점과 수신 지점 전체(호스트와 비호스트 각각)
+2. 자기 메시지 에코 처리: 서버는 보낸 클라이언트에게도 다시 보내고, 호스트는 자기 메시지를 필터하지 않는다
+3. `Protocol.Type`과 `DataTypes`의 번호 충돌: `WorldManager.OnRecieve`는 한 메시지를 두 체계로 모두 해석한다
+4. 다른 버전의 클라이언트와 함께 매치에 들어갔을 때의 동작
+5. 같은 역할을 하는 기존 코드와의 충돌(같은 값을 두 곳에서 송신하는지 등)
