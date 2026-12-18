@@ -31,6 +31,9 @@ public class WorldManager : MonoBehaviour
     private Dictionary<SessionId, Player> players;  // (수정필요)
     private Dictionary<int, string> playersList;
     private Dictionary<int, int> playersModelNum;
+    // 세션별로 실제 생성한 캐릭터 모델 번호. 상대가 보낸 모델 번호와 다르면 캐릭터를 교체한다
+    private Dictionary<SessionId, int> spawnedModelNum;
+    private int myModelNum = 0;
     private Dictionary<SessionId, int> playerSessionId;
     private HashSet<SessionId> commanderSessions;
     public GameObject startPointObject;
@@ -248,13 +251,16 @@ public class WorldManager : MonoBehaviour
         players = new Dictionary<SessionId, Player>();
         playersList = new Dictionary<int, string>();
         playersModelNum = new Dictionary<int, int>();
+        spawnedModelNum = new Dictionary<SessionId, int>();
         playerSessionId = new Dictionary<SessionId, int>();
         commanderSessions = new HashSet<SessionId>();
         BackEndMatchManager.GetInstance().SetPlayerSessionList(gamers);
 
         int index = 0;
         int startPointIndex = 0;
+        // 상대의 모델은 아직 모르므로 우선 내 모델로 생성하고, 상대가 보낸 PlayerModelIdMessage로 교체한다
         int modelNum = BackendGameData.Inst.UserGameData.character;
+        myModelNum = modelNum;
         foreach (var sessionId in gamers)
         {
             var teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
@@ -314,17 +320,22 @@ public class WorldManager : MonoBehaviour
 
             index++;
 
-            Logger.Log($"!!num: {index} - modelId: {modelNum}");
-            PlayerModelIdMessage msg = new PlayerModelIdMessage(sessionId, modelNum);
-            Logger.Log("!!msg-modelId: " + msg.modelId);
-            BackEndMatchManager.GetInstance().SendDataToInGame<PlayerModelIdMessage>(msg);
-
             playersList[index] = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
             playerSessionId[sessionId] = index;
             playersModelNum[index] = modelNum;
+            spawnedModelNum[sessionId] = modelNum;
             Logger.Log($"!!playersModelNum[{index}] = {modelNum}");
             Logger.Log($"!!playerSessionId[{sessionId}]: index: {index} - nickname: {playersList[index]}");
         }
+
+        // 프로필 UI는 우선 생성한 모델로 표시 (상대 모델은 메시지를 받으면 갱신)
+        foreach (var pair in playerSessionId)
+        {
+            UpdatePlayerModelUI(pair.Value, playersModelNum[pair.Value]);
+        }
+
+        // 내 모델 번호만 다른 클라이언트에 알린다
+        SendMyModelId();
 
         // 필요없으면 지우기
 #region players 0,3/1,2,4,5 분리
@@ -532,7 +543,8 @@ public class WorldManager : MonoBehaviour
         {
             case Protocol.Type.PlayerModelId:
                 PlayerModelIdMessage modelIdMessage = DataParser.ReadJsonData<PlayerModelIdMessage>(args.BinaryUserData);
-                Debug.Log("!!m" + modelIdMessage.modelId);
+                // 자기 세션의 모델만 알릴 수 있다
+                if (modelIdMessage.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(modelIdMessage);
                 break;
             case Protocol.Type.StartCount:
@@ -553,6 +565,8 @@ public class WorldManager : MonoBehaviour
             case Protocol.Type.GameStart:
                 GameSceneManager.GetInstance().SetStartCount(0, false);
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.InGame);
+                // 상대가 캐릭터를 생성하기 전에 보낸 모델 메시지는 버려지므로, 모두 생성을 마친 시작 시점에 한 번 더 보낸다
+                SendMyModelId();
                 break;
             case Protocol.Type.GameEnd:
                 GameEndMessage endMessage = DataParser.ReadJsonData<GameEndMessage>(args.BinaryUserData);
@@ -820,13 +834,54 @@ public class WorldManager : MonoBehaviour
         //EffectManager.instance.EnableEffect(data.hit_x, data.hit_y, data.hit_z);
     }
 
+    private void SendMyModelId()
+    {
+        if (myPlayerIndex == SessionId.None) return;
+        PlayerModelIdMessage msg = new PlayerModelIdMessage(myPlayerIndex, myModelNum);
+        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerModelIdMessage>(msg);
+    }
+
+    private void UpdatePlayerModelUI(int index, int modelId)
+    {
+        GameSceneManager.GetInstance().SetPlayerProfile(index, playersList[index], modelId);
+        GameSceneManager.GetInstance().GetUser(index, modelId);
+        GameSceneManager.GetInstance().UpdateCharacterUI(index, playersModelNum);
+    }
+
     private void ProcessPlayerData(PlayerModelIdMessage data)
     {
-        int index = playerSessionId[data.playerSession];
+        // 내 캐릭터는 이미 내 모델로 생성했다 (호스트는 자기 메시지도 받는다)
+        if (data.playerSession == Backend.Match.GetMySessionId()) return;
 
-        GameSceneManager.GetInstance().SetPlayerProfile(index, playersList[index], data.modelId);
-        GameSceneManager.GetInstance().GetUser(index, data.modelId);
-        GameSceneManager.GetInstance().UpdateCharacterUI(index, playersModelNum);
+        // 다른 클라이언트가 보낸 값이므로 세션과 모델 번호를 확인한다
+        if (playerSessionId == null || !playerSessionId.TryGetValue(data.playerSession, out int index)) return;
+        if (data.modelId < 0 || data.modelId >= playerPrefeb.Length || playerPrefeb[data.modelId] == null) return;
+
+        playersModelNum[index] = data.modelId;
+        ReplaceRemotePlayerModel(data.playerSession, data.modelId);
+        UpdatePlayerModelUI(index, data.modelId);
+    }
+
+    // 상대 캐릭터를 받은 모델 번호의 프리팹으로 다시 생성한다. players 딕셔너리의 값만 바뀌므로 다른 처리는 그대로 동작한다
+    private void ReplaceRemotePlayerModel(SessionId session, int modelId)
+    {
+        if (spawnedModelNum.TryGetValue(session, out int spawned) && spawned == modelId) return;
+        if (!players.TryGetValue(session, out Player oldPlayer) || oldPlayer == null) return;
+
+        Transform oldTr = oldPlayer.transform;
+        GameObject newObj = Instantiate(playerPrefeb[modelId], oldTr.position, oldTr.rotation, playerPool.transform);
+        Player newPlayer = newObj.GetComponent<Player>();
+        if (newPlayer == null)
+        {
+            Destroy(newObj);
+            return;
+        }
+
+        newPlayer.Initialize(false, session, BackEndMatchManager.GetInstance().GetNickNameBySessionId(session), oldTr.eulerAngles.y);
+        players[session] = newPlayer;
+        spawnedModelNum[session] = modelId;
+
+        Destroy(oldPlayer.gameObject);
     }
 
     // 플레이어 아이템 생성
