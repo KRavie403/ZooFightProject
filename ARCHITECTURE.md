@@ -87,7 +87,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 7. 호스트의 `GameTimer` 코루틴(90초)이 진행된다. 끝나면 `GameTimeOverMessage`를 보내고, 호스트가 받아 `SendGameEndOrder`를 호출한다. 승리 팀이 없으므로(`VictoryTeam = NotSetting`) 팀전 결과는 무승부다.
 
 ### 4-4. 종료
-- 팀 블록이 같은 팀 색의 골대(`VictoryDecision.DecisionTeam`이 같은 트리거: GameScene의 `FinishPoint_Red`/`FinishPoint_Blue`)에 들어가면 그 팀이 이긴다. 판정은 각 클라이언트에서 일어나며 `Gamemanager.IsGameEnd`와 `VictoryTeam`이 설정된다. 이어서 `currentPlayer.WinAction()`, `ClientInputManager.SetGameOver`, `OnGameVictory`가 호출된다.
+- 팀 블록이 같은 팀 색의 골대(`VictoryDecision.DecisionTeam`이 같은 트리거: GameScene의 `FinishPoint_Red`/`FinishPoint_Blue`)에 들어가면 그 팀이 이긴다. 판정은 각 클라이언트에서 일어나며(호스트의 판정만 `GameEnd`로 이어진다), 비호스트가 판정 전에 `GameEnd`를 받으면 `VictoryDecision.ApplyRemoteVictory`가 같은 연출을 재생한다. 판정 시 `Gamemanager.IsGameEnd`와 `VictoryTeam`이 설정된다. 이어서 `currentPlayer.WinAction()`, `ClientInputManager.SetGameOver`, `OnGameVictory`가 호출된다.
 - `GameEnd` 메시지는 호스트만 보낸다(`SendGameEndOrder`에서 `IsHost` 확인). 메시지의 `winnerTeam`(호스트가 판정한 `VictoryTeam`)을 받은 쪽이 `VictoryTeam`에 반영한 뒤 결과를 집계한다. → `ChangeState(Over)` → `MatchGameOver`(결과 화면) → 결과 화면의 나가기 버튼(`MenuUI.ClickQuit`, `Over` 상태일 때) → `WorldManager.OnGameEnd` → `MatchEnd`(결과 업로드, 1회만) → `OnMatchResult` → `ChangeState(Result)` → `OnGameResult`(게임 서버 퇴장) + `ChangeScene("MainMenuScene")`
 - 결과 업로드가 실패해도 `OnMatchResult`에서 `Result` 상태로 바꿔 메인 메뉴로 돌아간다(`Match_InGame_Timeout` 제외).
 
@@ -143,7 +143,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
   - 전환은 `PlayerController` 메서드와 `OnCollisionEnter`(착지)에서 `PlayerSM.ChangeState`로 한다.
   - `Update`에서 `LogicUpdate`를 호출한다. `PhysicsUpdate` 호출은 주석 처리되어 있다.
 - **이동:** `transform.position`을 직접 바꾼다. Rigidbody는 점프 `AddForce`에만 쓴다.
-- **소유 판정:** `Gamemanager.Inst.currentPlayer`와 비교한다(`isOwner`, `isPlayersConrtol`).
+- **소유 판정:** `Gamemanager.Inst.currentPlayer`와 비교한다(`isOwner`, `isPlayersConrtol`). `currentPlayer`는 `WorldManager.SetPlayerInfo`와 `Player.Initialize`(isMe)에서 생성한 내 캐릭터의 `GetComponent<PlayerController>()`로 지정한다. 에디터에서는 `Gamemanager.Start`도 `FindObjectOfType`으로 임시 지정한다.
 
 ### 6-2. 입력 (`EssentialScript/ClientInputSystem/`)
 - `ClientInputManager`(`Singleton`)가 레거시 `Input`으로 `KeySetting.keys[KeyAction]`을 매 프레임 확인하고, `Gamemanager.Inst.currentPlayer`의 `AxisX`/`AxisY`와 행동 메서드를 호출한다.

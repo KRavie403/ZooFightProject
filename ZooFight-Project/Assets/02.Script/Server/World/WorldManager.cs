@@ -290,7 +290,8 @@ public class WorldManager : MonoBehaviour
                 Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(teamType);
 
                 players[sessionId].Initialize(true, myPlayerIndex, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), statringPoints[index].w);
-                Gamemanager.Inst.currentPlayer = FindObjectOfType<PlayerController>();
+                // 방금 생성한 내 캐릭터의 컨트롤러를 지정 (FindObjectOfType은 상대 캐릭터를 반환할 수 있다)
+                Gamemanager.Inst.currentPlayer = player.GetComponent<PlayerController>();
 
                 //cam.EnableListener();   // 내 캐릭터 → 카메라 ON
 
@@ -558,6 +559,8 @@ public class WorldManager : MonoBehaviour
                 Logger.Log("확인: 게임 오버");
                 // 결과 집계(TeamRecord) 전에 호스트가 정한 승리 팀으로 맞춘다
                 Gamemanager.Inst.VictoryTeam = ToVictoryTeam(endMessage.winnerTeam);
+                // 이 클라이언트에서 아직 골 판정이 나지 않았으면 승리 연출만 실행
+                VictoryDecision.ApplyRemoteVictory(Gamemanager.Inst.VictoryTeam);
                 SetGameRecord(endMessage.count, endMessage.sessionList);
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Over);
                 break;

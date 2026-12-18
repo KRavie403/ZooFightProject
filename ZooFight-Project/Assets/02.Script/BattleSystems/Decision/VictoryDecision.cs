@@ -1,5 +1,6 @@
 using BackEnd;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -15,6 +16,36 @@ public class VictoryDecision : MonoBehaviour
 
     // 게임 종료 알림 이벤트 (단순 Action)
     public static event System.Action<Team> OnGameVictory;
+
+    // 씬에 활성화된 골대 목록. 호스트의 GameEnd로 승리 연출을 재생할 때 사용한다
+    static readonly List<VictoryDecision> activeDecisions = new List<VictoryDecision>();
+
+    private void OnEnable() { activeDecisions.Add(this); }
+    private void OnDisable() { activeDecisions.Remove(this); }
+
+    /// <summary>
+    /// 호스트가 보낸 GameEnd로 승리 팀을 받았을 때, 이 클라이언트에서 아직 골 판정이 나지 않았으면 승리 연출만 실행한다.
+    /// 종료 알림(OnGameVictory)은 보내지 않는다.
+    /// </summary>
+    public static void ApplyRemoteVictory(Team winnerTeam)
+    {
+        if (Gamemanager.Inst.IsGameEnd) return;
+        if (winnerTeam != Team.RedTeam && winnerTeam != Team.BlueTeam) return;
+
+        // 같은 팀 골대 중 이펙트가 연결된 것을 우선 사용
+        VictoryDecision target = null;
+        foreach (var decision in activeDecisions)
+        {
+            if (decision == null || decision.DecisionTeam != winnerTeam) continue;
+            if (target == null || (target.victoryEffect == null && decision.victoryEffect != null))
+            {
+                target = decision;
+            }
+        }
+        if (target == null) return;
+
+        target.HandleVictory(winnerTeam, false);
+    }
 
     private void Start() 
     { 
@@ -35,28 +66,32 @@ public class VictoryDecision : MonoBehaviour
 
         if (block.myTeam == DecisionTeam)
         {
-            HandleVictory(block);
+            HandleVictory(block.myTeam, true);
         }
     }
 
-    private void HandleVictory(BlockObject block)
+    // notifyGameEnd: 이 클라이언트의 골 판정이면 true(WorldManager에 종료 알림), 호스트 GameEnd로 재생하면 false
+    private void HandleVictory(Team winnerTeam, bool notifyGameEnd)
     {
         // 게임 종료 정보 저장
         Gamemanager.Inst.IsGameEnd = true;
 
-        Gamemanager.Inst.VictoryTeam = block.myTeam;
+        Gamemanager.Inst.VictoryTeam = winnerTeam;
 
         // 승리/패배 이펙트 가시화
-        ShowResultEffect(block.myTeam);
+        ShowResultEffect(winnerTeam);
 
         // 연출 실행
-        WinnerTeamAction(block.myTeam);
-        LoseTeamAction(block.myTeam);
+        WinnerTeamAction(winnerTeam);
+        LoseTeamAction(winnerTeam);
 
         ClientInputManager.Inst.SetGameOver(true);
 
         // WorldManager에 알림
-        OnGameVictory?.Invoke(block.myTeam);
+        if (notifyGameEnd)
+        {
+            OnGameVictory?.Invoke(winnerTeam);
+        }
     }
 
     private void ShowResultEffect(Team winnerTeam)
@@ -69,6 +104,8 @@ public class VictoryDecision : MonoBehaviour
         if (loseEffect != null)
             loseEffect.SetActive(false);
 
+        // 내 캐릭터가 없으면 팀을 알 수 없으므로 이펙트를 생략 (NRE로 종료 알림이 막히지 않게)
+        if (Gamemanager.Inst.currentPlayer == null) return;
         Team myTeam = Gamemanager.Inst.currentPlayer.myTeam;
         Logger.Log($"myTeam: {myTeam}");
 
@@ -103,7 +140,10 @@ public class VictoryDecision : MonoBehaviour
     {
         //Gamemanager.Inst.GetTeam(WinnerTeam);
         if (winnerTeam == Team.NotSetting) return;
-        Gamemanager.Inst.currentPlayer.WinAction();
+        if (Gamemanager.Inst.currentPlayer != null)
+        {
+            Gamemanager.Inst.currentPlayer.WinAction();
+        }
         //서버 업로드시 사용할 부분
         for (int i = 0; i < Gamemanager.Inst.GetTeamId(winnerTeam).Count; i++)
         {

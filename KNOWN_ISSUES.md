@@ -78,7 +78,7 @@
 | KI-060 | `Singleton.cs` 파생 4종 | `ClientInputManager`, `AudioBootStrapper`, `EffectManager`, `GraphicManager`가 `base.Awake()`를 호출하지 않아서 등록과 중복 제거가 되지 않는다. `GraphicManager`는 DDOL을 직접 호출하므로 중복 인스턴스가 쌓일 수 있다 | 분석 |
 | KI-061 | `Server/BackEnd/BackEndMatchManager.cs:114,555` | `Backend.Match.Poll()`과 호스트 로컬 큐 처리가 `Update`와 10ms 코루틴에서 이중으로 실행된다 | 재확인(두 호출 지점) |
 | KI-062 | 이벤트 구독 | `+=` 후 해제하지 않는 곳: `ConnectionUI.cs:18`(static `OnConnectionStatusChanged`), `CharacterSwitcher.cs:18`, `AudioManager.cs:48-50`/`GraphicManager.cs:33-35`(DDOL 객체가 씬 UI의 리스너를 가짐), 뒤끝 `Backend.Match.On*` 핸들러 전체. Gamemanager 정적 이벤트는 `delegate{}` 재대입으로 정리된다 | 분석 |
-| KI-063 | `ClientInputManager.cs:59,103,126,134` | `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 사용한다. `currentPlayer`는 에디터에서만 `FindObjectOfType`으로 설정된다(`Gamemanager.cs:198`) | 분석 |
+| KI-063 | `ClientInputManager.cs:59,103,126,134` | `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 사용한다. `currentPlayer`는 `WorldManager.SetPlayerInfo`/`Player.Initialize`에서 내 캐릭터로 지정되므로(이전에는 `FindObjectOfType`이라 상대 캐릭터가 지정될 수 있었다), 지정 전 프레임과 테스트 씬에서 null일 수 있다 | 분석 |
 | KI-064 | 문자열 `Invoke` | 호스트 진행 순서를 `Invoke("Method", t)`로 제어한다(`BackEndInGame.cs:52,189,381,477`, `BackEndMatchManager.cs:537`). 메서드 이름을 바꾸면 런타임에 조용히 실패한다 | 분석 |
 | KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
 | KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
