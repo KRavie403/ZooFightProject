@@ -340,6 +340,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isOwner)
         {
             StatusPolling();
+            AutoGiveItem();
         }
 
     }
@@ -1254,6 +1255,31 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             items.ReturnItem();
         }
+    }
+
+    // 아이템이 없을 때 자동 지급까지 걸리는 시간(초)
+    [SerializeField] float itemGiveInterval = 10.0f;
+    float itemGiveTimer = 0.0f;
+
+    /// <summary>
+    /// 인게임 중 아이템이 없는 상태로 itemGiveInterval 초가 지나면 무작위 아이템을 지급하는 함수
+    /// 사용자의 캐릭터에서만 호출한다 (지급 결과는 GetItem 메시지로 다른 클라이언트에 전달된다)
+    /// </summary>
+    void AutoGiveItem()
+    {
+        if (Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame
+            || curItems != null)
+        {
+            itemGiveTimer = 0.0f;
+            return;
+        }
+
+        itemGiveTimer += Time.deltaTime;
+        if (itemGiveTimer < itemGiveInterval)
+            return;
+
+        itemGiveTimer = 0.0f;
+        GetItem();
     }
 
 

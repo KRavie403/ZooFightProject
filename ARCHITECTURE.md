@@ -151,6 +151,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 6-3. 아이템 (`ItemSystem/`)
 - `Items`(현재 사용하는 베이스)를 `Item_*` 12종이 상속한다. `ItemProperty`가 `Value1~5`, `ItemCode`, `EffectCode`, `SoundCode`를 가진다.
 - `ItemSystem`(`Singleton`)이 Inspector 리스트로 `ItemKeys[ItemCode]`를 구성한다. `GiveItem`은 `ObjectPoolingManager.GetObject<Items>(prefab.name)`으로 생성한다.
+- 획득: 인게임(`GameState.InGame`) 중 아이템이 없는 본인 캐릭터는 `itemGiveInterval`(기본 10초)마다 `PlayerController.AutoGiveItem` → `GetItem()`으로 `ItemBase`에서 무작위 아이템을 받고, `GetItem` 메시지로 다른 클라이언트에 알린다. 테스트용 Q키(`KeyAction.ItemCreate`)도 같은 `GetItem()`을 호출한다.
 - 효과 적용: `PlayerController.Hit`(`IHitScanTarget`)가 `item.myCode`로 `switch`해 `GetComponent<Item_X>().ValueN`을 읽는다. 아이템 효과는 맞은 플레이어 본인의 클라이언트(`Gamemanager.Inst.currentPlayer == this`)에서만 적용한다.
 - 명중 검사: 아이템이 `Items.ScanHitTarget(range)`를 호출한다. `HitScan`으로 찾은 플레이어 중 사용자 본인과 같은 팀을 빼고, 적 팀 첫 대상에 대해 `IHitScanner.AddTarget`/`Hit`를 호출한다. 현재 Bomb, BananaTrap만 사용한다.
 - 사거리 표시: `RangeViewer`/`RangeArc`/`RangeCircle`. 투사체 경로: `BattleSystems/RouteMaker`(`Route_Arc`, `Route_Straight`)

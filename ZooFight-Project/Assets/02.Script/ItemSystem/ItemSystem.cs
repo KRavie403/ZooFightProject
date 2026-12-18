@@ -117,15 +117,16 @@ public class ItemSystem : Singleton<ItemSystem>
 
     public Items RandomItemSelect()
     {
-        // 테스트용 고정출력
-        return ItemBase[4];// 삭제예정
-        return ItemBase[Random.Range(0, ItemList.Count)];
+        // 등록된 아이템(ItemBase) 중에서 무작위로 선택
+        if (ItemBase.Count == 0) return null;
+        return ItemBase[Random.Range(0, ItemBase.Count)];
 
     }
 
     // 랜덤 아이템을 오브젝트 풀에서 가져와서 입력받은 캐릭터에게 넣어주기
     public Items GiveItem(PlayerController player,Items item)
     {
+        if (item == null) return null;
         if (player.curItems != null) return null;
         //Item item = RandomItemSelect();
 

@@ -51,7 +51,7 @@
 | KI-028 | `CharacterControllSystem/PlayerController.cs:991, 1477, 1499` | `KnockBackStart`가 매 프레임 `StartPos`를 더한다. `isBind`를 설정하는 곳이 없다. `DotDamaged`가 `Damage/(time*deltaTime)`로 계산한다 | 분석 | 미수정 |
 | KI-029 | `CharacterControllSystem/State/Character_ItemUse.cs:38,65` | 진입할 때는 `"IsItemUse"`, 나갈 때는 `"ItemUse"` 애니메이터 파라미터를 써서 이름이 다르다 | 분석 | 미수정 |
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다 | 분석 | 미수정 |
-| KI-031 | `ItemSystem/ItemSystem.cs:121` | `RandomItemSelect()`가 테스트용으로 항상 `ItemBase[0]`을 반환한다. 다음 줄은 실행되지 않는다 | 재확인 | 미수정(의도된 임시 코드) |
+| KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다 | 분석 | 미수정 |
 | KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
