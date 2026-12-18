@@ -62,7 +62,7 @@ public class Character_ItemUse : BaseState
     {
         base.Exit();
 
-        player.myAnim.SetBool("ItemUse", false);
+        player.myAnim.SetBool("IsItemUse", false);
 
         //player.curItems = null;
     }

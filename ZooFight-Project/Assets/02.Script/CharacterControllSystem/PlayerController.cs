@@ -149,6 +149,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float moveLockEndTime = 0.0f;
     bool IsMoveLocked => Time.time < moveLockEndTime;
 
+    // 기절이 끝나는 시각. 기절 중에는 아이템을 준비/사용할 수 없다 (속박은 이동만 막는다)
+    float stunEndTime = 0.0f;
+    bool IsStunned => Time.time < stunEndTime;
+
     [SerializeField]
     bool isForceMoving = false;
     
@@ -1085,6 +1089,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
         else
         {
+            // 기절 중에는 아이템을 준비할 수 없다 (준비 해제는 허용)
+            if (IsStunned) return;
+
             ready = true;
             PlayerSM.ChangeState(p_States[pState.ItemReady]);
         }
@@ -1141,6 +1148,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         if (PlayerSM.CurrentState != p_States[pState.ItemReady])
             return;
+
+        // 준비한 뒤 기절한 경우에도 사용할 수 없다
+        if (IsStunned) return;
 
         PlayerSM.ChangeState(p_States[pState.ItemUse]);
         curItems.ItemUse();
@@ -1430,6 +1440,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float duringTime = 0.0f;
         isAbleMove = false;
         moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
+        stunEndTime = Mathf.Max(stunEndTime, Time.time + time);
 
         // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
         GameObject stunEffectObj = EffectManager.Inst.effectPool != null

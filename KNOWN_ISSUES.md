@@ -49,7 +49,7 @@
 | KI-026 | `CharacterControllSystem/PlayerController.cs:1458` | `Slow`의 `while (duringTime > time)`이 처음부터 거짓이라 슬로우가 즉시 해제된다 | 재확인 | 미수정 |
 | KI-027 | `CharacterControllSystem/PlayerController.cs:57` | `IsDown`이 반대로 되어 있다(Down 상태가 **아닐 때** true) | 재확인 | 미수정 |
 | KI-028 | `CharacterControllSystem/PlayerController.cs:991, 1477, 1499` | `KnockBackStart`가 매 프레임 `StartPos`를 더한다. `isBind`를 설정하는 곳이 없다. `DotDamaged`가 `Damage/(time*deltaTime)`로 계산한다 | 분석 | 미수정 |
-| KI-029 | `CharacterControllSystem/State/Character_ItemUse.cs:38,65` | 진입할 때는 `"IsItemUse"`, 나갈 때는 `"ItemUse"` 애니메이터 파라미터를 써서 이름이 다르다 | 분석 | 미수정 |
+| KI-029 | `CharacterControllSystem/State/Character_ItemUse.cs:38,65` | 진입할 때는 `"IsItemUse"`, 나갈 때는 `"ItemUse"` 애니메이터 파라미터를 써서 이름이 달랐다. `BasicMoving.controller`에는 `IsItemUse`만 있어서 사용 모션이 꺼지지 않았다. 나갈 때도 `"IsItemUse"`를 끄도록 고쳤다 | 분석 | 수정됨 |
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다 | 분석 | 미수정 |
