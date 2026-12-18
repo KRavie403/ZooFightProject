@@ -7,10 +7,22 @@ public class VictoryDecision : MonoBehaviour
 {
     [SerializeField] private Team DecisionTeam = Team.NotSetting;
 
+    [Header("Victory / Lose Effect")]
+    [SerializeField] private GameObject victoryEffect;
+    [SerializeField] private GameObject loseEffect;
+
     private Coroutine movingNextSceneCoroutine;
 
     // 게임 종료 알림 이벤트 (단순 Action)
     public static event System.Action<Team> OnGameVictory;
+
+    private void Start() 
+    { 
+        if (victoryEffect != null) 
+            victoryEffect.SetActive(false); 
+        if (loseEffect != null) 
+            loseEffect.SetActive(false); 
+    }
 
     private void OnTriggerEnter(Collider other)
     {
@@ -31,19 +43,61 @@ public class VictoryDecision : MonoBehaviour
     {
         // 게임 종료 정보 저장
         Gamemanager.Inst.IsGameEnd = true;
-        //Gamemanager.Inst.VictoryTeam = block.myTeam;
-        var sessionId = Backend.Match.GetMySessionId();
-        var team = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-        var teamType = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(team);
-        Gamemanager.Inst.VictoryTeam = teamType;
+
+        Gamemanager.Inst.VictoryTeam = block.myTeam;
+
+        // 승리/패배 이펙트 가시화
+        ShowResultEffect(block.myTeam);
 
         // 연출 실행
         WinnerTeamAction(block.myTeam);
         LoseTeamAction(block.myTeam);
 
+        ClientInputManager.Inst.SetGameOver(true);
+
         // WorldManager에 알림
         OnGameVictory?.Invoke(block.myTeam);
     }
+
+    private void ShowResultEffect(Team winnerTeam)
+    {
+        Logger.Log($"winnerTeam: {winnerTeam}");
+
+        if (victoryEffect != null)
+            victoryEffect.SetActive(false);
+
+        if (loseEffect != null)
+            loseEffect.SetActive(false);
+
+        Team myTeam = Gamemanager.Inst.currentPlayer.myTeam;
+        Logger.Log($"myTeam: {myTeam}");
+
+        if (myTeam == Team.NotSetting)
+            return;
+
+        if (myTeam == winnerTeam)
+        {
+            Logger.Log($"result Team: {winnerTeam}-{myTeam}");
+
+            if (victoryEffect != null)
+            {
+                victoryEffect.SetActive(true);
+            }
+            else
+            {
+                Logger.LogError("victoryEffect가 NULL입니다.");
+            }
+        }
+        else
+        {
+            if (loseEffect != null)
+            {
+                loseEffect.SetActive(true);
+            }
+        }
+    }
+
+
 
     private void WinnerTeamAction(Team winnerTeam)
     {

@@ -52,21 +52,41 @@ public class EffectManager : Singleton<EffectManager>
         effectPlayers = new List<EffectPlayer>();  // 초기화
         for (int i = 0; i < effectObj.Count; i++)
         {
-            if (effectObj[i] != null) 
-            {
-                //effectPlayers.Add(effectObj[i].GetComponent<EffectPlayer>());
-                EffectPlayer effectPlayer = effectObj[i].GetComponent<EffectPlayer>();
-                effectPlayers.Add(effectPlayer);
-                EffectSetting.keys.Add(effectPlayers[i].GetComponent<IEffect>().EffectCode, effectPlayers[i]);
-                Debug.Log(effectPlayers[i].GetComponent<IEffect>().EffectCode);
-            }
-            //if (effectObj[i] != null)
-            //{
-            //    effectPlayers.Add(effectObj[i].GetComponent<EffectPlayer>());
-            //    EffectSetting.keys.Add(effectPlayers[i].GetComponent<IEffect>().GetEffectCode(), effectPlayers[i]);
-            //    Debug.Log(effectPlayers[i].GetComponent<IEffect>().GetEffectCode());
-            //}
+            if (effectObj[i] == null)
+                continue;
+
+            EffectPlayer effectPlayer =
+                effectObj[i].GetComponent<EffectPlayer>();
+
+            if (effectPlayer == null)
+                continue;
+
+            IEffect effect = effectPlayer.GetComponent<IEffect>();
+
+            if (effect == null)
+                continue;
+
+            effectPlayers.Add(effectPlayer);
+
+            EffectSetting.keys.Add(effect.EffectCode, effectPlayer);
         }
+        //for (int i = 0; i < effectObj.Count; i++)
+        //{
+        //    if (effectObj[i] != null) 
+        //    {
+        //        //effectPlayers.Add(effectObj[i].GetComponent<EffectPlayer>());
+        //        EffectPlayer effectPlayer = effectObj[i].GetComponent<EffectPlayer>();
+        //        effectPlayers.Add(effectPlayer);
+        //        EffectSetting.keys.Add(effectPlayers[i].GetComponent<IEffect>().EffectCode, effectPlayers[i]);
+        //        Debug.Log(effectPlayers[i].GetComponent<IEffect>().EffectCode);
+        //    }
+        //    //if (effectObj[i] != null)
+        //    //{
+        //    //    effectPlayers.Add(effectObj[i].GetComponent<EffectPlayer>());
+        //    //    EffectSetting.keys.Add(effectPlayers[i].GetComponent<IEffect>().GetEffectCode(), effectPlayers[i]);
+        //    //    Debug.Log(effectPlayers[i].GetComponent<IEffect>().GetEffectCode());
+        //    //}
+        //}
 
         effectPool = GetComponentInChildren<EffectPool>();
 
