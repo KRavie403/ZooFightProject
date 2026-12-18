@@ -647,6 +647,8 @@ public class WorldManager : MonoBehaviour
                 break;
             case DataScripts.DataTypes.PlayerBasicData:
                 C_MovementData data = DataParser.ReadJsonData<C_MovementData>(args.BinaryUserData);
+                // 자기 세션의 이동만 알릴 수 있다 (PlayerController가 자기 세션 ID로 보낸다)
+                if (data.playerId != args.From.SessionId) break;
                 ProcessPlayerData(data);
                 break;
             case DataScripts.DataTypes.ItemData:
@@ -702,7 +704,10 @@ public class WorldManager : MonoBehaviour
 
         Vector3 moveVector = Vector3.zero;
         Vector3 attackPos = Vector3.zero;
-        Vector3 playerPos = players[index].GetPosition();
+        // 모르는 세션이면 처리하지 않는다 (index는 송신자 세션 args.From.SessionId)
+        Player keyPlayer = GetPlayer(index);
+        if (keyPlayer == null) return;
+        Vector3 playerPos = keyPlayer.GetPosition();
         if ((keyData & KeyEventCode.MOVE) == KeyEventCode.MOVE)
         {
             moveVector = new Vector3(keyMessage.x, keyMessage.y, keyMessage.z);
@@ -744,10 +749,9 @@ public class WorldManager : MonoBehaviour
         if (data.playerId == Backend.Match.GetMySessionId())
             return;
 
-        Player player = players[data.playerId];
-
-        PlayerController controller =
-            player.GetComponent<PlayerController>();
+        PlayerController controller = GetRemoteController(data.playerId);
+        if (controller == null)
+            return;
 
         controller.curNetPos = data.curPos;
         controller.curNetRot = data.curRot;
@@ -801,8 +805,12 @@ public class WorldManager : MonoBehaviour
     //}
     private void ProcessPlayerData(PlayerNoMoveMessage data)
     {
-        players[data.playerSession].SetPosition(data.xPos, data.yPos, data.zPos);
-        players[data.playerSession].SetMoveVector(Vector3.zero);
+        // 호스트가 다른 플레이어 대신 보내는 구조라 송신자 일치는 확인하지 않고, 세션 존재만 확인한다
+        Player player = GetPlayer(data.playerSession);
+        if (player == null) return;
+
+        player.SetPosition(data.xPos, data.yPos, data.zPos);
+        player.SetMoveVector(Vector3.zero);
     }
 
 
@@ -830,7 +838,11 @@ public class WorldManager : MonoBehaviour
             //호스트면 리턴
             return;
         }
-        players[data.playerSession].Attack(new Vector3(data.dir_x, data.dir_y, data.dir_z));
+        // 호스트가 다른 플레이어 대신 보내는 구조라 송신자 일치는 확인하지 않고, 세션 존재만 확인한다
+        Player player = GetPlayer(data.playerSession);
+        if (player == null) return;
+
+        player.Attack(new Vector3(data.dir_x, data.dir_y, data.dir_z));
     }
     private void ProcessPlayerData(PlayerDamegedMessage data)
     {
@@ -894,9 +906,19 @@ public class WorldManager : MonoBehaviour
     /// </summary>
     private PlayerController GetRemoteController(SessionId session)
     {
-        if (players == null) return null;
-        if (!players.TryGetValue(session, out Player player) || player == null) return null;
+        Player player = GetPlayer(session);
+        if (player == null) return null;
         return player.GetComponent<PlayerController>();
+    }
+
+    /// <summary>
+    /// 수신한 세션 ID로 플레이어를 찾는 함수. 모르는 세션이면 null
+    /// </summary>
+    private Player GetPlayer(SessionId session)
+    {
+        if (players == null) return null;
+        if (!players.TryGetValue(session, out Player player)) return null;
+        return player;
     }
 
     // 플레이어 아이템 생성
