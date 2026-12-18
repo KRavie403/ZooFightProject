@@ -159,6 +159,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - 명중 검사: 아이템이 `Items.ScanHitTarget(range)`를 호출한다. `HitScan`으로 찾은 플레이어 중 사용자 본인과 같은 팀을 빼고, 적 팀 첫 대상에 대해 `IHitScanner.AddTarget`/`Hit`를 호출한다. 현재 Bomb, BananaTrap, ToyHammer, InkBomb이 사용한다.
 - 뿅망치(`Item_ToyHammer`): F로 사용하면 캐릭터 앞쪽 `Value5` 거리 지점에서 반경 `Value3`을 스캔해 첫 적에게 `Hit`을 호출하고 바로 반납된다. 맞은 쪽은 `Value1` 피해와 `Value2`초 기절을 받는다. GameScene `ItemBase`의 값은 피해 0, 기절 2, 반경 1, 거리 1.5다(임시값). 상대 클라이언트에서는 `ImmediateUseItem` 수신 → `ExecuteItemUse`로 같이 실행된다.
 - 먹물 폭탄(`Item_InkBomb`): 폭탄과 같은 아치 경로로 날아가 착지 지점에서 반경 `Value3`을 한 번 스캔하고 반납된다. 맞은 쪽은 `GetCrowdControl(Blind, Value2, Value1)` → `PlayerController.GetBlind`로 `Value2`초 동안 화면이 가려진다(사용자 본인 캐릭터만). 가림 UI는 GameScene `UI Canvas/BlindOverlay`(`BlindOverlayUI`, CanvasGroup alpha = `Value1`)이고, 플레이어 프리팹이 씬 오브젝트를 연결할 수 없어 `BlindOverlayUI.Inst` 정적 참조로 찾는다. GameScene 값은 가림 0.9, 지속 3, 반경 2, 속도 2, 사거리 5다(임시값).
+- 거미줄 폭탄(`Item_SpiderBomb`): 폭탄과 같은 아치 경로로 날아가 착지 지점 반경 `Value3` 안의 모든 블록(`Physics.OverlapSphere` → `BlockObject`)에 `BlockObject.LockBlock(Value2, 사용자의 상대 팀)`을 건다. 고정 중에는 그 팀 플레이어의 `Grab`이 거부되고, 이미 잡고 있던 그 팀 플레이어는 `ForceDeGrab`로 놓는다. 메시지 없이 각 클라이언트가 자기 화면의 착지 지점 기준으로 고정하므로 클라이언트마다 고정된 블록이 조금 다를 수 있다. 프리팹 모델은 먹물 폭탄과 같다(교체 필요). GameScene 값은 고정 3, 반경 2, 속도 2, 사거리 5다(임시값).
 - 저주 주문서(`Item_CurseScroll`)는 스캔하지 않는다. 각 클라이언트에서 본인 플레이어가 사용자의 적 팀이면 `PlayerController.KeyReverse(Value1)`을 건다.
 - 사거리 표시: `RangeViewer`/`RangeArc`/`RangeCircle`. 투사체 경로: `BattleSystems/RouteMaker`(`Route_Arc`, `Route_Straight`)
 - `ItemBase`/`TestItem`은 이전 구조이며 현재 흐름에서 쓰지 않는다.

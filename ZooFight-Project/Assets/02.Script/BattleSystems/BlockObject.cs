@@ -190,6 +190,13 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             return;
         }
 
+        // 거미줄 폭탄으로 고정된 동안 해당 팀은 잡기 불가능
+        if (IsLockedFor(player))
+        {
+            Debug.Log($"{name} is locked for {player.myTeam}");
+            return;
+        }
+
         if(player.myTeam == myTeam)
         {
 
@@ -227,6 +234,41 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
         // 놓은 위치를 다른 클라이언트에 확정 전송
         SendBlockStop();
+    }
+    #endregion
+
+    #region 블럭 고정 관련 (거미줄 폭탄)
+    // 고정이 끝나는 시각(Time.time 기준)과 잡기가 금지된 팀
+    float lockEndTime = 0.0f;
+    Team lockedTeam = Team.NotSetting;
+
+    /// <summary>
+    /// time초 동안 lockTeam 팀 플레이어가 이 블럭을 잡지 못하게 고정하는 함수
+    /// 이미 그 팀 플레이어가 잡고 있으면 놓게 한다 (블럭을 잡는 것은 이 클라이언트의 플레이어뿐이므로 놓은 위치는 BlockNoMove로 전송된다)
+    /// </summary>
+    /// <param name="time">고정 시간</param>
+    /// <param name="lockTeam">잡기가 금지되는 팀</param>
+    public void LockBlock(float time, Team lockTeam)
+    {
+        if (time <= 0.0f) return;
+
+        lockedTeam = lockTeam;
+        lockEndTime = Mathf.Max(lockEndTime, Time.time + time);
+
+        if (myPlayer != null && myPlayer.myTeam == lockTeam)
+        {
+            ForceDeGrab();
+        }
+    }
+
+    /// <summary>
+    /// player가 이 블럭을 고정 때문에 잡을 수 없는지 확인하는 함수
+    /// </summary>
+    public bool IsLockedFor(PlayerController player)
+    {
+        if (player == null) return false;
+        if (Time.time >= lockEndTime) return false;
+        return player.myTeam == lockedTeam;
     }
     #endregion
 
