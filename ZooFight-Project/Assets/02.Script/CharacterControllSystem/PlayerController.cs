@@ -1048,6 +1048,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         else if (PlayerSM.CurrentState == p_States[pState.ItemReady])
         {
             MoveStateCheck();
+
+            // 준비만 하고 쓰지 않은 아이템은 손에서 숨긴다 (OnDisable에서 사용 대기 코루틴도 멈춘다)
+            // 다시 준비하면 Characater_ItemReady.Enter가 Initate 후 SetActive(true)로 다시 켠다
+            if (curItems != null && !curItems.IsItemUsed)
+            {
+                curItems.gameObject.SetActive(false);
+            }
         }
 
     }
