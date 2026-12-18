@@ -281,14 +281,15 @@ namespace Protocol
     public class BlockMoveMessage : Message
     {
         public SessionId playerSession;
-        public byte blockId; 
+        // 맵 데이터의 blockNum(최대 1201)을 담기 위해 int 사용
+        public int blockId; 
         public float xPos;
         public float yPos;
         public float zPos;
         public float xDir;
         public float yDir;
         public float zDir;
-        public BlockMoveMessage(SessionId session,byte blockId,Vector3 pos,Vector3 dir) : base(Type.BlockMove)
+        public BlockMoveMessage(SessionId session,int blockId,Vector3 pos,Vector3 dir) : base(Type.BlockMove)
         {
             this.playerSession = session;
             this.blockId = blockId;
@@ -304,11 +305,11 @@ namespace Protocol
     public class BlockNoMove : Message
     {
         public SessionId playerSession;
-        public byte blockId;
+        public int blockId;
         public float xPos;
         public float yPos;
         public float zPos;
-        public BlockNoMove(SessionId session, byte blockId,Vector3 pos) : base(Type.BlockNoMove)
+        public BlockNoMove(SessionId session, int blockId,Vector3 pos) : base(Type.BlockNoMove)
         {
             this.playerSession = session;
             this.blockId = blockId;

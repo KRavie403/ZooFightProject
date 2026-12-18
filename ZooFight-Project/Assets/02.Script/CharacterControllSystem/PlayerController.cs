@@ -644,20 +644,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             BlockDir = grabPoint.curGrabBlock.DistSelect(Direction, transform.forward);
             grabPoint.curGrabBlock.SetcurDir(BlockDir, transform.forward);
 
-
-            // 그냥 블록
-            Vector3 pos = new Vector3(BlockDir.x, 0, BlockDir.y);
-            Vector3 dir = new Vector3(0, 0, 0);
-            //BlockMoveMessage blockMoveMessage = new BlockMoveMessage(0, 0, pos, dir);
-            //BackEndMatchManager.GetInstance().SendDataToInGame<BlockMoveMessage>(blockMoveMessage);
-
-            // 팀 블록
-            var sessionId = Backend.Match.GetMySessionId();
-            int teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-            Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(teamNumber);
-            DataScripts.BlockData blockDataMessage = new DataScripts.BlockData(grabPoint.curGrabBlock.BlockId);
-            blockDataMessage.dirPos = pos;
-            BackEndMatchManager.GetInstance().SendDataToInGame<DataScripts.BlockData>(blockDataMessage);
+            // 블록 위치 전송은 블록을 실제로 옮기는 BlockObject.BlockMove에서 BlockMoveMessage로 한다.
+            // (DataScripts.BlockData는 type 값이 Protocol.Type.PlayerAttack과 겹쳐 수신 측에서 공격 처리로 해석된다)
         }
 
         //myAnim.SetFloat("MoveAxisX", Mathf.Clamp(AxisX * MotionSpeed, -1.0f, 1.0f));
@@ -742,20 +730,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             BlockDir = grabPoint.curGrabBlock.DistSelect(Direction,transform.forward);
             grabPoint.curGrabBlock.SetcurDir(BlockDir, transform.forward);
 
-
-            // 그냥 블록
-            Vector3 pos = new Vector3(BlockDir.x, 0, BlockDir.y);
-            Vector3 dir = new Vector3(0, 0, 0);
-            //BlockMoveMessage blockMoveMessage = new BlockMoveMessage(0, 0, pos, dir);
-            //BackEndMatchManager.GetInstance().SendDataToInGame<BlockMoveMessage>(blockMoveMessage);
-
-            // 팀 블록
-            var sessionId = Backend.Match.GetMySessionId();
-            int teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-            Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(teamNumber);
-            DataScripts.BlockData blockDataMessage = new DataScripts.BlockData(grabPoint.curGrabBlock.BlockId);
-            blockDataMessage.dirPos = pos;
-            BackEndMatchManager.GetInstance().SendDataToInGame<DataScripts.BlockData>(blockDataMessage);
+            // 블록 위치 전송은 BlockObject.BlockMove에서 BlockMoveMessage로 한다 (BasicMove와 동일)
         }
 
         myAnim.SetFloat("MoveAxisX", Mathf.Clamp(AxisX * MotionSpeed, -1.0f, 1.0f));

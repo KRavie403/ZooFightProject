@@ -593,9 +593,13 @@ public class WorldManager : MonoBehaviour
                 break;
             case Protocol.Type.BlockMove:
                 BlockMoveMessage blockMoveMessage = DataParser.ReadJsonData<BlockMoveMessage>(args.BinaryUserData);
-                Logger.Log($"{blockMoveMessage.xPos}");
-                Logger.Log($"{blockMoveMessage.yPos}");
-                Logger.Log($"{blockMoveMessage.zPos}");
+                ProcessBlockPosition(args.From.SessionId, blockMoveMessage.blockId,
+                    new Vector3(blockMoveMessage.xPos, blockMoveMessage.yPos, blockMoveMessage.zPos), false);
+                break;
+            case Protocol.Type.BlockNoMove:
+                BlockNoMove blockNoMoveMessage = DataParser.ReadJsonData<BlockNoMove>(args.BinaryUserData);
+                ProcessBlockPosition(args.From.SessionId, blockNoMoveMessage.blockId,
+                    new Vector3(blockNoMoveMessage.xPos, blockNoMoveMessage.yPos, blockNoMoveMessage.zPos), true);
                 break;
             default:
                 Logger.Log("Unknown protocol type");
@@ -767,6 +771,23 @@ public class WorldManager : MonoBehaviour
         players[data.playerSession].SetMoveVector(Vector3.zero);
     }
 
+
+    // 블록 위치 동기화: 블록을 잡은 클라이언트가 보낸 위치를 나머지 클라이언트가 따라간다
+    private void ProcessBlockPosition(SessionId from, int blockId, Vector3 pos, bool isStop)
+    {
+        // 자기 자신이 보낸 메시지는 무시 (호스트는 자기 메시지도 받는다)
+        if (from == Backend.Match.GetMySessionId()) return;
+
+        // 다른 클라이언트가 보낸 값이므로 블록 존재 여부를 확인한 뒤 사용
+        if (BlockManager.instance == null) return;
+        if (!BlockManager.instance.GetBlockDict().TryGetValue(blockId, out GameObject blockObj)) return;
+        if (blockObj == null) return;
+
+        BlockObject block = blockObj.GetComponent<BlockObject>();
+        if (block == null) return;
+
+        block.ApplyNetworkPosition(pos, isStop);
+    }
 
     private void ProcessPlayerData(PlayerAttackMessage data)
     {

@@ -149,6 +149,8 @@ public class BlockManager : MonoBehaviour
             allBlocks.Add(blockInstance);
 
             blockInstance.GetComponent<BlockObject>().IdInsert(block.blockNum);
+            // 블록 위치 동기화 수신 시 번호로 찾을 수 있도록 등록
+            blockDict[block.blockNum] = blockInstance;
 
             Logger.Log($"블록 생성 - 번호: {block.blockNum}, 타입: {block.type}, 위치: {blockPosition}");
         }

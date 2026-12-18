@@ -112,10 +112,11 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 5-2. 메시지 체계 (두 가지가 공존한다)
 | 체계 | 위치 | 판별 | 예 |
 |---|---|---|---|
-| `Protocol` | `Server/BackEnd/Protocol.cs` (namespace `Protocol`) | `Message.type`(`Protocol.Type` enum) | `KeyMessage`, `GameStartMessage`, `GameTimerMessage`, `MapIdMessage`, `ItemReady`, `GetItem`, `ImmediateUseItem`, `RunEffect`, `LoadRoomScene` |
-| `DataScripts` | `DataScripts.cs` (namespace `DataScripts`) | `BasicData`의 `DataTypes` | `C_MovementData`, `ItemData`, `BlockData` |
+| `Protocol` | `Server/BackEnd/Protocol.cs` (namespace `Protocol`) | `Message.type`(`Protocol.Type` enum) | `KeyMessage`, `GameStartMessage`, `GameTimerMessage`, `MapIdMessage`, `ItemReady`, `GetItem`, `ImmediateUseItem`, `RunEffect`, `LoadRoomScene`, `BlockMoveMessage`, `BlockNoMove` |
+| `DataScripts` | `DataScripts.cs` (namespace `DataScripts`) | `BasicData`의 `DataTypes` | `C_MovementData`, `ItemData`, `BlockData`(송신하는 곳 없음) |
 
 `WorldManager.OnRecieve`는 모든 메시지를 두 형식으로 한 번씩, 총 두 번 역직렬화하고 각각 `switch`로 처리한다.
+같은 `type` 숫자가 두 enum에서 다른 의미를 가진다. 예: `DataTypes.BlockData`(3)는 `Protocol.Type.PlayerAttack`(3)으로도 처리된다. 그래서 블록 이동은 `Protocol.BlockMoveMessage`로 보낸다.
 
 ### 5-3. 권한
 | 주체 | 담당 |
@@ -123,6 +124,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
 | 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
 | 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
+| 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 후 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
 
 ### 5-4. 비어 있는 계층
 `NetworkIOSystem/`의 `NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`와 `Server/Commander.cs`는 빈 스텁이다. 참조하는 코드나 씬이 없다. 같은 폴더의 `DataParser`만 실제로 사용된다.
