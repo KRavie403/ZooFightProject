@@ -27,6 +27,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     public int InputCount = 0;
     protected bool isItemUse = false;
     protected bool isItemUseEnd = false;
+    // 사용(발동)된 아이템인지 여부. 지속 효과가 끝나 반납될 때까지 true
+    public bool IsItemUsed => isItemUse;
     public event Action ItemReady = delegate { };
 
     [SerializeField]
@@ -150,6 +152,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     public virtual void ItemEnd()
     {
         isItemUseEnd = true;
+        // 풀에서 재사용될 때 준비 즉시 발동하지 않도록 사용 상태 초기화
+        isItemUse = false;
         StopCoroutine(ItemAction);
         myPlayer.ItemUseEnd();
         myPlayer.curItems = null;

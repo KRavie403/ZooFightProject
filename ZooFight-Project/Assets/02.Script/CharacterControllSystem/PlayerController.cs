@@ -1081,6 +1081,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void ItemReady()
     {
         if (curItems == null) return;
+        // 이미 사용한 아이템(지속 효과 중)은 다시 준비하지 않는다
+        if (curItems.IsItemUsed) return;
         if (PlayerSM.CurrentState == p_States[pState.ItemUse]) return;
         if (PlayerSM.CurrentState == p_States[pState.Down]) return;
         if (PlayerSM.CurrentState == p_States[pState.Recovery]) return;
@@ -1111,6 +1113,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void ExecuteItemReady(bool ready)
     {
         if (curItems == null) return;
+        if (curItems.IsItemUsed) return;
 
         if (ready)
         {
