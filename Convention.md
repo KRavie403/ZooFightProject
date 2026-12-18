@@ -63,7 +63,7 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 | enum 값 | PascalCase가 기본이지만 `EffectCode`는 `E_` 접두사를 쓴다 |
 | bool | `is` 접두사가 많다(`isHost`, `isOnline`, `IsGameEnd`) |
 | 싱글톤 접근자 | `Inst`(`Singleton<T>`, `Gamemanager`), `GetInstance()`(`BackEndMatchManager`), `instance`(`BlockManager`, `ObjectPoolingManager`) |
-| 매니저 파일명 | `Effectmanager.cs`, `Soundmanager.cs`, `UImanager.cs`, `Clientmanager`처럼 `manager`가 소문자인 경우가 있다 |
+| 매니저 파일명 | `Soundmanager.cs`, `UImanager.cs`, `Clientmanager`처럼 `manager`가 소문자인 경우가 있다 |
 
 - 기존 식별자의 오타(`OnRecieve`, `Initate`, `Characater_ItemReady`, `MiinimapUI` 등)는 직렬화, 씬 연결, 호출자가 얽혀 있으므로 **이름을 바꾸지 않는다**. 같은 계열의 새 코드는 기존 이름을 그대로 호출한다.
 

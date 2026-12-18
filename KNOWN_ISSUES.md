@@ -24,7 +24,7 @@
 | ID | 위치 | 내용 | 근거 | 상태 |
 |---|---|---|---|---|
 | KI-001 | `Gamemanager.cs:98-150` | `RedTeamPlayers`, `BlueTeamPlayers`, `SpawnObject`, `ActiveObjects` 등의 Dictionary를 생성하는 코드가 없다(public이지만 Unity는 Dictionary를 직렬화하지 않는다). `GetTeam(...).Add`, `Refresh*`, `PlayerIdToGetPlayerController` 등에서 NRE가 발생한다 | 재확인 | 미수정 |
-| KI-002 | `EffectSystem/Effectmanager.cs` + 씬 배치 | GameScene에 `EffectManager` 프리팹 인스턴스를 배치했고, `EffectPool`에 `E_Bomb_Explose`, `E_BlockChangeScroll`, `E_IncreseStatus`, `E_DecreseStatus`를 등록했다. 남은 문제: `E_BananaTrap`, `E_CurseScroll`, `E_CharacterDamaged`, `E_PowerDrink` 등은 이펙트 프리팹이 없어서 `GetEffectObject`가 null을 반환한다(`PlayerController`의 기절/키 반전과 `Item_BananaTrap`은 null이면 이펙트 없이 진행한다. `Item_PowerDrink.cs`는 null 검사가 없다). `EffectManager`가 `base.Awake()`를 호출하지 않으므로 DDOL이 아니고 씬마다 새로 생성된다(KI-060) | 분석 | 일부 수정 |
+| KI-002 | `EffectSystem/EffectManager.cs` + 씬 배치 | GameScene에 `EffectManager` 프리팹 인스턴스를 배치했고, `EffectPool`에 `E_Bomb_Explose`, `E_BlockChangeScroll`, `E_IncreseStatus`, `E_DecreseStatus`를 등록했다. 파일명이 `Effectmanager.cs`일 때는 Unity가 이 스크립트를 첫 클래스 `EffectSetting`으로 인식해 씬과 프리팹에서 컴포넌트가 제거됐는데, 파일명을 `EffectManager.cs`로 바꿔 해결했다(guid 유지). 남은 문제: `E_BananaTrap`, `E_CurseScroll`, `E_CharacterDamaged`, `E_PowerDrink` 등은 이펙트 프리팹이 없어서 `GetEffectObject`가 null을 반환한다(`PlayerController`의 기절/키 반전과 `Item_BananaTrap`은 null이면 이펙트 없이 진행한다. `Item_PowerDrink.cs`는 null 검사가 없다). `EffectManager`가 `base.Awake()`를 호출하지 않으므로 DDOL이 아니고 씬마다 새로 생성된다(KI-060) | 분석 | 일부 수정 |
 | KI-003 | `Server/World/WorldManager.cs:451-453` | 게임 타이머가 끝나면 시간 종료 메시지가 아니라 `GameStartMessage`를 보낸다. `GameTimeOver` case도 `GameTimerMessage`로 파싱한다(`:536`) | 재확인 | 미수정 |
 | KI-004 | `Server/BackEnd/BackendGameData.cs:145-149` | `action?.Invoke()`가 `#if DEBUG \|\| UNITY_EDITOR` 안에 있어서 릴리스 빌드에서는 저장 완료 콜백이 실행되지 않는다 | 재확인 | 미수정 |
 | KI-005 | `Server/BackEnd/BackEndMatchManager.cs:875-876` | `FirstOrDefault` 결과가 null일 수 있는데 `result.Equals(...)`를 호출해 NRE가 난다 | 재확인 | 미수정 |
@@ -66,7 +66,7 @@
 | KI-043 | `EssentialScript/ObjectPoolingManager.cs:46-53,78-81,190-193` | 중복 인스턴스를 파괴한 뒤에도 실행을 계속한다. null 체크 전에 `prefab.name`에 접근한다. `_rtnTime` 매개변수를 무시한다 | 분석 | 미수정 |
 | KI-044 | `PuzzleSystem/SpawnItem.cs:52,83` | 루프마다 `FindObjectsOfType<GameObject>()`를 호출한다. `Random.Range(1, spawnItems.Count)`로 다른 배열의 길이를 써서 인덱싱한다 | 분석 | 미수정 |
 | KI-045 | `SoundSystems/AudioManager.cs:98,110,124` | 효과음 범위 검사를 `sfxUI.Length`로 한다. `PlayItemUseEffect`가 `sfxBasic`을 재생한다 | 분석 | 미수정 |
-| KI-046 | `EffectSystem/Effectmanager.cs:71` | static `EffectSetting.keys.Add`를 쓰는데 이 Dictionary를 비우는 곳이 없어서, `Awake`가 다시 실행되면 중복 키 예외가 난다 | 재확인(`Add` 사용) / 재실행 경로는 추정 | 미수정 |
+| KI-046 | `EffectSystem/EffectManager.cs:71` | static `EffectSetting.keys.Add`를 쓰는데 이 Dictionary를 비우는 곳이 없어서, `Awake`가 다시 실행되면 중복 키 예외가 난다 | 재확인(`Add` 사용) / 재실행 경로는 추정 | 미수정 |
 | KI-047 | `UISystems/Graphics/GraphicManager.cs:139` | `Brightness`를 저장만 하고 불러오지 않는다 | 분석 | 미수정 |
 | KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 | 분석 | 미수정 |
 | KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
