@@ -188,13 +188,17 @@ public class Item_BananaTrap : Items , IHitScanner
             duringTime += Time.deltaTime;
             // 유지시간 체크
 
+            Logger.Log($"test3: banana trap on");
+
             HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
 
             if(isHit)
             {
                 myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
+            Logger.Log($"test3: banana trap hit");
                 break;
             }
+            Logger.Log($"test3: banana trap end");
 
             // 발동시 오브젝트 작동 불능처리
 

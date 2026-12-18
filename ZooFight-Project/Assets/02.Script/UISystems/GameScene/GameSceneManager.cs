@@ -202,6 +202,7 @@ public class GameSceneManager : MonoBehaviour
 
         if (BackEndMatchManager.GetInstance().IsHost())
         {
+            Logger.Log("host 뭐가 문제지");
             StartCoroutine(WorldManager.Inst.StartCount());
         }
     }
@@ -216,6 +217,8 @@ public class GameSceneManager : MonoBehaviour
             {
                 startCountText.color = new Color32(255, 187, 0, 255);
                 startCountText.text = "시작!";
+                
+                ClientInputManager.Inst.SetisSessionStart(true);
 
                 HideAfterDelay().Forget();
             }

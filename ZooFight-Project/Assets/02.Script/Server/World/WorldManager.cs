@@ -16,7 +16,7 @@ public class WorldManager : MonoBehaviour
 
 
     const int START_COUNT = 10;
-    const int GAME_TIMER = 12;    //1200
+    const int GAME_TIMER = 90;    //1200
 
     private SessionId myPlayerIndex = SessionId.None;
 
