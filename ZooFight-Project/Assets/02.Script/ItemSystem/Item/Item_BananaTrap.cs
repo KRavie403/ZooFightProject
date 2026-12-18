@@ -108,8 +108,12 @@ public class Item_BananaTrap : Items , IHitScanner
             }
         }
 
-        myHitScanner.SetMyTeam(myPlayer.myTeam);
-        
+        // 씬의 ItemBase 템플릿처럼 사용자가 없는 오브젝트는 건너뛴다 (사용 시 Initate에서 팀이 설정된다)
+        if (myPlayer != null)
+        {
+            myHitScanner.SetMyTeam(myPlayer.myTeam);
+        }
+
     }
 
     protected override void Update()
