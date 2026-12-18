@@ -145,6 +145,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     bool isJump = false;
     bool isAbleMove = false;
 
+    // 기절/속박으로 이동이 막히는 종료 시각. 겹쳐 걸리면 더 늦게 끝나는 쪽을 따른다
+    float moveLockEndTime = 0.0f;
+    bool IsMoveLocked => Time.time < moveLockEndTime;
+
     [SerializeField]
     bool isForceMoving = false;
     
@@ -525,6 +529,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         if (isOwner)
         {
+            // 기절/속박 중에는 입력으로 이동하지 않는다
+            if (IsMoveLocked)
+            {
+                MoveMotionStop();
+                return;
+            }
+
             // 내 캐릭터는 입력으로 이동
             PlayerMove(
                 new Vector2(AxisX, AxisY),
@@ -940,6 +951,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     public void Jump()
     {
+        // 기절/속박 중에는 점프하지 않는다
+        if (IsMoveLocked) return;
         if(PlayerSM.CurrentState != p_States[pState.Jump])
             PlayerSM.ChangeState(p_States[pState.Jump]);
     }
@@ -1421,6 +1434,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         float duringTime = 0.0f;
         isAbleMove = false;
+        moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
 
         // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
         GameObject stunEffectObj = EffectManager.Inst.effectPool != null
@@ -1526,6 +1540,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 지속시간 플레이어 컨트롤러 전역변수화
         if (isBind == true) yield break;
         isAbleMove = false;
+        moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
         while (curTime < time)
         {
             curTime+= Time.deltaTime;
