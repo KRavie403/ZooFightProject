@@ -93,25 +93,18 @@ public class BlockManager : MonoBehaviour
         //mapManager.ExportMapDataToJson(0);
 #endif
 
-
         myPlayerIndex = Backend.Match.GetMySessionId();
 
         // 저장된 맵 불러오기
         if (BackEndMatchManager.GetInstance().IsHost())
         {
-            mapId = UnityEngine.Random.Range(1, 5);
+            mapId = 5;      // 테스트 맵
+            //mapId = UnityEngine.Random.Range(1, 5);
 
             Logger.Log($"호스트가 정한 맵 번호: {mapId}");
 
             MapIdMessage message = new MapIdMessage(mapId);
             BackEndMatchManager.GetInstance().SendDataToInGame<MapIdMessage>(message);
-
-            loadedMapData = mapManager.LoadMapData(mapId);
-
-            if (loadedMapData != null)
-                PlaceBlocks(loadedMapData);
-            else
-                Debug.LogError("Map data load failed");
         }
         else
         {
@@ -462,7 +455,7 @@ public class BlockManager : MonoBehaviour
         mapManager.SaveMapData(blocks);
     }
 
-    #region 특정 맵 불러오기 (테스트용)
+#region 특정 맵 불러오기 (테스트용)
     public void LoadAndPlaceBlocks(int mapIndex)
     {
         MapData mapData = mapManager.LoadMapData(mapIndex); // 데이터만 가져옴
@@ -498,7 +491,7 @@ public class BlockManager : MonoBehaviour
             Logger.Log($"블록 생성 - 번호: {block.blockNum}, 타입: {block.type}, 위치: {blockPosition}");
         }
     }
-    #endregion
+#endregion
 
     public void SetSpawnUsers(List<Vector3> spawnUsers)
     {
@@ -561,7 +554,7 @@ public class BlockManager : MonoBehaviour
             Logger.LogError("Map data load failed");
     }
 
-    #region 초기 코드
+#region 초기 코드
     /*private void PlaceBlocks()
     {
 
@@ -745,5 +738,5 @@ public class BlockManager : MonoBehaviour
         }
     }
 */
-    #endregion
+#endregion
 }
