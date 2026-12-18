@@ -190,6 +190,8 @@ public class WorldManager : MonoBehaviour
 
     private void SendGameEndOrder()
     {
+        // 게임 종료 메시지는 호스트만 보낸다. 비호스트는 호스트의 GameEnd를 받아 종료한다
+        if (BackEndMatchManager.GetInstance().IsHost() == false) return;
         if (Gamemanager.Inst.IsGameEndSent) return;
         Gamemanager.Inst.IsGameEndSent = true;
 
@@ -448,9 +450,9 @@ public class WorldManager : MonoBehaviour
 
         if (Gamemanager.Inst.IsGameEnd) yield break;
 
-        // 게임 타이머 메시지를 전송
-        GameStartMessage gameTimerMessage = new GameStartMessage();
-        BackEndMatchManager.GetInstance().SendDataToInGame<GameStartMessage>(gameTimerMessage);
+        // 시간 종료 메시지를 전송 (이전에는 GameStartMessage를 보내 게임이 끝나지 않았다)
+        GameTimeOverMessage gameTimeOverMessage = new GameTimeOverMessage(0);
+        BackEndMatchManager.GetInstance().SendDataToInGame<GameTimeOverMessage>(gameTimeOverMessage);
     }
 
 #endregion
@@ -533,7 +535,7 @@ public class WorldManager : MonoBehaviour
                 GameSceneManager.GetInstance().SetGameTimer(gameTimer.time);
                 break;
             case Protocol.Type.GameTimeOver:
-                GameTimerMessage gameTimeOver = DataParser.ReadJsonData<GameTimerMessage>(args.BinaryUserData);
+                GameTimeOverMessage gameTimeOver = DataParser.ReadJsonData<GameTimeOverMessage>(args.BinaryUserData);
                 result = 3;
                 Logger.Log("확인: 타임 오버");
                 SendGameEndOrder();
