@@ -242,7 +242,8 @@ public partial class BackEndMatchManager : MonoBehaviour
 
         if (!Backend.Match.JoinGameServer(args.RoomInfo.m_inGameServerEndPoint.m_address, args.RoomInfo.m_inGameServerEndPoint.m_port, false, out errorInfo))
         {
-            isServerConnected = true;
+            // 접속에 실패했으므로 연결되지 않은 상태로 둔다 (실패 후 복구 흐름은 KI-022)
+            isServerConnected = false;
             var debugLog = string.Format(FAIL_ACCESS_INGAME, errorInfo.ToString(), string.Empty);
             Debug.Log(debugLog);
         }

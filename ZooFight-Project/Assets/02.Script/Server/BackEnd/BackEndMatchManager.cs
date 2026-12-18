@@ -875,7 +875,8 @@ public partial class BackEndMatchManager : MonoBehaviour
     public MatchInfo GetMatchInfo(string indate)
     {
         var result = matchInfos.FirstOrDefault(x => x.inDate == indate);
-        if (result.Equals(default(MatchInfo)) == true)
+        // MatchInfo는 class라 찾지 못하면 null이 온다. Equals를 호출하면 NRE가 나서 호출하는 쪽의 실패 처리까지 가지 못했다
+        if (result == null)
         {
             return null;
         }

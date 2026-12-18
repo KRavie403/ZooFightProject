@@ -27,7 +27,7 @@
 | KI-002 | `EffectSystem/EffectManager.cs` + 씬 배치 | GameScene에 `EffectManager` 프리팹 인스턴스를 배치했고, `EffectPool`에 `E_Bomb_Explose`, `E_BlockChangeScroll`, `E_IncreseStatus`, `E_DecreseStatus`를 등록했다. 파일명이 `Effectmanager.cs`일 때는 Unity가 이 스크립트를 첫 클래스 `EffectSetting`으로 인식해 씬과 프리팹에서 컴포넌트가 제거됐는데, 파일명을 `EffectManager.cs`로 바꿔 해결했다(guid 유지). 남은 문제: `E_BananaTrap`, `E_CurseScroll`, `E_CharacterDamaged`, `E_PowerDrink` 등은 이펙트 프리팹이 없어서 `GetEffectObject`가 null을 반환한다(`PlayerController`의 기절/키 반전, `Item_BananaTrap`, `Item_PowerDrink`는 null이면 이펙트 없이 진행한다). `EffectManager`가 `base.Awake()`를 호출하지 않으므로 DDOL이 아니고 씬마다 새로 생성된다(KI-060) | 분석 | 일부 수정 |
 | KI-003 | `Server/World/WorldManager.cs` (`GameTimer`, `SendGameEndOrder`) | 게임 타이머가 끝나면 `GameStartMessage`를 보내 게임이 끝나지 않았다. `GameTimeOverMessage`를 보내도록 고쳤고, 수신도 같은 타입으로 파싱한다. `GameEnd`는 호스트만 보내도록 확인을 추가했다(전에는 모든 클라이언트가 보내 결과 처리가 중복됐다) | 재확인 | 수정됨 |
 | KI-004 | `Server/BackEnd/BackendGameData.cs:145-149` | `action?.Invoke()`가 `#if DEBUG \|\| UNITY_EDITOR` 안에 있어서 릴리스 빌드에서는 저장 완료 콜백이 실행되지 않는다 | 재확인 | 미수정 |
-| KI-005 | `Server/BackEnd/BackEndMatchManager.cs:875-876` | `FirstOrDefault` 결과가 null일 수 있는데 `result.Equals(...)`를 호출해 NRE가 난다 | 재확인 | 미수정 |
+| KI-005 | `Server/BackEnd/BackEndMatchManager.cs:875-876` | `FirstOrDefault` 결과가 null일 수 있는데 `result.Equals(...)`를 호출해 NRE가 난다. `result == null` 검사로 바꿔 호출하는 쪽(`BackEndMatch.cs`)의 "매치 정보를 불러오는 데 실패" 처리가 실행된다 | 재확인 | 수정됨 |
 | KI-006 | `Server/BackEnd/BackEndServerManager.cs:135` | `OnPrevBackendAuthorized`를 호출하는 곳이 없어 `myNickName`, `myIndate`가 비어 있다. 이 값을 `BackEndMatchManager.cs:304,623`, `RoomUI.cs:35`에서 사용한다 | 재확인(호출자 없음) | 미수정 |
 | KI-007 | `Server/UI&ServerTest/RoomUI.cs:18-22,32` | `readyRoomObject`, `readyUserListParent`가 private인데 할당되지 않아서 `CreateRoomResult(true)`에서 NRE가 난다 | 분석 | 미수정 |
 | KI-008 | `BattleSystems/BlockObject.cs` | `myBlockData`를 생성하지 않아서 `Grab()`에서 NRE가 났다. 처음 사용할 때 생성하도록 고쳤고, 블록 위치를 `BlockMoveMessage`/`BlockNoMove`로 동기화한다 | 분석 | 수정됨 |
@@ -42,7 +42,7 @@
 |---|---|---|---|---|
 | KI-020 | `NetworkIOSystem/DataParser.cs:11` | 송신은 `Encoding.UTF8`, 수신은 `Encoding.Default`다. 한글 등 비 ASCII 문자열이 깨질 수 있다 | 재확인 | 미수정 |
 | KI-021 | `Server/BackEnd/BackEndInGame.cs:142-144` | 404 처리에서 `ChangeScene("LOBBY")`를 호출하는데, 실제 씬 이름은 `MainMenuScene`이라 "알수없는 씬"으로 끝난다. 상태 코드도 `"statusCode : 404"` 문자열로 비교한다 | 재확인 | 미수정 |
-| KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다 | 재확인 | 미수정 |
+| KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다. 이 값을 읽는 코드는 없어(`ClientInputManager`의 사용처는 주석) 동작 영향은 없었고, `false`로 바로잡았다. 남은 문제: 접속 실패 후에도 `isConnectInGameServer = true`로 진행해 매칭 화면에 멈추고 매칭으로 돌아가는 처리가 없다. 재접속(`ProcessReconnect`)도 같은 구조다 | 재확인 | 일부 수정 |
 | KI-023 | `Gamemanager.cs` (`AddBlockObj`) | null 체크가 반대로 되어 있어서(`!= null`일 때만 대입) 팀 블록이 등록되지 않았다. 등록된 블록이 없을 때 등록하도록 고쳤다 | 재확인 | 수정됨 |
 | KI-024 | `Gamemanager.cs:157-174` | 중복 인스턴스를 `Destroy`한 뒤 `return`하지 않아서 중복 인스턴스도 DDOL 처리를 계속한다. `Gamemanager`는 LoginScene과 GameScene에 모두 배치되어 있다 | 분석 + 씬 배치 재확인 | 미수정 |
 | KI-025 | `Gamemanager.cs:140`, `:462` | `SearchObjectType`이 항상 null을 반환한다. `GetTeams`가 `GetComponent<GameObject>()`를 호출한다 | 분석 | 미수정 |
