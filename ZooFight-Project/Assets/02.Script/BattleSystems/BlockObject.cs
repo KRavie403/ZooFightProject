@@ -121,22 +121,23 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     // Update is called once per frame
     protected virtual void Update()
     {
-        
+        FollowNetworkPosition();
     }
 
     public void Initate(Team myteam)
     {
         myTeam = myteam;
+        // 팀 블록 프리팹(Gift_Box_R/B)은 모델 자체에 팀 색이 있어 RedBlock/BlueBlock을 연결하지 않는다
         if (myTeam == Team.BlueTeam)
         {
-            RedBlock.SetActive(false);
-            BlueBlock.SetActive(true);
+            if (RedBlock != null) RedBlock.SetActive(false);
+            if (BlueBlock != null) BlueBlock.SetActive(true);
             Gamemanager.Inst.BlueTeamBlock = this;
         }
         if (myTeam == Team.RedTeam)
         {
-            RedBlock.SetActive(true);
-            BlueBlock.SetActive(false);
+            if (RedBlock != null) RedBlock.SetActive(true);
+            if (BlueBlock != null) BlueBlock.SetActive(false);
             Gamemanager.Inst.RedTeamBlock = this;
         }
     }
@@ -158,12 +159,41 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     }
 
     #region 잡기관련
+    // 실행 중인 BlockMove 코루틴. StopCoroutine(BlockMove())는 새 열거자를 넘겨 멈추지 못하므로 핸들로 관리한다
+    Coroutine blockMoveRoutine = null;
+
+    void StopBlockMove()
+    {
+        if (blockMoveRoutine != null)
+        {
+            StopCoroutine(blockMoveRoutine);
+            blockMoveRoutine = null;
+        }
+    }
+
+    // 잡기 상태 데이터. 생성하는 곳이 없어 Grab에서 NRE가 나던 것을 처음 사용할 때 생성한다
+    DataScripts.BlockData GetBlockData()
+    {
+        if (myBlockData == null)
+        {
+            myBlockData = new DataScripts.BlockData(BlockId);
+        }
+        return myBlockData;
+    }
+
     public void Grab(PlayerController player)
     {
         // 블럭교환 동작 중 잡기 불가능
         if(isChangeActive)
         {
             DeGrab(player);
+            return;
+        }
+
+        // 거미줄 폭탄으로 고정된 동안 해당 팀은 잡기 불가능
+        if (IsLockedFor(player))
+        {
+            Debug.Log($"{name} is locked for {player.myTeam}");
             return;
         }
 
@@ -176,24 +206,69 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
         myPlayer.grabPoint.curGrabBlock = this;
         myPlayer.isGrab = true;
-        myBlockData.isGrab = true;
+        GetBlockData().isGrab = true;
+        // 이 클라이언트가 위치를 결정하므로 받은 위치는 더 이상 따라가지 않는다
+        hasNetTarget = false;
         Debug.Log($"{player.name} Grab");
-        StartCoroutine(BlockMove());
+        // 이전 이동 코루틴이 남아 있으면 정지 후 새로 시작 (중복 실행 방지)
+        StopBlockMove();
+        blockMoveRoutine = StartCoroutine(BlockMove());
     }
 
     public void DeGrab(PlayerController player)
     {
+        // 잡고 있지 않은 상태(예: 블럭교환 중 Grab 시도)에서는 해제할 것이 없다
+        if (myPlayer == null) return;
+
         myPlayer.isGrab = false;
-        
+
         myPlayer.grabPoint.curGrabBlock = null;
 
-        
-        StopCoroutine(BlockMove());
+
+        StopBlockMove();
         Debug.Log($"{player.name} DeGrab");
 
         myPlayer = null;
-        myBlockData.isGrab = false;
+        GetBlockData().isGrab = false;
+        GetBlockData().isMoving = false;
 
+        // 놓은 위치를 다른 클라이언트에 확정 전송
+        SendBlockStop();
+    }
+    #endregion
+
+    #region 블럭 고정 관련 (거미줄 폭탄)
+    // 고정이 끝나는 시각(Time.time 기준)과 잡기가 금지된 팀
+    float lockEndTime = 0.0f;
+    Team lockedTeam = Team.NotSetting;
+
+    /// <summary>
+    /// time초 동안 lockTeam 팀 플레이어가 이 블럭을 잡지 못하게 고정하는 함수
+    /// 이미 그 팀 플레이어가 잡고 있으면 놓게 한다 (블럭을 잡는 것은 이 클라이언트의 플레이어뿐이므로 놓은 위치는 BlockNoMove로 전송된다)
+    /// </summary>
+    /// <param name="time">고정 시간</param>
+    /// <param name="lockTeam">잡기가 금지되는 팀</param>
+    public void LockBlock(float time, Team lockTeam)
+    {
+        if (time <= 0.0f) return;
+
+        lockedTeam = lockTeam;
+        lockEndTime = Mathf.Max(lockEndTime, Time.time + time);
+
+        if (myPlayer != null && myPlayer.myTeam == lockTeam)
+        {
+            ForceDeGrab();
+        }
+    }
+
+    /// <summary>
+    /// player가 이 블럭을 고정 때문에 잡을 수 없는지 확인하는 함수
+    /// </summary>
+    public bool IsLockedFor(PlayerController player)
+    {
+        if (player == null) return false;
+        if (Time.time >= lockEndTime) return false;
+        return player.myTeam == lockedTeam;
     }
     #endregion
 
@@ -230,13 +305,16 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             myPlayer.isGrab = false;
             myPlayer.grabPoint.curGrabBlock = null;
 
-            StopCoroutine (BlockMove());
+            StopBlockMove();
 
             myPlayer = null;
-            myBlockData.isGrab = false;
-            myBlockData.isMoving = false;
-            myBlockData.dirPos = transform.position;
-            myBlockData.curPos = transform.position;
+            GetBlockData().isGrab = false;
+            GetBlockData().isMoving = false;
+            GetBlockData().dirPos = transform.position;
+            GetBlockData().curPos = transform.position;
+
+            // 놓은 위치를 다른 클라이언트에 확정 전송
+            SendBlockStop();
         }
         else
         {
@@ -255,18 +333,26 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
         Debug.Log("MoveStart");
 
-        while (myBlockData.isGrab)
+        while (GetBlockData().isGrab)
         {
             if (myPlayer.GetIsMoving() == true)
             {
-                myBlockData.isMoving = true;
+                GetBlockData().isMoving = true;
                 curdir.x = curDir.x;
                 curdir.z = curDir.y;
                 transform.position += curdir * Time.deltaTime * BlockMoveSpeed;
+
+                // 옮긴 뒤의 위치를 다른 클라이언트에 전송 (잡은 클라이언트가 위치 결정)
+                SendBlockMove(curdir);
             }
             else
             {
-                myBlockData.isMoving = false;
+                // 멈춘 순간 한 번 위치를 확정 전송
+                if (GetBlockData().isMoving)
+                {
+                    SendBlockStop();
+                }
+                GetBlockData().isMoving = false;
             }
             yield return null;
         }
@@ -275,6 +361,54 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             myPlayer.isGrab = false;
         }
     }
+
+    #region 블럭 위치 동기화
+    // 블록을 잡은 클라이언트가 위치를 보내고, 나머지 클라이언트는 받은 위치를 따라간다
+    const float netFollowSpeed = 15.0f;
+    Vector3 netTargetPos;
+    bool hasNetTarget = false;
+
+    void SendBlockMove(Vector3 dir)
+    {
+        Protocol.BlockMoveMessage msg = new Protocol.BlockMoveMessage(
+            BackEnd.Backend.Match.GetMySessionId(), BlockId, transform.position, dir);
+        BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockMoveMessage>(msg);
+    }
+
+    void SendBlockStop()
+    {
+        Protocol.BlockNoMove msg = new Protocol.BlockNoMove(
+            BackEnd.Backend.Match.GetMySessionId(), BlockId, transform.position);
+        BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockNoMove>(msg);
+    }
+
+    /// <summary>
+    /// 다른 클라이언트가 보낸 블록 위치 적용. isStop이면 바로 그 위치로 맞춘다
+    /// </summary>
+    public void ApplyNetworkPosition(Vector3 pos, bool isStop)
+    {
+        // 이 클라이언트가 잡고 있는 블록은 자기 위치가 기준이다
+        if (myPlayer != null) return;
+
+        if (isStop)
+        {
+            transform.position = pos;
+            hasNetTarget = false;
+        }
+        else
+        {
+            netTargetPos = pos;
+            hasNetTarget = true;
+        }
+    }
+
+    void FollowNetworkPosition()
+    {
+        if (!hasNetTarget || myPlayer != null) return;
+
+        transform.position = Vector3.Lerp(transform.position, netTargetPos, Time.deltaTime * netFollowSpeed);
+    }
+    #endregion
 
     public void SetcurDir(Vector2 dir,Vector3 curForward)
     {

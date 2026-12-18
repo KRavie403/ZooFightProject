@@ -450,6 +450,8 @@ public partial class BackEndMatchManager : MonoBehaviour
             else
             {
                 Debug.Log("게임 결과 업로드 실패 : " + args.ErrInfo);
+                // 업로드에 실패해도 결과 화면에 멈추지 않도록 메인 메뉴로 복귀
+                Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
             }
             // 세션리스트 초기화
             sessionIdList = null;

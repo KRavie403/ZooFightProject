@@ -63,6 +63,8 @@ public class Item_InkBomb : Items , IHitScanner
     protected override void Awake()
     {
         base.Awake();
+        // 프리팹에 myCode가 저장되어 있지 않으므로 직접 지정한다
+        myCode = ItemCode.InkBomb;
     }
 
     protected override void Start()
@@ -81,44 +83,46 @@ public class Item_InkBomb : Items , IHitScanner
     {
         base.Initate(Values, player);
 
+        // 풀에서 재사용될 때 이전 명중 정보 초기화
+        isHit = false;
+        myTarget = null;
     }
 
+    /// <summary>
+    /// 사용하면 폭탄처럼 아치 경로(사거리 Value5, 속도 Value4)로 날아가고,
+    /// 착지 지점에서 반경 Value3 안의 적 한 명에게 Hit을 호출한 뒤 반납된다.
+    /// 맞은 쪽 처리(Value2초 동안 시야 가림)는 PlayerController.Hit에서 하며, 맞은 사람의 클라이언트에서만 적용된다(A안).
+    /// </summary>
     protected override IEnumerator ItemActions()
     {
+        // 사용 입력까지 대기 (대기 중 dir은 캐릭터 전방으로 갱신된다)
         yield return base.ItemActions();
 
-        float duringTime = 0.0f;
+        transform.SetParent(null);
 
-        bool isActive = false;
+        bool isMoveEnd = false;
+        BattleSystems.Inst.routeMaker.RouteKeys[RouteTypes.Arc].
+            GetComponent<IRoute>().RouteStart(transform, dir, Value5, Value4, () =>
+            {
+                isMoveEnd = true;
+                if (myPlayer != null) myPlayer.ItemUseEnd();
+            });
 
-        while (duringTime < Value2)
+        // 착지까지 대기
+        while (!isMoveEnd)
         {
-
-            if (isActive)
-            {
-                duringTime += Time.deltaTime;
-
-                HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
-
-                if (isHit)
-                {
-                    myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
-                    break;
-                }
-
-            }
-
-            if(Targets.Count != 0)
-            {
-
-            }
-
             yield return null;
-
         }
+
+        // 착지 지점에서 한 번 터진다
+        ScanHitTarget(Value3);
+        if (isHit && myTarget != null && myTarget.Length > 0 && myTarget[0] != null)
+        {
+            myTarget[0].GetComponent<IHitScanTarget>()?.Hit(this);
+        }
+
+        ReturnItem();
     }
-
-
 
     void BombEffectSetting()
     {

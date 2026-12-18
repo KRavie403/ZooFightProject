@@ -62,7 +62,7 @@ public class LoadResultUI : MonoBehaviour
     }
 
 
-    public void LoadResultImg(/*myHitScanner.Team BeaconTeam*/)
+    public void LoadResultImg()
     {
         Logger.Log("playerTeam: LoadResultImg 실행");
 
@@ -74,9 +74,6 @@ public class LoadResultUI : MonoBehaviour
  
         Logger.Log($"playerTeam:: playerTeam: {playerTeam}");
         Logger.Log($"playerTeam:: winningTeam: {winningTeam}");
-
-        //Team playerTeam = Gamemanager.Inst.currentPlayer.myTeam;      // 플레이어의 팀 정보 가져오기
-
 
         // 승리
         if (winningTeam == playerTeam)

@@ -23,22 +23,22 @@ public class TabUI : MonoBehaviour
         {
             if (isOn == true)
             {
-                image.color = onColor;
+                //image.color = onColor;
                 MainMenuManager.GetInstance().ChangeTab();
             }
             else
             {
-                image.color = offColor;
+                //image.color = offColor;
             }
         });
 
         if (tab.isOn == true)
         {
-            image.color = onColor;
+            //image.color = onColor;
         }
         else
         {
-            image.color = offColor;
+            //image.color = offColor;
         }
     }
 

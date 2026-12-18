@@ -20,29 +20,38 @@ public class ClientInputManager : Singleton<ClientInputManager>
     // 플레이어의 게임이 시작되었는지 확인
     bool isSessionStart = false;
 
+    // 플레이어의 게임이 종료되었는지 확인
+    bool isGameOver = false;
+
     // Update is called once per frame
     void Update()
     {
-        //if (!BackEndMatchManager.GetInstance().isServerConnected)
-        //{
-        //    // 입력 차단
+        // 테스트용
+        InputKeyDown();
+        InputKeyStay();
+        InputKeyUp();
+        MouseAxis();
+
+        #region 인게임용
+        //var manager = BackEndMatchManager.GetInstance();
+
+        //bool canProcessInput = !manager.isServerConnected || (isSessionStart && !isGameOver);
+
+        //if (!canProcessInput)
         //    return;
+
+        //InputKeyDown();
+        //InputKeyStay();
+        //InputKeyUp();
+        //MouseAxis();
+
+
+        //if (Input.GetMouseButtonDown(0))
+        //{
+        //    //RangeUse(RangeTypeSetting.keys[0].GetComponent<IRangeEvent>().comp);
+        //    //ItemSystem.Inst.UseItem(Gamemanager.Inst.currentPlayer.curItems);
         //}
-
-            InputKeyDown();
-            InputKeyStay();
-            InputKeyUp();
-            MouseAxis();
-        if (isSessionStart)
-        {
-        }
-
-        if(Input.GetMouseButtonDown(0))
-        {
-            //RangeUse(RangeTypeSetting.keys[0].GetComponent<IRangeEvent>().comp);
-            //ItemSystem.Inst.UseItem(Gamemanager.Inst.currentPlayer.curItems);
-        }
-        
+        #endregion
     }
 
     public void MouseAxis()
@@ -269,6 +278,12 @@ public class ClientInputManager : Singleton<ClientInputManager>
     public void SetisSessionStart(bool IsSessionStart)
     {
         isSessionStart = IsSessionStart;
+        Logger.Log($"test3: isSession: {IsSessionStart}");
     }
 
+    public void SetGameOver(bool IsGameOver)
+    {
+        isGameOver = IsGameOver;
+        Logger.Log($"test3: isGameOver: {isGameOver}");
+    }
 }

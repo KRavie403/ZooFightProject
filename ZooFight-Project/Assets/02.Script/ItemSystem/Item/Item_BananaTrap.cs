@@ -108,8 +108,12 @@ public class Item_BananaTrap : Items , IHitScanner
             }
         }
 
-        myHitScanner.SetMyTeam(myPlayer.myTeam);
-        
+        // 씬의 ItemBase 템플릿처럼 사용자가 없는 오브젝트는 건너뛴다 (사용 시 Initate에서 팀이 설정된다)
+        if (myPlayer != null)
+        {
+            myHitScanner.SetMyTeam(myPlayer.myTeam);
+        }
+
     }
 
     protected override void Update()
@@ -130,6 +134,9 @@ public class Item_BananaTrap : Items , IHitScanner
     {
         base.Initate(Values, player);
 
+        // 풀에서 재사용될 때 이전 명중 정보 초기화
+        isHit = false;
+        myTarget = null;
 
         myHitScanner.Initiate(this, myPlayer.GetEnemyTeam());
 
@@ -177,11 +184,17 @@ public class Item_BananaTrap : Items , IHitScanner
         float duringTime = 0;
         myHitScanner.SetScanActive(true);
 
-        myEffectObj = EffectManager.Inst.effectPool.GetEffectObject(effectCode);
-        myEffect = myEffectObj.GetComponent<EffectPlayer>();
+        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
+        myEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(effectCode)
+            : null;
+        myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
         //EffectManager.Inst.
 
-        myEffect.EffectPlayAll(myPlayer.StunEffectPoint, 0, true);
+        if (myEffect != null)
+        {
+            myEffect.EffectPlayAll(myPlayer.StunEffectPoint, 0, true);
+        }
 
         // 바나나 지속시간동안 동작
         while (duringTime < Value2)
@@ -196,13 +209,17 @@ public class Item_BananaTrap : Items , IHitScanner
             duringTime += Time.deltaTime;
             // 유지시간 체크
 
-            HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
+            Logger.Log($"test3: banana trap on");
+
+            ScanHitTarget(0.5f);
 
             if(isHit)
             {
                 myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
+            Logger.Log($"test3: banana trap hit");
                 break;
             }
+            Logger.Log($"test3: banana trap end");
 
             // 발동시 오브젝트 작동 불능처리
 
@@ -218,8 +235,14 @@ public class Item_BananaTrap : Items , IHitScanner
         }
         Debug.Log($"{this} ActiveEnd");
 
-        myEffect.EffectEndAll();
-        EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
+        if (myEffect != null)
+        {
+            myEffect.EffectEndAll();
+        }
+        if (myEffectObj != null)
+        {
+            EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
+        }
 
         // 사용이 끝나면 오브젝트 반환
         ReturnItem();

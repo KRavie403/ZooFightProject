@@ -79,6 +79,14 @@ public class MenuUI : MonoBehaviour
 
     public void ClickQuit()
     {
+        // 게임이 끝난 뒤(결과 화면)에는 결과를 서버에 올린 다음 메인 메뉴로 돌아간다
+        // (OnMatchResult 응답 → Result 상태 → OnGameResult + 메인 메뉴 씬 전환)
+        if (Gamemanager.GetInstance().GetGameState() == Gamemanager.GameState.Over)
+        {
+            WorldManager.Inst.OnGameEnd();
+            return;
+        }
+
         WorldManager.Inst.OnGameResult();
     }
 

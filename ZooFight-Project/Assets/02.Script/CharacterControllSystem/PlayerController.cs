@@ -145,6 +145,14 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     bool isJump = false;
     bool isAbleMove = false;
 
+    // 기절/속박으로 이동이 막히는 종료 시각. 겹쳐 걸리면 더 늦게 끝나는 쪽을 따른다
+    float moveLockEndTime = 0.0f;
+    bool IsMoveLocked => Time.time < moveLockEndTime;
+
+    // 기절이 끝나는 시각. 기절 중에는 아이템을 준비/사용할 수 없다 (속박은 이동만 막는다)
+    float stunEndTime = 0.0f;
+    bool IsStunned => Time.time < stunEndTime;
+
     [SerializeField]
     bool isForceMoving = false;
     
@@ -230,6 +238,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 주체가 아이템일때
         else if (component.GetComponent<Items>() != null) 
         {
+            // 아이템 효과는 맞은 플레이어 본인의 클라이언트에서만 적용한다
+            // (각 클라이언트가 아이템 동작을 똑같이 재생하므로, 다른 클라이언트의 캐릭터에는 적용하지 않는다)
+            // 효과로 바뀐 위치와 상태는 본인 클라이언트의 이동 동기화로 전달된다
+            if (Gamemanager.Inst.currentPlayer != this) return;
+
             Items item = component.GetComponent<Items>();
             switch (item.myCode)
             {
@@ -335,6 +348,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isOwner)
         {
             StatusPolling();
+            AutoGiveItem();
         }
 
     }
@@ -519,6 +533,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         if (isOwner)
         {
+            // 기절/속박 중에는 입력으로 이동하지 않는다
+            if (IsMoveLocked)
+            {
+                MoveMotionStop();
+                return;
+            }
+
             // 내 캐릭터는 입력으로 이동
             PlayerMove(
                 new Vector2(AxisX, AxisY),
@@ -627,20 +648,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             BlockDir = grabPoint.curGrabBlock.DistSelect(Direction, transform.forward);
             grabPoint.curGrabBlock.SetcurDir(BlockDir, transform.forward);
 
-
-            // 그냥 블록
-            Vector3 pos = new Vector3(BlockDir.x, 0, BlockDir.y);
-            Vector3 dir = new Vector3(0, 0, 0);
-            //BlockMoveMessage blockMoveMessage = new BlockMoveMessage(0, 0, pos, dir);
-            //BackEndMatchManager.GetInstance().SendDataToInGame<BlockMoveMessage>(blockMoveMessage);
-
-            // 팀 블록
-            var sessionId = Backend.Match.GetMySessionId();
-            int teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-            Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(teamNumber);
-            DataScripts.BlockData blockDataMessage = new DataScripts.BlockData(grabPoint.curGrabBlock.BlockId);
-            blockDataMessage.dirPos = pos;
-            BackEndMatchManager.GetInstance().SendDataToInGame<DataScripts.BlockData>(blockDataMessage);
+            // 블록 위치 전송은 블록을 실제로 옮기는 BlockObject.BlockMove에서 BlockMoveMessage로 한다.
+            // (DataScripts.BlockData는 type 값이 Protocol.Type.PlayerAttack과 겹쳐 수신 측에서 공격 처리로 해석된다)
         }
 
         //myAnim.SetFloat("MoveAxisX", Mathf.Clamp(AxisX * MotionSpeed, -1.0f, 1.0f));
@@ -725,20 +734,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             BlockDir = grabPoint.curGrabBlock.DistSelect(Direction,transform.forward);
             grabPoint.curGrabBlock.SetcurDir(BlockDir, transform.forward);
 
-
-            // 그냥 블록
-            Vector3 pos = new Vector3(BlockDir.x, 0, BlockDir.y);
-            Vector3 dir = new Vector3(0, 0, 0);
-            //BlockMoveMessage blockMoveMessage = new BlockMoveMessage(0, 0, pos, dir);
-            //BackEndMatchManager.GetInstance().SendDataToInGame<BlockMoveMessage>(blockMoveMessage);
-
-            // 팀 블록
-            var sessionId = Backend.Match.GetMySessionId();
-            int teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-            Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(teamNumber);
-            DataScripts.BlockData blockDataMessage = new DataScripts.BlockData(grabPoint.curGrabBlock.BlockId);
-            blockDataMessage.dirPos = pos;
-            BackEndMatchManager.GetInstance().SendDataToInGame<DataScripts.BlockData>(blockDataMessage);
+            // 블록 위치 전송은 BlockObject.BlockMove에서 BlockMoveMessage로 한다 (BasicMove와 동일)
         }
 
         myAnim.SetFloat("MoveAxisX", Mathf.Clamp(AxisX * MotionSpeed, -1.0f, 1.0f));
@@ -934,6 +930,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     public void Jump()
     {
+        // 기절/속박 중에는 점프하지 않는다
+        if (IsMoveLocked) return;
         if(PlayerSM.CurrentState != p_States[pState.Jump])
             PlayerSM.ChangeState(p_States[pState.Jump]);
     }
@@ -1075,6 +1073,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void ItemReady()
     {
         if (curItems == null) return;
+        // 이미 사용한 아이템(지속 효과 중)은 다시 준비하지 않는다
+        if (curItems.IsItemUsed) return;
         if (PlayerSM.CurrentState == p_States[pState.ItemUse]) return;
         if (PlayerSM.CurrentState == p_States[pState.Down]) return;
         if (PlayerSM.CurrentState == p_States[pState.Recovery]) return;
@@ -1089,6 +1089,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
         else
         {
+            // 기절 중에는 아이템을 준비할 수 없다 (준비 해제는 허용)
+            if (IsStunned) return;
+
             ready = true;
             PlayerSM.ChangeState(p_States[pState.ItemReady]);
         }
@@ -1105,6 +1108,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void ExecuteItemReady(bool ready)
     {
         if (curItems == null) return;
+        if (curItems.IsItemUsed) return;
 
         if (ready)
         {
@@ -1144,6 +1148,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         if (PlayerSM.CurrentState != p_States[pState.ItemReady])
             return;
+
+        // 준비한 뒤 기절한 경우에도 사용할 수 없다
+        if (IsStunned) return;
 
         PlayerSM.ChangeState(p_States[pState.ItemUse]);
         curItems.ItemUse();
@@ -1251,6 +1258,31 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    // 아이템이 없을 때 자동 지급까지 걸리는 시간(초)
+    [SerializeField] float itemGiveInterval = 10.0f;
+    float itemGiveTimer = 0.0f;
+
+    /// <summary>
+    /// 인게임 중 아이템이 없는 상태로 itemGiveInterval 초가 지나면 무작위 아이템을 지급하는 함수
+    /// 사용자의 캐릭터에서만 호출한다 (지급 결과는 GetItem 메시지로 다른 클라이언트에 전달된다)
+    /// </summary>
+    void AutoGiveItem()
+    {
+        if (Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame
+            || curItems != null)
+        {
+            itemGiveTimer = 0.0f;
+            return;
+        }
+
+        itemGiveTimer += Time.deltaTime;
+        if (itemGiveTimer < itemGiveInterval)
+            return;
+
+        itemGiveTimer = 0.0f;
+        GetItem();
+    }
+
 
     #endregion
 
@@ -1336,8 +1368,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             case StatusCode.Slow:
                 GetSlow(time,Power);
                 break;
+            // 강도 = 가림 정도(0~1)
             case StatusCode.Blind:
-
+                GetBlind(time, Power);
                 break;
             case StatusCode.Bind:
                 GetBind(time);
@@ -1355,27 +1388,46 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
-    public void GetBlind(float time)
-    {
+    Coroutine blindRoutine = null;
 
-        StartCoroutine(Blind(time));
+    /// <summary>
+    /// time초 동안 화면을 가리는 함수. 사용자 본인의 캐릭터에서만 화면을 가린다
+    /// </summary>
+    /// <param name="time">가림 지속시간</param>
+    /// <param name="power">가림 정도(0~1). 0 이하이면 1로 처리한다</param>
+    public void GetBlind(float time, float power = 1.0f)
+    {
+        if (Gamemanager.Inst.currentPlayer != this) return;
+
+        // 이미 가려진 상태면 새 시간으로 다시 시작한다
+        if (blindRoutine != null)
+        {
+            StopCoroutine(blindRoutine);
+        }
+        blindRoutine = StartCoroutine(Blind(time, power));
     }
 
-    IEnumerator Blind(float time)
+    IEnumerator Blind(float time, float power)
     {
+        BlindOverlayUI overlay = BlindOverlayUI.Inst;
+        if (overlay == null)
+        {
+            Debug.LogWarning("BlindOverlayUI가 씬에 없어 시야 가림을 표시하지 못했습니다.");
+            blindRoutine = null;
+            yield break;
+        }
+
+        overlay.Show(power > 0.0f ? power : 1.0f);
 
         float duringTime = 0;
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
-
-            // 기능 구현중
-            // UI의 시야가리기창 켜기
-
             yield return null;
         }
 
-        // UI의 시야 가리기창 끄기
+        overlay.Hide();
+        blindRoutine = null;
     }
 
     public void GetStun(float time)
@@ -1387,11 +1439,19 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         float duringTime = 0.0f;
         isAbleMove = false;
+        moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
+        stunEndTime = Mathf.Max(stunEndTime, Time.time + time);
 
-        GameObject stunEffectObj = EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterDamaged, null, false);
-        EffectPlayer stunEffect =  stunEffectObj.GetComponent<EffectPlayer>();
+        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
+        GameObject stunEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterDamaged, null, false)
+            : null;
+        EffectPlayer stunEffect = stunEffectObj != null ? stunEffectObj.GetComponent<EffectPlayer>() : null;
 
-        stunEffect.EffectPlayAll(this.transform);
+        if (stunEffect != null)
+        {
+            stunEffect.EffectPlayAll(this.transform);
+        }
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
@@ -1399,7 +1459,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             // 동작 추가중
             //myAnim.SetBool("isStun",true);
             //myAnim.SetTrigger("GetStun");
-            if (stunEffect.myEffect[0].isPlaying == false)
+            if (stunEffect != null && stunEffect.myEffect[0].isPlaying == false)
             {
                 stunEffect.EffectPlayAll(this.transform);
             }
@@ -1407,8 +1467,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             yield return null;
         }
         //myAnim.SetBool("isStun", false);
-        stunEffect.EffectEndAll();
-        isAbleMove = true; 
+        if (stunEffect != null)
+        {
+            stunEffect.EffectEndAll();
+        }
+        isAbleMove = true;
     }
 
     public void KeyReverse(float time)
@@ -1421,11 +1484,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float duringTime = 0;
         isKeyReverse = true;
 
-        GameObject ReverseEffectObj = EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, null, false);
-        EffectPlayer ReverseEffect = ReverseEffectObj.GetComponent<EffectPlayer>();
-        
+        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
+        GameObject ReverseEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, null, false)
+            : null;
+        EffectPlayer ReverseEffect = ReverseEffectObj != null ? ReverseEffectObj.GetComponent<EffectPlayer>() : null;
+
         //ReverseEffectPoint;
-        ReverseEffect.EffectPlayAll();
+        if (ReverseEffect != null)
+        {
+            ReverseEffect.EffectPlayAll();
+        }
 
         while (duringTime < time)
         {
@@ -1477,6 +1546,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 지속시간 플레이어 컨트롤러 전역변수화
         if (isBind == true) yield break;
         isAbleMove = false;
+        moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
         while (curTime < time)
         {
             curTime+= Time.deltaTime;

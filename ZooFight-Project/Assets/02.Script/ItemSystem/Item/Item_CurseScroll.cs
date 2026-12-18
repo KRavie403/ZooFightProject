@@ -59,19 +59,16 @@ public class Item_CurseScroll : Items
 
         float duringTime = 0.0f;
 
-        // 대상 캐릭터 확정
-        //myPlayer.myTeam
-        PlayerController[] TargetCharcaters = new PlayerController[] { };
-
-
-        // 대상 캐릭터 키 반전
-        foreach (PlayerController c in TargetCharcaters)
+        // 대상 캐릭터 확정 및 키 반전
+        // 각 클라이언트가 아이템 동작을 똑같이 재생하므로, 이 클라이언트의 플레이어가
+        // 사용자의 적 팀일 때만 그 플레이어에게 키 반전을 건다 (반전 해제는 PlayerController가 처리)
+        PlayerController localPlayer = Gamemanager.Inst.currentPlayer;
+        if (localPlayer != null
+            && localPlayer != myPlayer
+            && localPlayer.myTeam == myPlayer.GetEnemyTeam())
         {
-            c.isKeyReverse = true;
+            localPlayer.KeyReverse(Value1);
         }
-
-        // 키반전 테스트용 자체 반전코드(삭제예정)
-        myPlayer.isKeyReverse = true;
 
         // 저주 이펙트 출력 대기
         //CuresEffectSetting();
@@ -85,21 +82,11 @@ public class Item_CurseScroll : Items
         {
             duringTime += Time.deltaTime;
 
-            Gamemanager.Inst.GetEnemyTeam(myPlayer.myTeam);
-
 
             yield return null;
 
         }
 
-        // 대상 캐릭터 키 반전 해제
-        foreach (PlayerController c in TargetCharcaters)
-        {
-            c.isKeyReverse = false;
-        }
-
-        // 테스트 코드
-        myPlayer.isKeyReverse = false;
         // 아이템 반환
         ReturnItem();
     }

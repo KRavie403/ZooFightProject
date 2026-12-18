@@ -1,0 +1,124 @@
+# ZooFight 알려진 이슈
+
+코드 분석으로 찾은 결함, 위험 요소, 데드 코드 목록이다. **아직 아무것도 수정하지 않았다.**
+
+## 사용 규칙
+- 기준: 2026-12-18, `feature-Y` 작업 트리(미커밋 변경 포함). 라인 번호는 바뀔 수 있으므로 수정 전에 다시 확인한다.
+- 경로는 `ZooFight-Project/Assets/02.Script/` 기준이다.
+- AI는 다른 작업 중에 이 목록의 항목을 발견해도 **요청 없이 고치지 않는다**(CLAUDE.md 2장). 수정은 항목별로 따로 요청받아 진행한다.
+- 항목을 수정하면 `상태`를 `수정됨 (커밋/PR)`으로 바꾸거나 행을 삭제한다. 새로 발견한 이슈는 다음 번호로 추가한다.
+
+**근거 표시**
+| 표시 | 의미 |
+|---|---|
+| 재확인 | 문서 작성 시 해당 코드 라인을 직접 다시 읽어 확인함 |
+| 분석 | 코드 분석에서 file:line 근거와 함께 확인됨(재확인은 하지 않음) |
+| 추정 | 정황상 가능성이 높지만 실행이나 에디터로 확인하지 않음 |
+
+**심각도:** 높음 = 크래시, 진행 불가, 데이터 손실 / 중간 = 잘못된 동작 / 낮음 = 성능, 품질, 유지보수
+
+---
+
+## 1. 결함 — 높음
+
+| ID | 위치 | 내용 | 근거 | 상태 |
+|---|---|---|---|---|
+| KI-001 | `Gamemanager.cs:98-150` | `RedTeamPlayers`, `BlueTeamPlayers`, `SpawnObject`, `ActiveObjects` 등의 Dictionary를 생성하는 코드가 없다(public이지만 Unity는 Dictionary를 직렬화하지 않는다). `GetTeam(...).Add`, `Refresh*`, `PlayerIdToGetPlayerController` 등에서 NRE가 발생한다 | 재확인 | 미수정 |
+| KI-002 | `EffectSystem/EffectManager.cs` + 씬 배치 | GameScene에 `EffectManager` 프리팹 인스턴스를 배치했고, `EffectPool`에 `E_Bomb_Explose`, `E_BlockChangeScroll`, `E_IncreseStatus`, `E_DecreseStatus`를 등록했다. 파일명이 `Effectmanager.cs`일 때는 Unity가 이 스크립트를 첫 클래스 `EffectSetting`으로 인식해 씬과 프리팹에서 컴포넌트가 제거됐는데, 파일명을 `EffectManager.cs`로 바꿔 해결했다(guid 유지). 남은 문제: `E_BananaTrap`, `E_CurseScroll`, `E_CharacterDamaged`, `E_PowerDrink` 등은 이펙트 프리팹이 없어서 `GetEffectObject`가 null을 반환한다(`PlayerController`의 기절/키 반전, `Item_BananaTrap`, `Item_PowerDrink`는 null이면 이펙트 없이 진행한다). `EffectManager`가 `base.Awake()`를 호출하지 않으므로 DDOL이 아니고 씬마다 새로 생성된다(KI-060) | 분석 | 일부 수정 |
+| KI-003 | `Server/World/WorldManager.cs` (`GameTimer`, `SendGameEndOrder`) | 게임 타이머가 끝나면 `GameStartMessage`를 보내 게임이 끝나지 않았다. `GameTimeOverMessage`를 보내도록 고쳤고, 수신도 같은 타입으로 파싱한다. `GameEnd`는 호스트만 보내도록 확인을 추가했다(전에는 모든 클라이언트가 보내 결과 처리가 중복됐다) | 재확인 | 수정됨 |
+| KI-004 | `Server/BackEnd/BackendGameData.cs:145-149` | `action?.Invoke()`가 `#if DEBUG \|\| UNITY_EDITOR` 안에 있어서 릴리스 빌드에서는 저장 완료 콜백이 실행되지 않는다 | 재확인 | 미수정 |
+| KI-005 | `Server/BackEnd/BackEndMatchManager.cs:875-876` | `FirstOrDefault` 결과가 null일 수 있는데 `result.Equals(...)`를 호출해 NRE가 난다 | 재확인 | 미수정 |
+| KI-006 | `Server/BackEnd/BackEndServerManager.cs:135` | `OnPrevBackendAuthorized`를 호출하는 곳이 없어 `myNickName`, `myIndate`가 비어 있다. 이 값을 `BackEndMatchManager.cs:304,623`, `RoomUI.cs:35`에서 사용한다 | 재확인(호출자 없음) | 미수정 |
+| KI-007 | `Server/UI&ServerTest/RoomUI.cs:18-22,32` | `readyRoomObject`, `readyUserListParent`가 private인데 할당되지 않아서 `CreateRoomResult(true)`에서 NRE가 난다 | 분석 | 미수정 |
+| KI-008 | `BattleSystems/BlockObject.cs` | `myBlockData`를 생성하지 않아서 `Grab()`에서 NRE가 났다. 처음 사용할 때 생성하도록 고쳤고, 블록 위치를 `BlockMoveMessage`/`BlockNoMove`로 동기화한다 | 분석 | 수정됨 |
+| KI-009 | `BattleSystems/BlockObject.cs:147` | `CreateBlockId()`가 `BlockId != -1`이면 빈 `while` 루프에 들어가 **무한 루프**가 된다 | 재확인 | 미수정 |
+| KI-010 | `DataScripts.cs:106-111` | `PlayerProfiles.mycharacter`의 getter가 자기 자신을 반환해서 호출하면 무한 재귀(StackOverflow)가 일어난다 | 재확인 | 미수정 |
+| KI-011 | `UISystems/StyledText.cs`, `FontStyleApplicator` | `StyleManager`가 씬에 없어 빈 인스턴스가 생성된다. `styles` 리스트가 null이라 `FontStyleApplicator.Awake`에서 NRE가 날 수 있다 | 분석 / 실제 발생은 추정 | 미수정 |
+| KI-012 | `EssentialScript/ClientInputSystem/KeyInputMapper.cs` | `ClientInputManager.prefab`이 이 파일의 guid를 컴포넌트로 참조하지만, 파일에 `KeyInputMapper` 클래스가 없다(static `KeySetting`과 enum만 있다). Missing Script가 생긴다 | 재확인(클래스 없음) / 에디터 경고는 추정 | 미수정 |
+
+## 2. 결함 — 중간
+
+| ID | 위치 | 내용 | 근거 | 상태 |
+|---|---|---|---|---|
+| KI-020 | `NetworkIOSystem/DataParser.cs:11` | 송신은 `Encoding.UTF8`, 수신은 `Encoding.Default`다. 한글 등 비 ASCII 문자열이 깨질 수 있다 | 재확인 | 미수정 |
+| KI-021 | `Server/BackEnd/BackEndInGame.cs:142-144` | 404 처리에서 `ChangeScene("LOBBY")`를 호출하는데, 실제 씬 이름은 `MainMenuScene`이라 "알수없는 씬"으로 끝난다. 상태 코드도 `"statusCode : 404"` 문자열로 비교한다 | 재확인 | 미수정 |
+| KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다 | 재확인 | 미수정 |
+| KI-023 | `Gamemanager.cs` (`AddBlockObj`) | null 체크가 반대로 되어 있어서(`!= null`일 때만 대입) 팀 블록이 등록되지 않았다. 등록된 블록이 없을 때 등록하도록 고쳤다 | 재확인 | 수정됨 |
+| KI-024 | `Gamemanager.cs:157-174` | 중복 인스턴스를 `Destroy`한 뒤 `return`하지 않아서 중복 인스턴스도 DDOL 처리를 계속한다. `Gamemanager`는 LoginScene과 GameScene에 모두 배치되어 있다 | 분석 + 씬 배치 재확인 | 미수정 |
+| KI-025 | `Gamemanager.cs:140`, `:462` | `SearchObjectType`이 항상 null을 반환한다. `GetTeams`가 `GetComponent<GameObject>()`를 호출한다 | 분석 | 미수정 |
+| KI-026 | `CharacterControllSystem/PlayerController.cs:1458` | `Slow`의 `while (duringTime > time)`이 처음부터 거짓이라 슬로우가 즉시 해제된다 | 재확인 | 미수정 |
+| KI-027 | `CharacterControllSystem/PlayerController.cs:57` | `IsDown`이 반대로 되어 있다(Down 상태가 **아닐 때** true) | 재확인 | 미수정 |
+| KI-028 | `CharacterControllSystem/PlayerController.cs:991, 1477, 1499` | `KnockBackStart`가 매 프레임 `StartPos`를 더한다. `isBind`를 설정하는 곳이 없다. `DotDamaged`가 `Damage/(time*deltaTime)`로 계산한다 | 분석 | 미수정 |
+| KI-029 | `CharacterControllSystem/State/Character_ItemUse.cs:38,65` | 진입할 때는 `"IsItemUse"`, 나갈 때는 `"ItemUse"` 애니메이터 파라미터를 써서 이름이 달랐다. `BasicMoving.controller`에는 `IsItemUse`만 있어서 사용 모션이 꺼지지 않았다. 나갈 때도 `"IsItemUse"`를 끄도록 고쳤다 | 분석 | 수정됨 |
+| KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
+| KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
+| KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다 | 분석 | 미수정 |
+| KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
+| KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
+| KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
+| KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
+| KI-037 | `Server/World/WorldManager.cs:616` | 아이템 사용을 처리할 때 보낸 플레이어가 아니라 Inspector 필드 `player`를 사용한다 | 분석 | 미수정 |
+| KI-038 | `Server/World/WorldManager.cs:504-625` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하므로, Protocol 메시지마다 "Unknown datascript type" 로그가 남는다. 또 두 enum의 번호가 겹쳐서, `DataScripts.BlockData`(3)를 보내면 비호스트에서 `Protocol.Type.PlayerAttack`(3)으로도 처리된다(`players[playerSession]` 조회 예외 가능). 블록 이동 송신은 `BlockMoveMessage`로 옮겨 지금은 `BlockData`를 보내는 곳이 없다 | 분석 | 미수정(블록 송신만 우회) |
+| KI-039 | `ZooFight-Project/Assets/BackendMapData.cs` (Assets 루트) | MonoBehaviour인 `MapGameData`를 `new`로 생성한다(`:26`). 데이터를 `[0]`이 아니라 `[1..4]` 행에서 읽는다(`:100-103`) | 분석 | 미수정 |
+| KI-040 | `Server/UI&ServerTest/Login/FindID.cs:30-31` | `OnClickFindID`가 `FindCustomID`를 호출하지 않는다 | 분석 | 미수정 |
+| KI-041 | `Server/UI&ServerTest/Login/Login.cs:52-61` | `GetMatchList` 콜백 람다가 자기 매개변수만 다시 대입해서 아무 동작도 하지 않는다. 응답을 기다리지 않고 씬을 전환한다 | 분석 | 미수정 |
+| KI-042 | `ItemSystem/Item/Item_Bomb.cs:192` | 레이어 인덱스를 `LayerMask.GetMask` 비트마스크와 직접 비교한다 | 분석 | 미수정 |
+| KI-043 | `EssentialScript/ObjectPoolingManager.cs:46-53,78-81,190-193` | 중복 인스턴스를 파괴한 뒤에도 실행을 계속한다. null 체크 전에 `prefab.name`에 접근한다. `_rtnTime` 매개변수를 무시한다 | 분석 | 미수정 |
+| KI-044 | `PuzzleSystem/SpawnItem.cs:52,83` | 루프마다 `FindObjectsOfType<GameObject>()`를 호출한다. `Random.Range(1, spawnItems.Count)`로 다른 배열의 길이를 써서 인덱싱한다 | 분석 | 미수정 |
+| KI-045 | `SoundSystems/AudioManager.cs:98,110,124` | 효과음 범위 검사를 `sfxUI.Length`로 한다. `PlayItemUseEffect`가 `sfxBasic`을 재생한다 | 분석 | 미수정 |
+| KI-046 | `EffectSystem/EffectManager.cs:71` | static `EffectSetting.keys.Add`를 쓰는데 이 Dictionary를 비우는 곳이 없어서, `Awake`가 다시 실행되면 중복 키 예외가 난다 | 재확인(`Add` 사용) / 재실행 경로는 추정 | 미수정 |
+| KI-047 | `UISystems/Graphics/GraphicManager.cs:139` | `Brightness`를 저장만 하고 불러오지 않는다 | 분석 | 미수정 |
+| KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 | 분석 | 미수정 |
+| KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
+
+## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
+
+| ID | 위치 | 내용 | 근거 |
+|---|---|---|---|
+| KI-060 | `Singleton.cs` 파생 4종 | `ClientInputManager`, `AudioBootStrapper`, `EffectManager`, `GraphicManager`가 `base.Awake()`를 호출하지 않아서 등록과 중복 제거가 되지 않는다. `GraphicManager`는 DDOL을 직접 호출하므로 중복 인스턴스가 쌓일 수 있다 | 분석 |
+| KI-061 | `Server/BackEnd/BackEndMatchManager.cs:114,555` | `Backend.Match.Poll()`과 호스트 로컬 큐 처리가 `Update`와 10ms 코루틴에서 이중으로 실행된다 | 재확인(두 호출 지점) |
+| KI-062 | 이벤트 구독 | `+=` 후 해제하지 않는 곳: `ConnectionUI.cs:18`(static `OnConnectionStatusChanged`), `CharacterSwitcher.cs:18`, `AudioManager.cs:48-50`/`GraphicManager.cs:33-35`(DDOL 객체가 씬 UI의 리스너를 가짐), 뒤끝 `Backend.Match.On*` 핸들러 전체. Gamemanager 정적 이벤트는 `delegate{}` 재대입으로 정리된다 | 분석 |
+| KI-063 | `ClientInputManager.cs:59,103,126,134` | `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 사용한다. `currentPlayer`는 `WorldManager.SetPlayerInfo`/`Player.Initialize`에서 내 캐릭터로 지정되므로(이전에는 `FindObjectOfType`이라 상대 캐릭터가 지정될 수 있었다), 지정 전 프레임과 테스트 씬에서 null일 수 있다. 테스트 키 Q(`ItemCreate`)는 게임 상태를 확인하지 않아 시작 전이나 종료 후에도 아이템을 지급한다 | 분석 |
+| KI-064 | 문자열 `Invoke` | 호스트 진행 순서를 `Invoke("Method", t)`로 제어한다(`BackEndInGame.cs:52,189,381,477`, `BackEndMatchManager.cs:537`). 메서드 이름을 바꾸면 런타임에 조용히 실패한다 | 분석 |
+| KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
+| KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
+| KI-067 | `UISystems/Graphics/GraphicManager.cs:238-248` | `user32.dll` P/Invoke에 `#if UNITY_STANDALONE_WIN` 가드가 없다. Windows 외 플랫폼에서 빌드하거나 실행할 때 문제가 된다 | 분석 |
+| KI-068 | 매 프레임 로그 | `StateMachine`/`BaseState`의 Enter/Exit 로그(Idle/Move가 매 프레임 상태를 재진입한다), `ClientInputManager`의 "Stay"/"Down"/"Up", `PlayerController.cs:332`, `InputManager.cs:40,46`, `WorldManager.cs:721-722`, `EffTest` | 분석 |
+| KI-069 | `StateMachine.cs:20` | `ChangeState`에 같은 상태 검사가 없어서 같은 상태로도 Exit/Enter가 반복된다 | 분석 |
+| KI-070 | 인코딩 | `.cs` 20개가 UTF-8이 아니다(CP949 추정). UTF-8로 가정하고 편집하면 한글이 깨진다 | 재확인 |
+| KI-071 | `ZooFight-Project/UserSettings/` | `.gitignore`에 있지만 이미 추적되고 있어서 변경이 계속 `git status`에 나타난다 | 재확인 |
+| KI-072 | `UISystems/Effects/ScreenEffectFitter.cs` | 파일명과 클래스명(`ScreenEffectScaler`)이 다르다. GameScene에 붙어 있다(미커밋 신규 파일) | 분석 |
+| KI-073 | `10.ScriptableObject/MapObjects/MapData1-4.asset` | `MapData`가 더 이상 ScriptableObject가 아니어서 이 에셋들이 깨진 상태로 남아 있다 | 분석 |
+| KI-074 | `EssentialScript/ObjectPoolingManager.cs` (`GetObject`, `InstantiatePool`) | 풀이 비어 새로 만들 때 `InstantiatePool`이 돌려준 객체는 `_parent`로 옮겨지지 않는다. 같은 아이템이 7개 이상 동시에 쓰이면 새 아이템이 `ItemPoint`(손)에 붙지 않는다 | 분석 |
+| KI-075 | `PlayerController.ItemRelease`, `Items` | E로 아이템 준비를 해제해도 아이템 오브젝트가 활성 상태로 손에 남고, 대기 코루틴(`ItemActions`)도 계속 돈다. 다시 E를 누르면 `Initate`만 다시 실행된다 | 분석 |
+
+## 4. 중복 구현
+
+어느 쪽을 정식으로 삼을지는 팀 결정 사항이다(CLAUDE.md 4장).
+
+| 영역 | 사용 중 | 미사용 또는 병행 |
+|---|---|---|
+| 사운드 | `AudioManager` | `Soundmanager`(배치되면 예외 가능), `AudioBootStrapper`, `CloneSpeaker`. `SoundPool`과 `LoginSoundSpeaker`는 동일한 코드 |
+| 입력 | `ClientInputManager`(클라이언트 조작) | `Server/BackEnd/InputManager`(WASD를 `KeyMessage`로 송신)와 병행 |
+| 백엔드 초기화 | `BackEndServerManager`(LoginScene) | `BackendManager`(TestServer에만 있음) |
+| 메시지 체계 | `Protocol` / `DataScripts` 병행 | |
+| 아이템 베이스 | `Items` | `ItemBase`(`TestItem`만 사용) |
+| 해상도 | `GraphicManager` | `ResolutionManager`(LoginScene에 함께 배치, 항상 `resolutions[0]` 적용) |
+| 매치 요청 | `RoomUI.RequestMatch` | `MainMenuManager.RequestMatch(int)`/`RequestGroupMatch(int)`(본문 동일), `MatchingTest`(씬에 없음) |
+| 사용자/맵 정보 | `UserInfo` | `MapInfo`(UserInfo를 복사해 만듦) |
+| 이펙트 풀 | `EffectPool` "신규코드" 경로 | "기존코드" 경로(삭제예정 주석이 있지만 `ReturnToPool`에서 아직 사용) |
+
+## 5. 데드 코드와 스텁
+
+씬이나 코드에서 참조하지 않거나 본문이 비어 있다. 삭제는 승인이 필요하다.
+
+- **빈 스텁:** `NetworkIOSystem/NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`, `Server/Commander`, `ClientSystem/VersionChecker`, `ClientSystem/ConfigReader`(파일을 읽지 않음), `ClientSystem/InitateLoader`(로드 코드 전부 주석), `LightSystem/Lightmanager`, `BattleSystems/MovingChecker`, `RangeChecker`, `ItemSystem/RangeBox`, `PuzzleSystem/ScreenData`, `Anim_CharacterDown`, `Character_AttackAnim`, `Character_DownAnim`, `Anim_CharacterAttack`(본문 주석)
+- **씬에 없는 코드:** `MatchingTest`, `InGameUiManager`, `MatchResultUI`, `LoginSample`, `MapGameData`, `Character_GameEnd`(상태 미등록), `CombineMeshes.Combine()`(호출 주석)
+- **테스트 코드:** `TypeTest`, `ScanTester`, `TestItem`, `TestUI`, `DebugMode`, `EffTest`, `Assets/efftest2.cs`(GameScene에 배치됨)
+- **에셋:** `Resources/ManagerObjs/New Prefab 4~7.prefab`(스크립트 없음), `Resources/EffectPrefabs/New Prefab*.prefab`, `01.Scenes/TestScenes/New Scene.unity`, 빈 폴더 `12.JSON`
+- **주석 블록:** `Server/` 아래에 약 980줄, `VictoryDecision.cs:137-251`(이전 클래스 전체), `BlockManager.cs:557-740`, `PlayerController`의 이전 `Move`/`ItemReady`/`ItemUse`/`GetItem`
+
+## 6. 이름 오타 (이름을 바꾸지 않는다)
+
+직렬화, 씬 연결, 호출자가 얽혀 있으므로 기록만 한다.
+`OnRecieve`, `Initate`/`InitateLoader`, `Initalize`, `Characater_ItemReady`, `MiinimapUI`, `isPlayersConrtol`, `playerPrefeb`, `ItemOrignin`, `targat`, `charcterPosition`, `PlayTIme`, `isSeverConnect`, `AirBone`, `settngsController`, `VertiaclAngle`, `E_GamDraw`, `E_IncreseStatus`, `CharacterDameged`, `MinimalRazer`, `CharacterControllSystem`(폴더명)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using Protocol;
 using BackEnd.Tcp;
@@ -77,7 +78,9 @@ public class Player : MonoBehaviour
         //nameObject.GetComponent<Text>().text = nickName;
         if (this.isMe)
         {
-            Gamemanager.Inst.currentPlayer = FindObjectOfType<PlayerController>();
+            // 씬의 아무 PlayerController가 아니라 이 캐릭터의 컨트롤러를 내 캐릭터로 지정
+            Gamemanager.Inst.currentPlayer = GetComponent<PlayerController>();
+            AddEffCameraToStack();
         }
 
         CharacterCamera cam = GetComponentInChildren<CharacterCamera>();
@@ -132,6 +135,54 @@ public class Player : MonoBehaviour
             }
         }
     }
+
+    #region Eff 카메라 stack 추가
+    private void AddEffCameraToStack()
+    {
+        // 자식 오브젝트 중 Camera 찾기
+        Camera mainCamera = GetComponentInChildren<Camera>();
+
+        if (mainCamera == null)
+        {
+            Logger.LogWarning($"{gameObject.name} 자식에서 Camera를 찾지 못했습니다.");
+            return;
+        }
+
+        // Camera Stack을 관리하는 URP 컴포넌트
+        UniversalAdditionalCameraData cameraData =
+            mainCamera.GetComponent<UniversalAdditionalCameraData>();
+
+        if (cameraData == null)
+        {
+            Logger.LogWarning($"{mainCamera.name}에 UniversalAdditionalCameraData가 없습니다.");
+            return;
+        }
+
+        // 씬에 있는 Eff Camera 찾기
+        GameObject effCameraObject = GameObject.Find("Eff Camera");
+
+        if (effCameraObject == null)
+        {
+            Logger.LogWarning("씬에서 Eff Camera를 찾지 못했습니다.");
+            return;
+        }
+
+        Camera effCamera = effCameraObject.GetComponent<Camera>();
+
+        if (effCamera == null)
+        {
+            Logger.LogWarning("Eff Camera에 Camera 컴포넌트가 없습니다.");
+            return;
+        }
+
+        // 이미 들어있지 않은 경우에만 추가
+        if (!cameraData.cameraStack.Contains(effCamera))
+        {
+            cameraData.cameraStack.Add(effCamera);
+            Logger.Log($"{effCamera.name}을 {mainCamera.name} Camera Stack에 추가했습니다.");
+        }
+    }
+    #endregion
 
     #region 이동관련 함수
     /*
@@ -316,7 +367,7 @@ public class Player : MonoBehaviour
             //Vector3 tmp = new Vector3(TESTONLY_vertualStick.GetHorizontalValue(), 0, TESTONLY_vertualStick.GetVerticalValue());
             //tmp = Vector3.Normalize(tmp);
             //SetMoveVector(tmp);
-            Move();
+            //Move();
 
 
             //if (TESTONLY_attackStick.isInputEnable)

@@ -27,6 +27,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     public int InputCount = 0;
     protected bool isItemUse = false;
     protected bool isItemUseEnd = false;
+    // 사용(발동)된 아이템인지 여부. 지속 효과가 끝나 반납될 때까지 true
+    public bool IsItemUsed => isItemUse;
     public event Action ItemReady = delegate { };
 
     [SerializeField]
@@ -150,6 +152,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     public virtual void ItemEnd()
     {
         isItemUseEnd = true;
+        // 풀에서 재사용될 때 준비 즉시 발동하지 않도록 사용 상태 초기화
+        isItemUse = false;
         StopCoroutine(ItemAction);
         myPlayer.ItemUseEnd();
         myPlayer.curItems = null;
@@ -234,6 +238,41 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     {
         if (target == null) return;
         Targets.Add(target);
+    }
+
+    /// <summary>
+    /// 범위 안의 적 팀 플레이어를 찾아 명중 대상으로 지정하는 함수
+    /// 사용자 본인과 같은 팀은 제외한다
+    /// 명중하면 IHitScanner.AddTarget / Hit 를 호출해 아이템의 명중 상태를 켠다
+    /// </summary>
+    /// <param name="range">스캔 범위</param>
+    /// <returns>명중한 플레이어 (없으면 null)</returns>
+    protected PlayerController ScanHitTarget(float range)
+    {
+        if (myPlayer == null) return null;
+
+        Component[] scanned = HitScan.Inst.HitScans(gameObject, range, ScanTarget.Player, ScanType.Sphere);
+        if (scanned == null) return null;
+
+        Team enemyTeam = myPlayer.GetEnemyTeam();
+
+        foreach (Component comp in scanned)
+        {
+            PlayerController target = comp as PlayerController;
+            if (target == null) continue;
+            if (target == myPlayer) continue;
+            if (target.myTeam != enemyTeam) continue;
+
+            IHitScanner scanner = this as IHitScanner;
+            if (scanner != null)
+            {
+                scanner.AddTarget(new Component[] { target });
+                scanner.Hit();
+            }
+            return target;
+        }
+
+        return null;
     }
 
 

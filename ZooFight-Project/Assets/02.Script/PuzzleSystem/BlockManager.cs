@@ -93,25 +93,18 @@ public class BlockManager : MonoBehaviour
         //mapManager.ExportMapDataToJson(0);
 #endif
 
-
         myPlayerIndex = Backend.Match.GetMySessionId();
 
         // 저장된 맵 불러오기
         if (BackEndMatchManager.GetInstance().IsHost())
         {
-            mapId = UnityEngine.Random.Range(1, 5);
+            mapId = 5;      // 테스트 맵
+            //mapId = UnityEngine.Random.Range(1, 5);
 
             Logger.Log($"호스트가 정한 맵 번호: {mapId}");
 
             MapIdMessage message = new MapIdMessage(mapId);
             BackEndMatchManager.GetInstance().SendDataToInGame<MapIdMessage>(message);
-
-            loadedMapData = mapManager.LoadMapData(mapId);
-
-            if (loadedMapData != null)
-                PlaceBlocks(loadedMapData);
-            else
-                Debug.LogError("Map data load failed");
         }
         else
         {
@@ -143,8 +136,7 @@ public class BlockManager : MonoBehaviour
 
         foreach (BlockData block in mapData.blocks)
         {
-            if (block.type == 0 || block.type == 1) continue;
-
+            // type 0/1은 팀 블록(빨강/파랑). GetBlockPrefab이 redBlock/blueBlock을 반환한다
             Vector3 blockPosition = new Vector3(block.x, block.y, block.z);
             GameObject blockPrefab = GetBlockPrefab(block.type);
 
@@ -156,6 +148,8 @@ public class BlockManager : MonoBehaviour
             allBlocks.Add(blockInstance);
 
             blockInstance.GetComponent<BlockObject>().IdInsert(block.blockNum);
+            // 블록 위치 동기화 수신 시 번호로 찾을 수 있도록 등록
+            blockDict[block.blockNum] = blockInstance;
 
             Logger.Log($"블록 생성 - 번호: {block.blockNum}, 타입: {block.type}, 위치: {blockPosition}");
         }
@@ -462,7 +456,7 @@ public class BlockManager : MonoBehaviour
         mapManager.SaveMapData(blocks);
     }
 
-    #region 특정 맵 불러오기 (테스트용)
+#region 특정 맵 불러오기 (테스트용)
     public void LoadAndPlaceBlocks(int mapIndex)
     {
         MapData mapData = mapManager.LoadMapData(mapIndex); // 데이터만 가져옴
@@ -498,7 +492,7 @@ public class BlockManager : MonoBehaviour
             Logger.Log($"블록 생성 - 번호: {block.blockNum}, 타입: {block.type}, 위치: {blockPosition}");
         }
     }
-    #endregion
+#endregion
 
     public void SetSpawnUsers(List<Vector3> spawnUsers)
     {
@@ -561,7 +555,7 @@ public class BlockManager : MonoBehaviour
             Logger.LogError("Map data load failed");
     }
 
-    #region 초기 코드
+#region 초기 코드
     /*private void PlaceBlocks()
     {
 
@@ -745,5 +739,5 @@ public class BlockManager : MonoBehaviour
         }
     }
 */
-    #endregion
+#endregion
 }

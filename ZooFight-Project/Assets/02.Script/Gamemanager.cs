@@ -690,7 +690,8 @@ public class Gamemanager : MonoBehaviour
         switch (obj.myTeam)
         {
             case Team.RedTeam:
-                if (RedTeamBlock != null)
+                // 아직 등록된 팀 블록이 없을 때만 등록
+                if (RedTeamBlock == null)
                 {
                     RedTeamBlock = obj;
                 }
@@ -698,7 +699,7 @@ public class Gamemanager : MonoBehaviour
             case Team.NotSetting:
                 return;
             case Team.BlueTeam:
-                if (BlueTeamBlock != null)
+                if (BlueTeamBlock == null)
                 {
                     BlueTeamBlock = obj;
                 }

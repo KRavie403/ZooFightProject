@@ -63,11 +63,17 @@ public class Item_PowerDrink : Items
 
         myPlayer.ItemUseEnd();
 
-        myEffectObj = EffectManager.Inst.effectPool.GetEffectObject(effectCode);
+        // 이펙트가 풀에 없으면 이펙트 없이 진행한다
+        myEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(effectCode)
+            : null;
         //myEffect = EffectManager.Inst.effectPool.GetEffectObject<EffectPlayer>(EffectCode.E_IncreseStatus, myPlayer.BuffEffectPoint, true);
-        myEffect = myEffectObj.GetComponent<EffectPlayer>();
+        myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
 
-        myEffect.EffectPlayAll(myPlayer.BuffEffectPoint, 0, true);
+        if (myEffect != null)
+        {
+            myEffect.EffectPlayAll(myPlayer.BuffEffectPoint, 0, true);
+        }
         // 지속시간 체크
         while (duringTime < Value2)
         {
@@ -80,8 +86,14 @@ public class Item_PowerDrink : Items
 
         }
 
-        myEffect.EffectEndAll();
-        EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
+        if (myEffect != null)
+        {
+            myEffect.EffectEndAll();
+        }
+        if (myEffectObj != null)
+        {
+            EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
+        }
 
         // 지속시간 종료 후 속도 복귀
         myPlayer.BaseSpeedRate = BaseSpeedRate;

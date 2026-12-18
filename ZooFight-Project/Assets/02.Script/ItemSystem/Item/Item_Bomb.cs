@@ -78,6 +78,16 @@ public class Item_Bomb : Items ,IHitScanner
         base.Update();
 
     }
+
+    public override void Initate(List<float> Values, PlayerController player)
+    {
+        base.Initate(Values, player);
+
+        // 풀에서 재사용될 때 이전 명중 정보 초기화
+        isHit = false;
+        myTarget = null;
+    }
+
     public void BombSetting(Vector3 pos)
     {
         //ItemAction = BombActive(pos);
@@ -92,8 +102,6 @@ public class Item_Bomb : Items ,IHitScanner
     {
         yield return base.ItemActions();
         transform.SetParent(null);
-
-        myEffect = EffectManager.Inst.effectPool.GetEffectObject<EffectPlayer>(EffectCode.E_Bomb_Explose, Value2, null, false);
 
 
         bool isMoveEnd = false;
@@ -142,10 +150,11 @@ public class Item_Bomb : Items ,IHitScanner
             //    isDone = false;
             //}
 
-            HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
+            ScanHitTarget(0.5f);
 
             if (isHit)
             {
+                BombExplosionEffect();
                 myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
                 break;
             }
@@ -172,11 +181,18 @@ public class Item_Bomb : Items ,IHitScanner
         ReturnItem();
     }
 
+    // 폭발 이펙트 반환까지의 시간(파티클 재생 시간 1초 + 여유)
+    const float explosionEffectReturnTime = 2.0f;
+
     public void BombExplosionEffect()
     {
+        // 폭발 위치에서 이펙트를 꺼내 활성화한다. 프리팹의 파티클이 playOnAwake라 활성화와 함께 재생되고,
+        // 폭탄 오브젝트가 반환되어도 이펙트는 남도록 폭탄의 자식으로 두지 않는다
+        if (EffectManager.Inst.effectPool == null) return;
 
-        myEffect.EffectPlayAll(transform);
-
+        GameObject effectObj = EffectManager.Inst.effectPool.GetEffectObject(
+            EffectCode.E_Bomb_Explose, transform.position, Quaternion.identity, explosionEffectReturnTime);
+        myEffect = effectObj != null ? effectObj.GetComponent<EffectPlayer>() : null;
     }
 
     public void BombExplosionSound() 
