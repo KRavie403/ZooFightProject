@@ -64,10 +64,23 @@ public class BlockManager : MonoBehaviour
     private int blockNum3 = 0;
 
     // 맵 생성 성능 측정용 (Profiler의 CPU Usage/Timeline에서 이름으로 찾는다)
+    // PlaceBlocks는 여러 프레임에 나눠 실행되므로, 마커는 프레임마다 그 프레임의 생성 구간을 잰다
     static readonly ProfilerMarker processMapMarker = new ProfilerMarker("BlockManager.ProcessMapData");
     static readonly ProfilerMarker loadMapMarker = new ProfilerMarker("BlockManager.LoadMapData");
     static readonly ProfilerMarker placeBlocksMarker = new ProfilerMarker("BlockManager.PlaceBlocks");
     static readonly ProfilerMarker instantiateMarker = new ProfilerMarker("BlockManager.PlaceBlocks.Instantiate");
+
+    // 블록 생성을 한 프레임에 몰지 않도록 프레임마다 쓸 시간(ms). 넘으면 다음 프레임에 이어서 만든다 (프레임당 최소 1개)
+    [SerializeField, Tooltip("블록 생성에 한 프레임당 쓸 시간(ms). 넘으면 다음 프레임에 이어서 생성한다")]
+    private float placeBudgetMs = 4.0f;
+
+    private bool isPlacingBlocks = false;
+
+    /// <summary>맵 블록 생성이 모두 끝났는지</summary>
+    public bool IsMapReady { get; private set; } = false;
+
+    /// <summary>맵 블록 생성이 모두 끝났을 때 한 번 호출된다</summary>
+    public event Action OnMapReady;
 
     private void Awake()
     {
@@ -137,15 +150,34 @@ public class BlockManager : MonoBehaviour
     }
     */
 
-    private void PlaceBlocks(MapData mapData)
+    private IEnumerator PlaceBlocks(MapData mapData)
     {
-        using var placeScope = placeBlocksMarker.Auto();
+        isPlacingBlocks = true;
 
         List<GameObject> allBlocks = new();
 
+        float budgetMs = Mathf.Max(0.5f, placeBudgetMs);
+        System.Diagnostics.Stopwatch sliceTimer = System.Diagnostics.Stopwatch.StartNew();
+        int frameCount = 1;
+
+        placeBlocksMarker.Begin();
+
         foreach (BlockData block in mapData.blocks)
         {
+            // 이번 프레임 예산을 다 쓰면 다음 프레임에 이어서 생성한다.
+            // 프레임 첫 블록은 경과 시간이 0이라 항상 생성되므로 생성이 멈추지 않는다
+            if (sliceTimer.Elapsed.TotalMilliseconds >= budgetMs)
+            {
+                placeBlocksMarker.End();
+                yield return null;
+
+                frameCount++;
+                placeBlocksMarker.Begin();
+                sliceTimer.Restart();
+            }
+
             // type 0/1은 팀 블록(빨강/파랑). GetBlockPrefab이 redBlock/blueBlock을 반환한다
+            // 모든 맵 데이터에서 팀 블록이 0, 1번째라 첫 프레임에 생성된다
             Vector3 blockPosition = new Vector3(block.x, block.y, block.z);
             GameObject blockPrefab = GetBlockPrefab(block.type);
 
@@ -165,7 +197,13 @@ public class BlockManager : MonoBehaviour
             // 블록마다 로그를 남기면 한 프레임에 수백 줄이 쌓여 에디터에서 프레임이 크게 떨어진다. 끝에서 한 줄로 요약한다
         }
 
-        Logger.Log($"블록 생성 완료 - {allBlocks.Count}개");
+        placeBlocksMarker.End();
+
+        isPlacingBlocks = false;
+        IsMapReady = true;
+
+        Logger.Log($"블록 생성 완료 - {allBlocks.Count}개, {frameCount}프레임");
+        OnMapReady?.Invoke();
         //Combine();
 
         //// Material별 Combine 준비
@@ -555,6 +593,13 @@ public class BlockManager : MonoBehaviour
 
     private void ProcessMapData(MapIdMessage data)
     {
+        // 생성 도중에 맵 번호가 다시 오면 같은 블록이 겹쳐 생기므로 무시한다
+        if (isPlacingBlocks)
+        {
+            Logger.LogWarning($"블록 생성 중이라 맵 번호를 무시함: {data.mapId}");
+            return;
+        }
+
         using var processScope = processMapMarker.Auto();
 
         using (loadMapMarker.Auto())
@@ -565,7 +610,7 @@ public class BlockManager : MonoBehaviour
         Logger.Log($"호스트로부터 받은 맵 번호: {data.mapId}");
 
         if (loadedMapData != null)
-            PlaceBlocks(loadedMapData);
+            StartCoroutine(PlaceBlocks(loadedMapData));
         else
             Logger.LogError("Map data load failed");
     }

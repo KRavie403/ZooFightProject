@@ -91,6 +91,7 @@
 | KI-073 | `10.ScriptableObject/MapObjects/MapData1-4.asset` | `MapData`가 더 이상 ScriptableObject가 아니어서 이 에셋들이 깨진 상태로 남아 있다 | 분석 |
 | KI-074 | `EssentialScript/ObjectPoolingManager.cs` (`GetObject`, `InstantiatePool`) | 풀이 비어 새로 만들 때 `InstantiatePool`이 돌려준 객체는 `_parent`로 옮겨지지 않는다. 같은 아이템이 7개 이상 동시에 쓰이면 새 아이템이 `ItemPoint`(손)에 붙지 않는다 | 분석 |
 | KI-075 | `PlayerController.ItemRelease`, `Items` | E로 아이템 준비를 해제해도 아이템 오브젝트가 손에 남고 대기 코루틴(`ItemActions`)도 계속 돌았다. 해제 시 사용 전 아이템을 `SetActive(false)`로 숨기도록 고쳤다(다시 준비하면 `Characater_ItemReady.Enter`가 켠다). 남은 문제: 준비 상태에서 E 해제 없이 다른 상태(피격으로 Down 등)로 바뀌면 아이템이 그대로 보인다 | 분석 | 일부 수정 |
+| KI-076 | `PuzzleSystem/BlockManager.cs` (`PlaceBlocks`), `UISystems/GameScene/GameSceneManager.cs` (`ToggleImagesAsync`) | 블록 생성이 여러 프레임에 나뉘어 끝나는데, 게임 시작 카운트는 맵 준비(`IsMapReady`/`OnMapReady`)를 기다리지 않고 매칭 대기 10초 뒤에 시작된다. 대기 시간을 줄이거나 블록 수가 크게 늘면 블록이 다 생기기 전에 게임이 시작될 수 있다. 또 생성이 끝난 뒤 `MapIdMessage`가 다시 오면 블록이 한 번 더 생성된다(생성 중에 온 것만 무시) | 분석 |
 
 ## 4. 중복 구현
 
