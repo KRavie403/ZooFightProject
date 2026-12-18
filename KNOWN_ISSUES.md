@@ -43,7 +43,7 @@
 | KI-020 | `NetworkIOSystem/DataParser.cs:11` | 송신은 `Encoding.UTF8`, 수신은 `Encoding.Default`다. 한글 등 비 ASCII 문자열이 깨질 수 있다 | 재확인 | 미수정 |
 | KI-021 | `Server/BackEnd/BackEndInGame.cs:142-144` | 404 처리에서 `ChangeScene("LOBBY")`를 호출하는데, 실제 씬 이름은 `MainMenuScene`이라 "알수없는 씬"으로 끝난다. 상태 코드도 `"statusCode : 404"` 문자열로 비교한다 | 재확인 | 미수정 |
 | KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다 | 재확인 | 미수정 |
-| KI-023 | `Gamemanager.cs:688-701` | `AddBlockObj`의 null 체크가 반대로 되어 있어서(`!= null`일 때만 대입) 블록이 등록되지 않는다 | 재확인 | 미수정 |
+| KI-023 | `Gamemanager.cs` (`AddBlockObj`) | null 체크가 반대로 되어 있어서(`!= null`일 때만 대입) 팀 블록이 등록되지 않았다. 등록된 블록이 없을 때 등록하도록 고쳤다 | 재확인 | 수정됨 |
 | KI-024 | `Gamemanager.cs:157-174` | 중복 인스턴스를 `Destroy`한 뒤 `return`하지 않아서 중복 인스턴스도 DDOL 처리를 계속한다. `Gamemanager`는 LoginScene과 GameScene에 모두 배치되어 있다 | 분석 + 씬 배치 재확인 | 미수정 |
 | KI-025 | `Gamemanager.cs:140`, `:462` | `SearchObjectType`이 항상 null을 반환한다. `GetTeams`가 `GetComponent<GameObject>()`를 호출한다 | 분석 | 미수정 |
 | KI-026 | `CharacterControllSystem/PlayerController.cs:1458` | `Slow`의 `while (duringTime > time)`이 처음부터 거짓이라 슬로우가 즉시 해제된다 | 재확인 | 미수정 |

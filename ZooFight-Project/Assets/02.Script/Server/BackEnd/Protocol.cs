@@ -414,6 +414,8 @@ namespace Protocol
     {
         public int count;
         public int[] sessionList;
+        // 승리 팀((int)Team). 필드가 없는 구버전 메시지는 0(NotSetting, 무승부)으로 읽힌다
+        public int winnerTeam = (int)Team.NotSetting;
         public GameEndMessage(Stack<SessionId> result) : base(Type.GameEnd)
         {
             count = result.Count;

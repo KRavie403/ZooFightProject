@@ -136,8 +136,7 @@ public class BlockManager : MonoBehaviour
 
         foreach (BlockData block in mapData.blocks)
         {
-            if (block.type == 0 || block.type == 1) continue;
-
+            // type 0/1은 팀 블록(빨강/파랑). GetBlockPrefab이 redBlock/blueBlock을 반환한다
             Vector3 blockPosition = new Vector3(block.x, block.y, block.z);
             GameObject blockPrefab = GetBlockPrefab(block.type);
 

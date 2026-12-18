@@ -87,8 +87,8 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 7. 호스트의 `GameTimer` 코루틴(90초)이 진행된다. 끝나면 `GameTimeOverMessage`를 보내고, 호스트가 받아 `SendGameEndOrder`를 호출한다. 승리 팀이 없으므로(`VictoryTeam = NotSetting`) 팀전 결과는 무승부다.
 
 ### 4-4. 종료
-- 팀 블록이 상대 골대(`VictoryDecision` 트리거)에 들어가면 `Gamemanager.IsGameEnd`와 `VictoryTeam`이 설정된다. 이어서 `currentPlayer.WinAction()`, `ClientInputManager.SetGameOver`, `OnGameVictory`가 호출된다.
-- `GameEnd` 메시지는 호스트만 보낸다(`SendGameEndOrder`에서 `IsHost` 확인). → `ChangeState(Over)` → `MatchGameOver`(결과 화면) → 결과 화면의 나가기 버튼(`MenuUI.ClickQuit`, `Over` 상태일 때) → `WorldManager.OnGameEnd` → `MatchEnd`(결과 업로드, 1회만) → `OnMatchResult` → `ChangeState(Result)` → `OnGameResult`(게임 서버 퇴장) + `ChangeScene("MainMenuScene")`
+- 팀 블록이 같은 팀 색의 골대(`VictoryDecision.DecisionTeam`이 같은 트리거: GameScene의 `FinishPoint_Red`/`FinishPoint_Blue`)에 들어가면 그 팀이 이긴다. 판정은 각 클라이언트에서 일어나며 `Gamemanager.IsGameEnd`와 `VictoryTeam`이 설정된다. 이어서 `currentPlayer.WinAction()`, `ClientInputManager.SetGameOver`, `OnGameVictory`가 호출된다.
+- `GameEnd` 메시지는 호스트만 보낸다(`SendGameEndOrder`에서 `IsHost` 확인). 메시지의 `winnerTeam`(호스트가 판정한 `VictoryTeam`)을 받은 쪽이 `VictoryTeam`에 반영한 뒤 결과를 집계한다. → `ChangeState(Over)` → `MatchGameOver`(결과 화면) → 결과 화면의 나가기 버튼(`MenuUI.ClickQuit`, `Over` 상태일 때) → `WorldManager.OnGameEnd` → `MatchEnd`(결과 업로드, 1회만) → `OnMatchResult` → `ChangeState(Result)` → `OnGameResult`(게임 서버 퇴장) + `ChangeScene("MainMenuScene")`
 - 결과 업로드가 실패해도 `OnMatchResult`에서 `Result` 상태로 바꿔 메인 메뉴로 돌아간다(`Match_InGame_Timeout` 제외).
 
 ### 4-5. GameState
@@ -166,7 +166,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - `HitScanner`: 아이템별 스캐너 컴포넌트
 
 ### 6-5. 퍼즐과 맵 (`PuzzleSystem/`, `BattleSystems/`)
-- `MapManager.LoadMapData(i)`: `Resources/MapData/Map{i}.json`을 `JsonUtility`로 읽는다. 형식은 `{"blocks":[{blockNum,type,x,y,z}]}`이고, type 0은 Red 팀 블록, 1은 Blue 팀 블록이다.
+- `MapManager.LoadMapData(i)`: `Resources/MapData/Map{i}.json`을 `JsonUtility`로 읽는다. 형식은 `{"blocks":[{blockNum,type,x,y,z}]}`이고, type 0은 Red 팀 블록, 1은 Blue 팀 블록이다. `PlaceBlocks`는 팀 블록도 `redBlock`/`blueBlock`(`Gift_Box_R`/`Gift_Box_B`, `BlockObject.myTeam` 설정됨)으로 생성한다. 일반 블록 프리팹의 `myTeam`은 `AllTarget`이다.
 - `BlockManager`: `MapIdMessage`를 받아 블록 프리팹을 배치한다. 블록은 `Instantiate`로 생성한다.
 - `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다.
 - `VictoryDecision`: 팀 블록이 골대에 들어오면 승리로 판정한다.

@@ -208,6 +208,8 @@ public class WorldManager : MonoBehaviour
             gameRecord.Push(session);
         }
         GameEndMessage message = new GameEndMessage(gameRecord);
+        // 호스트가 판정한 승리 팀을 함께 보낸다 (시간 종료면 NotSetting = 무승부)
+        message.winnerTeam = (int)Gamemanager.Inst.VictoryTeam;
 
         //GameEndMessage message = new GameEndMessage(result, winnerTeam, endTime, seesionList);
         BackEndMatchManager.GetInstance().SendDataToInGame<GameEndMessage>(message);
@@ -554,6 +556,8 @@ public class WorldManager : MonoBehaviour
             case Protocol.Type.GameEnd:
                 GameEndMessage endMessage = DataParser.ReadJsonData<GameEndMessage>(args.BinaryUserData);
                 Logger.Log("확인: 게임 오버");
+                // 결과 집계(TeamRecord) 전에 호스트가 정한 승리 팀으로 맞춘다
+                Gamemanager.Inst.VictoryTeam = ToVictoryTeam(endMessage.winnerTeam);
                 SetGameRecord(endMessage.count, endMessage.sessionList);
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Over);
                 break;
@@ -901,6 +905,14 @@ public class WorldManager : MonoBehaviour
     public bool IsMyPlayerRotate()
     {
         return players[myPlayerIndex].isRotate;
+    }
+
+    // 다른 클라이언트가 보낸 값이므로 정의된 팀 값만 받아들인다
+    private Team ToVictoryTeam(int value)
+    {
+        if (value == (int)Team.RedTeam) return Team.RedTeam;
+        if (value == (int)Team.BlueTeam) return Team.BlueTeam;
+        return Team.NotSetting;
     }
 
     private void SetGameRecord(int count, int[] arr)

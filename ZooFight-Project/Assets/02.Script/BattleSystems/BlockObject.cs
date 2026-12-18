@@ -127,16 +127,17 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     public void Initate(Team myteam)
     {
         myTeam = myteam;
+        // 팀 블록 프리팹(Gift_Box_R/B)은 모델 자체에 팀 색이 있어 RedBlock/BlueBlock을 연결하지 않는다
         if (myTeam == Team.BlueTeam)
         {
-            RedBlock.SetActive(false);
-            BlueBlock.SetActive(true);
+            if (RedBlock != null) RedBlock.SetActive(false);
+            if (BlueBlock != null) BlueBlock.SetActive(true);
             Gamemanager.Inst.BlueTeamBlock = this;
         }
         if (myTeam == Team.RedTeam)
         {
-            RedBlock.SetActive(true);
-            BlueBlock.SetActive(false);
+            if (RedBlock != null) RedBlock.SetActive(true);
+            if (BlueBlock != null) BlueBlock.SetActive(false);
             Gamemanager.Inst.RedTeamBlock = this;
         }
     }
