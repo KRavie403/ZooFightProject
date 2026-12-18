@@ -5,6 +5,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
 
 public enum BlockType
@@ -61,6 +62,12 @@ public class BlockManager : MonoBehaviour
     private int blockNum1 = 0;
     private int blockNum2 = 0;
     private int blockNum3 = 0;
+
+    // 맵 생성 성능 측정용 (Profiler의 CPU Usage/Timeline에서 이름으로 찾는다)
+    static readonly ProfilerMarker processMapMarker = new ProfilerMarker("BlockManager.ProcessMapData");
+    static readonly ProfilerMarker loadMapMarker = new ProfilerMarker("BlockManager.LoadMapData");
+    static readonly ProfilerMarker placeBlocksMarker = new ProfilerMarker("BlockManager.PlaceBlocks");
+    static readonly ProfilerMarker instantiateMarker = new ProfilerMarker("BlockManager.PlaceBlocks.Instantiate");
 
     private void Awake()
     {
@@ -132,6 +139,8 @@ public class BlockManager : MonoBehaviour
 
     private void PlaceBlocks(MapData mapData)
     {
+        using var placeScope = placeBlocksMarker.Auto();
+
         List<GameObject> allBlocks = new();
 
         foreach (BlockData block in mapData.blocks)
@@ -144,15 +153,19 @@ public class BlockManager : MonoBehaviour
                 ? Quaternion.Euler(0, 90, 0)
                 : Quaternion.identity;
 
+            instantiateMarker.Begin();
             GameObject blockInstance = Instantiate(blockPrefab, blockPosition, rot, transform);
+            instantiateMarker.End();
             allBlocks.Add(blockInstance);
 
             blockInstance.GetComponent<BlockObject>().IdInsert(block.blockNum);
             // 블록 위치 동기화 수신 시 번호로 찾을 수 있도록 등록
             blockDict[block.blockNum] = blockInstance;
 
-            Logger.Log($"블록 생성 - 번호: {block.blockNum}, 타입: {block.type}, 위치: {blockPosition}");
+            // 블록마다 로그를 남기면 한 프레임에 수백 줄이 쌓여 에디터에서 프레임이 크게 떨어진다. 끝에서 한 줄로 요약한다
         }
+
+        Logger.Log($"블록 생성 완료 - {allBlocks.Count}개");
         //Combine();
 
         //// Material별 Combine 준비
@@ -212,8 +225,6 @@ public class BlockManager : MonoBehaviour
         //    instancedMat.enableInstancing = true;
         //    mrNew.sharedMaterial = instancedMat;
         //}
-
-        Debug.Log("블록 Mesh 합치기 완료, Draw Call 최소화 완료!");
     }
 
     void Combine()
@@ -265,7 +276,6 @@ public class BlockManager : MonoBehaviour
 
     private GameObject GetBlockPrefab(int type)
     {
-        Logger.Log($"block type: {type}");
         // 타입에 따라 프리팹 리턴 (직접 조정)
         if (type == 0) return redBlock;
         if (type == 1) return blueBlock;
@@ -538,14 +548,19 @@ public class BlockManager : MonoBehaviour
                 ProcessMapData(mapIdMessage);
                 break;
             default:
-                Logger.Log("Unknown protocol type");
+                // 모든 릴레이 메시지가 이곳을 거치므로 맵 ID 외의 메시지는 로그 없이 무시한다
                 return;
         }
     }
 
     private void ProcessMapData(MapIdMessage data)
     {
-        loadedMapData = mapManager.LoadMapData(data.mapId);
+        using var processScope = processMapMarker.Auto();
+
+        using (loadMapMarker.Auto())
+        {
+            loadedMapData = mapManager.LoadMapData(data.mapId);
+        }
 
         Logger.Log($"호스트로부터 받은 맵 번호: {data.mapId}");
 
