@@ -4341,6 +4341,7 @@ MonoBehaviour:
   - {fileID: 1493901279}
   - {fileID: 1069888044}
   - {fileID: 1895091294}
+  - {fileID: 1999392725}
   ItemOrignin:
     m_PersistentCalls:
       m_Calls: []
@@ -4369,6 +4370,7 @@ Transform:
   - {fileID: 722272090}
   - {fileID: 664524484}
   - {fileID: 644859968}
+  - {fileID: 1999392726}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &472197412
@@ -17671,6 +17673,59 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1987650001
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2977962954200985373, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: m_Name
+      value: EffectManager
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.size
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[0].prefab
+      value: 
+      objectReference: {fileID: 8352704850617347707, guid: 9828142d6e92fca4494341978312e979, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[1].prefab
+      value: 
+      objectReference: {fileID: 4902877850562569092, guid: 88ab27fe57408484eb647377f2c893ef, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[2].prefab
+      value: 
+      objectReference: {fileID: 7904738960617721181, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[3].prefab
+      value: 
+      objectReference: {fileID: 6971238383044317469, guid: 26b99f5809a2a9744b954796bc9858b1, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[0].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[1].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[2].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[3].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
 --- !u!1 &1994670361
 GameObject:
   m_ObjectHideFlags: 0
@@ -17746,6 +17801,69 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1994670361}
   m_CullTransparentMesh: 1
+--- !u!1 &1999392724
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1999392726}
+  - component: {fileID: 1999392725}
+  m_Layer: 0
+  m_Name: Item_ToyHammer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1999392725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999392724}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e799f402d6ca80428698d1f7973e85f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
+  Value1: 0
+  Value2: 2
+  Value3: 1
+  Value4: 0
+  Value5: 1.5
+  myCode: 300
+  effectCode: 0
+  soundCode: 0
+  myPrefab: {fileID: 0}
+  Targets: []
+  isTarget: 0
+  myPlayer: {fileID: 0}
+  InputCount: 0
+  dir: {x: 0, y: 0, z: 0}
+  ItemEffect: 0
+  myEffect: {fileID: 0}
+  mySound: {fileID: 0}
+--- !u!4 &1999392726
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999392724}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 453286821}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2011288708
 GameObject:
   m_ObjectHideFlags: 0
@@ -34421,64 +34539,6 @@ ParticleSystemRenderer:
   m_MeshWeighting2: 1
   m_MeshWeighting3: 1
   m_MaskInteraction: 0
---- !u!1001 &1987650001
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 2977962954200985373, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: m_Name
-      value: EffectManager
-      objectReference: {fileID: 0}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.size
-      value: 4
-      objectReference: {fileID: 0}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[0].prefab
-      value: 
-      objectReference: {fileID: 8352704850617347707, guid: 9828142d6e92fca4494341978312e979, type: 3}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[0].poolCount
-      value: 6
-      objectReference: {fileID: 0}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[1].prefab
-      value: 
-      objectReference: {fileID: 4902877850562569092, guid: 88ab27fe57408484eb647377f2c893ef, type: 3}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[1].poolCount
-      value: 6
-      objectReference: {fileID: 0}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[2].prefab
-      value: 
-      objectReference: {fileID: 7904738960617721181, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[2].poolCount
-      value: 6
-      objectReference: {fileID: 0}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[3].prefab
-      value: 
-      objectReference: {fileID: 6971238383044317469, guid: 26b99f5809a2a9744b954796bc9858b1, type: 3}
-    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-      propertyPath: EffectPools.Array.data[3].poolCount
-      value: 6
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
---- !u!4 &1987650002 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 6257753815743365643, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
-  m_PrefabInstance: {fileID: 1987650001}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -34527,4 +34587,4 @@ SceneRoots:
   - {fileID: 732876409}
   - {fileID: 1340243207}
   - {fileID: 1052995133}
-  - {fileID: 1987650002}
+  - {fileID: 1987650001}

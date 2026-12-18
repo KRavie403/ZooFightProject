@@ -33,7 +33,8 @@ public class Item_ToyHammer : Items
     protected override void Awake()
     {
         base.Awake();
-
+        // 다른 아이템과 같이 아이템 코드를 직접 지정한다 (프리팹에 myCode가 저장되어 있지 않다)
+        myCode = ItemCode.ToyHammer;
     }
 
     protected override void Start()
@@ -54,6 +55,39 @@ public class Item_ToyHammer : Items
     public override void Initate(List<float> Values, PlayerController player)
     {
         base.Initate(Values, player);
+    }
+
+    /// <summary>
+    /// 사용하면 캐릭터 앞쪽 Value5 거리 지점에서 반경 Value3 안의 적 한 명을 타격한다.
+    /// 맞은 쪽 처리(피해 Value1, 기절 Value2)는 PlayerController.Hit에서 한다.
+    /// 상대 클라이언트에서도 ImmediateUseItem으로 같이 실행되며, 효과는 맞은 사람의 클라이언트에서만 적용된다(A안).
+    /// </summary>
+    protected override IEnumerator ItemActions()
+    {
+        // 사용 입력까지 대기 (대기 중 dir은 캐릭터 전방으로 갱신된다)
+        yield return base.ItemActions();
+
+        if (myPlayer != null)
+        {
+            Vector3 forward = dir.sqrMagnitude > 0.0f ? dir : myPlayer.transform.forward;
+            forward.y = 0.0f;
+
+            // 타격 지점으로 옮긴 뒤 범위 판정
+            transform.position = myPlayer.transform.position + forward.normalized * Value5;
+            PlayerController target = ScanHitTarget(Value3);
+            if (target != null)
+            {
+                HammerEffectPlay(HammerAction.hit);
+                target.GetComponent<IHitScanTarget>()?.Hit(this);
+            }
+            else
+            {
+                HammerEffectPlay(HammerAction.Smash);
+            }
+        }
+
+        // 한 번 휘두르면 사용 종료
+        ReturnItem();
     }
 
 
