@@ -602,16 +602,20 @@ public class WorldManager : MonoBehaviour
             case Protocol.Type.GetItem:
                 Logger.Log($"Item Test: 아이템 생성");
                 GetItem getItem = DataParser.ReadJsonData<GetItem>(args.BinaryUserData);
+                // 자기 세션의 아이템만 알릴 수 있다
+                if (getItem.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(getItem);
                 break;
             case Protocol.Type.ItemReady:
                 Logger.Log($"Item Test: 아이템 준비");
                 ItemReady itemReady = DataParser.ReadJsonData<ItemReady>(args.BinaryUserData);
+                if (itemReady.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(itemReady);
                 break;
             case Protocol.Type.ImmediateUseItem:
                 Logger.Log($"Item Test: 아이템 사용");
                 ImmediateUseItem immediateUseItem = DataParser.ReadJsonData<ImmediateUseItem>(args.BinaryUserData);
+                if (immediateUseItem.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(immediateUseItem);
                 break;
             //case DataScripts.Type.BlockData:
@@ -884,6 +888,17 @@ public class WorldManager : MonoBehaviour
         Destroy(oldPlayer.gameObject);
     }
 
+    /// <summary>
+    /// 수신한 세션 ID로 다른 플레이어의 PlayerController를 찾는 함수
+    /// 모르는 세션이거나 컨트롤러가 없으면 null (릴레이 데이터는 신뢰하지 않는다)
+    /// </summary>
+    private PlayerController GetRemoteController(SessionId session)
+    {
+        if (players == null) return null;
+        if (!players.TryGetValue(session, out Player player) || player == null) return null;
+        return player.GetComponent<PlayerController>();
+    }
+
     // 플레이어 아이템 생성
     private void ProcessPlayerData(GetItem data)
     {
@@ -892,10 +907,7 @@ public class WorldManager : MonoBehaviour
             return;
 
         Logger.Log($"Item Test / 여기?");
-        Player player = players[data.playerSession];
-        PlayerController controller =
-            player.GetComponent<PlayerController>();
-
+        PlayerController controller = GetRemoteController(data.playerSession);
         if (controller == null)
             return;
         Logger.Log($"Item Test / 아님 여기??");
@@ -911,9 +923,9 @@ public class WorldManager : MonoBehaviour
         Logger.Log($"Item Test (준비) / dataPlayerID: {data.playerSession}, thisPlayerId:{Backend.Match.GetMySessionId()}");
         if (data.playerSession == Backend.Match.GetMySessionId())
             return;
-        Player player = players[data.playerSession];
-        PlayerController controller =
-            player.GetComponent<PlayerController>();
+        PlayerController controller = GetRemoteController(data.playerSession);
+        if (controller == null)
+            return;
 
         controller.ExecuteItemReady(data.isReady);
 
@@ -926,9 +938,9 @@ public class WorldManager : MonoBehaviour
         Logger.Log($"Item Test (사용) / dataPlayerID: {data.playerSession}, thisPlayerId:{Backend.Match.GetMySessionId()}");
         if (data.playerSession == Backend.Match.GetMySessionId())
             return;
-        Player player = players[data.playerSession];
-        PlayerController controller =
-            player.GetComponent<PlayerController>();
+        PlayerController controller = GetRemoteController(data.playerSession);
+        if (controller == null)
+            return;
 
         controller.ExecuteItemUse();
 

@@ -50,7 +50,7 @@
 | KI-027 | `CharacterControllSystem/PlayerController.cs:57` | `IsDown`이 반대로 되어 있다(Down 상태가 **아닐 때** true) | 재확인 | 미수정 |
 | KI-028 | `CharacterControllSystem/PlayerController.cs:991, 1477, 1499` | `KnockBackStart`가 매 프레임 `StartPos`를 더한다. `isBind`를 설정하는 곳이 없다. `DotDamaged`가 `Damage/(time*deltaTime)`로 계산한다 | 분석 | 미수정 |
 | KI-029 | `CharacterControllSystem/State/Character_ItemUse.cs:38,65` | 진입할 때는 `"IsItemUse"`, 나갈 때는 `"ItemUse"` 애니메이터 파라미터를 써서 이름이 달랐다. `BasicMoving.controller`에는 `IsItemUse`만 있어서 사용 모션이 꺼지지 않았다. 나갈 때도 `"IsItemUse"`를 끄도록 고쳤다 | 분석 | 수정됨 |
-| KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다 | 분석 | 미수정 |
+| KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다 | 분석 | 미수정 |
 | KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
@@ -78,7 +78,7 @@
 | KI-060 | `Singleton.cs` 파생 4종 | `ClientInputManager`, `AudioBootStrapper`, `EffectManager`, `GraphicManager`가 `base.Awake()`를 호출하지 않아서 등록과 중복 제거가 되지 않는다. `GraphicManager`는 DDOL을 직접 호출하므로 중복 인스턴스가 쌓일 수 있다 | 분석 |
 | KI-061 | `Server/BackEnd/BackEndMatchManager.cs:114,555` | `Backend.Match.Poll()`과 호스트 로컬 큐 처리가 `Update`와 10ms 코루틴에서 이중으로 실행된다 | 재확인(두 호출 지점) |
 | KI-062 | 이벤트 구독 | `+=` 후 해제하지 않는 곳: `ConnectionUI.cs:18`(static `OnConnectionStatusChanged`), `CharacterSwitcher.cs:18`, `AudioManager.cs:48-50`/`GraphicManager.cs:33-35`(DDOL 객체가 씬 UI의 리스너를 가짐), 뒤끝 `Backend.Match.On*` 핸들러 전체. Gamemanager 정적 이벤트는 `delegate{}` 재대입으로 정리된다 | 분석 |
-| KI-063 | `ClientInputManager.cs:59,103,126,134` | `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 사용한다. `currentPlayer`는 `WorldManager.SetPlayerInfo`/`Player.Initialize`에서 내 캐릭터로 지정되므로(이전에는 `FindObjectOfType`이라 상대 캐릭터가 지정될 수 있었다), 지정 전 프레임과 테스트 씬에서 null일 수 있다 | 분석 |
+| KI-063 | `ClientInputManager.cs:59,103,126,134` | `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 사용한다. `currentPlayer`는 `WorldManager.SetPlayerInfo`/`Player.Initialize`에서 내 캐릭터로 지정되므로(이전에는 `FindObjectOfType`이라 상대 캐릭터가 지정될 수 있었다), 지정 전 프레임과 테스트 씬에서 null일 수 있다. 테스트 키 Q(`ItemCreate`)는 게임 상태를 확인하지 않아 시작 전이나 종료 후에도 아이템을 지급한다 | 분석 |
 | KI-064 | 문자열 `Invoke` | 호스트 진행 순서를 `Invoke("Method", t)`로 제어한다(`BackEndInGame.cs:52,189,381,477`, `BackEndMatchManager.cs:537`). 메서드 이름을 바꾸면 런타임에 조용히 실패한다 | 분석 |
 | KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
 | KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
@@ -89,6 +89,8 @@
 | KI-071 | `ZooFight-Project/UserSettings/` | `.gitignore`에 있지만 이미 추적되고 있어서 변경이 계속 `git status`에 나타난다 | 재확인 |
 | KI-072 | `UISystems/Effects/ScreenEffectFitter.cs` | 파일명과 클래스명(`ScreenEffectScaler`)이 다르다. GameScene에 붙어 있다(미커밋 신규 파일) | 분석 |
 | KI-073 | `10.ScriptableObject/MapObjects/MapData1-4.asset` | `MapData`가 더 이상 ScriptableObject가 아니어서 이 에셋들이 깨진 상태로 남아 있다 | 분석 |
+| KI-074 | `EssentialScript/ObjectPoolingManager.cs` (`GetObject`, `InstantiatePool`) | 풀이 비어 새로 만들 때 `InstantiatePool`이 돌려준 객체는 `_parent`로 옮겨지지 않는다. 같은 아이템이 7개 이상 동시에 쓰이면 새 아이템이 `ItemPoint`(손)에 붙지 않는다 | 분석 |
+| KI-075 | `PlayerController.ItemRelease`, `Items` | E로 아이템 준비를 해제해도 아이템 오브젝트가 활성 상태로 손에 남고, 대기 코루틴(`ItemActions`)도 계속 돈다. 다시 E를 누르면 `Initate`만 다시 실행된다 | 분석 |
 
 ## 4. 중복 구현
 
