@@ -154,6 +154,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - 획득: 인게임(`GameState.InGame`) 중 아이템이 없는 본인 캐릭터는 `itemGiveInterval`(기본 10초)마다 `PlayerController.AutoGiveItem` → `GetItem()`으로 `ItemBase`에서 무작위 아이템을 받고, `GetItem` 메시지로 다른 클라이언트에 알린다. 테스트용 Q키(`KeyAction.ItemCreate`)도 같은 `GetItem()`을 호출한다.
 - 효과 적용: `PlayerController.Hit`(`IHitScanTarget`)가 `item.myCode`로 `switch`해 `GetComponent<Item_X>().ValueN`을 읽는다. 아이템 효과는 맞은 플레이어 본인의 클라이언트(`Gamemanager.Inst.currentPlayer == this`)에서만 적용한다.
 - 명중 검사: 아이템이 `Items.ScanHitTarget(range)`를 호출한다. `HitScan`으로 찾은 플레이어 중 사용자 본인과 같은 팀을 빼고, 적 팀 첫 대상에 대해 `IHitScanner.AddTarget`/`Hit`를 호출한다. 현재 Bomb, BananaTrap만 사용한다.
+- 저주 주문서(`Item_CurseScroll`)는 스캔하지 않는다. 각 클라이언트에서 본인 플레이어가 사용자의 적 팀이면 `PlayerController.KeyReverse(Value1)`을 건다.
 - 사거리 표시: `RangeViewer`/`RangeArc`/`RangeCircle`. 투사체 경로: `BattleSystems/RouteMaker`(`Route_Arc`, `Route_Straight`)
 - `ItemBase`/`TestItem`은 이전 구조이며 현재 흐름에서 쓰지 않는다.
 

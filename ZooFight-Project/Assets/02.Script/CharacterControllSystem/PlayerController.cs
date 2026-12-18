@@ -1419,10 +1419,16 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float duringTime = 0.0f;
         isAbleMove = false;
 
-        GameObject stunEffectObj = EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterDamaged, null, false);
-        EffectPlayer stunEffect =  stunEffectObj.GetComponent<EffectPlayer>();
+        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
+        GameObject stunEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterDamaged, null, false)
+            : null;
+        EffectPlayer stunEffect = stunEffectObj != null ? stunEffectObj.GetComponent<EffectPlayer>() : null;
 
-        stunEffect.EffectPlayAll(this.transform);
+        if (stunEffect != null)
+        {
+            stunEffect.EffectPlayAll(this.transform);
+        }
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
@@ -1430,7 +1436,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             // 동작 추가중
             //myAnim.SetBool("isStun",true);
             //myAnim.SetTrigger("GetStun");
-            if (stunEffect.myEffect[0].isPlaying == false)
+            if (stunEffect != null && stunEffect.myEffect[0].isPlaying == false)
             {
                 stunEffect.EffectPlayAll(this.transform);
             }
@@ -1438,8 +1444,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             yield return null;
         }
         //myAnim.SetBool("isStun", false);
-        stunEffect.EffectEndAll();
-        isAbleMove = true; 
+        if (stunEffect != null)
+        {
+            stunEffect.EffectEndAll();
+        }
+        isAbleMove = true;
     }
 
     public void KeyReverse(float time)
@@ -1452,11 +1461,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float duringTime = 0;
         isKeyReverse = true;
 
-        GameObject ReverseEffectObj = EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, null, false);
-        EffectPlayer ReverseEffect = ReverseEffectObj.GetComponent<EffectPlayer>();
-        
+        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
+        GameObject ReverseEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, null, false)
+            : null;
+        EffectPlayer ReverseEffect = ReverseEffectObj != null ? ReverseEffectObj.GetComponent<EffectPlayer>() : null;
+
         //ReverseEffectPoint;
-        ReverseEffect.EffectPlayAll();
+        if (ReverseEffect != null)
+        {
+            ReverseEffect.EffectPlayAll();
+        }
 
         while (duringTime < time)
         {
