@@ -56,7 +56,7 @@
 | KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
-| KI-036 | `BattleSystems/BlockObject.cs:191,233`, `ItemSystem/Items.cs:70-73` | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다 | 분석 | 미수정 |
+| KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
 | KI-037 | `Server/World/WorldManager.cs:616` | 아이템 사용을 처리할 때 보낸 플레이어가 아니라 Inspector 필드 `player`를 사용한다 | 분석 | 미수정 |
 | KI-038 | `Server/World/WorldManager.cs:504-625` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하므로, Protocol 메시지마다 "Unknown datascript type" 로그가 남는다 | 분석 | 미수정 |
 | KI-039 | `ZooFight-Project/Assets/BackendMapData.cs` (Assets 루트) | MonoBehaviour인 `MapGameData`를 `new`로 생성한다(`:26`). 데이터를 `[0]`이 아니라 `[1..4]` 행에서 읽는다(`:100-103`) | 분석 | 미수정 |

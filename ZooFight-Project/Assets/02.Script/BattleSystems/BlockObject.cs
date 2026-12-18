@@ -158,6 +158,18 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     }
 
     #region 잡기관련
+    // 실행 중인 BlockMove 코루틴. StopCoroutine(BlockMove())는 새 열거자를 넘겨 멈추지 못하므로 핸들로 관리한다
+    Coroutine blockMoveRoutine = null;
+
+    void StopBlockMove()
+    {
+        if (blockMoveRoutine != null)
+        {
+            StopCoroutine(blockMoveRoutine);
+            blockMoveRoutine = null;
+        }
+    }
+
     public void Grab(PlayerController player)
     {
         // 블럭교환 동작 중 잡기 불가능
@@ -178,7 +190,9 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         myPlayer.isGrab = true;
         myBlockData.isGrab = true;
         Debug.Log($"{player.name} Grab");
-        StartCoroutine(BlockMove());
+        // 이전 이동 코루틴이 남아 있으면 정지 후 새로 시작 (중복 실행 방지)
+        StopBlockMove();
+        blockMoveRoutine = StartCoroutine(BlockMove());
     }
 
     public void DeGrab(PlayerController player)
@@ -187,8 +201,8 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         
         myPlayer.grabPoint.curGrabBlock = null;
 
-        
-        StopCoroutine(BlockMove());
+
+        StopBlockMove();
         Debug.Log($"{player.name} DeGrab");
 
         myPlayer = null;
@@ -230,7 +244,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             myPlayer.isGrab = false;
             myPlayer.grabPoint.curGrabBlock = null;
 
-            StopCoroutine (BlockMove());
+            StopBlockMove();
 
             myPlayer = null;
             myBlockData.isGrab = false;
