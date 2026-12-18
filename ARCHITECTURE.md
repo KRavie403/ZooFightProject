@@ -1,0 +1,202 @@
+# ZooFight 아키텍처
+
+이 문서는 ZooFight의 **현재 구현 상태**를 설명한다. 설계 목표가 아니라 코드에서 확인한 내용을 적는다.
+- 기준: 2026-12-18, `feature-Y` 작업 트리(미커밋 변경 포함)
+- 경로는 별도 표시가 없으면 `ZooFight-Project/Assets/02.Script/` 기준이다.
+- 알려진 결함은 [KNOWN_ISSUES.md](KNOWN_ISSUES.md), 코드 규칙은 [Convention.md](Convention.md)에 있다.
+- 코드를 바꿔 이 문서와 달라지면 이 문서도 함께 고친다.
+
+---
+
+## 1. 전체 구조
+
+```
+[뒤끝 서버] ⇄ BackEndServerManager / BackEndMatchManager (DDOL, LoginScene에서 생성)
+                         │  OnMatchRelay (모든 인게임 메시지)
+                         ▼
+      PrevGameMessage → WorldManager.OnRecieve → BlockManager.OnRecieve
+                         │                          │
+                         ▼                          ▼
+                 PlayerController(들)          맵 블록 배치
+                         ▲
+ClientInputManager ──────┘  (레거시 Input → currentPlayer 조작 → 서버로 송신)
+
+Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
+```
+
+- 서버 통신, 게임 상태, 입력, 캐릭터가 `Gamemanager.Inst`, `BackEndMatchManager.GetInstance()`, `WorldManager.Inst`를 통해 서로 직접 참조한다. 인터페이스나 이벤트 버스 같은 중간 계층은 없다.
+- `Gamemanager.Inst`는 17개 파일에서 130번 참조된다. 가장 많이 참조하는 곳은 `ClientInputManager`, `VictoryDecision`, `WorldManager`다.
+
+---
+
+## 2. 씬과 매니저 배치
+
+빌드 씬은 `LoginScene` → `MainMenuScene` → `GameScene` 3개다. 아래 표는 스크립트 guid로 `.unity` 파일을 검색한 결과다.
+
+| 씬 | 배치된 주요 스크립트 |
+|---|---|
+| **LoginScene** | `BackEndServerManager` + `BackEndMatchManager` + `SendQueueMgr`(한 GameObject), `Dispatcher`, `DataParser`, `Gamemanager`, `AudioManager`, `KeyController`, `SettingsController`, `GraphicManager`, `ResolutionManager`, `UIManager`, `MenuUI`, `ConnectionUI`, `LoadingManager`, `Login`/`RegisterAccount`/`FindID`/`FindPW` |
+| **MainMenuScene** | `MainMenuManager`(+ partial `RoomUI`), `MainMenuScenario`, `UserInfo`, `UserNickname`, `TabUI`, `CharacterSwitcher`, `CameraSwitch`, `LoadingProgress`, `LoadingProgressManager` |
+| **GameScene** | `Gamemanager`, `WorldManager`, `BlockManager`, `MapManager`, `MapInfo`, `InputManager`, `ClientInputManager`, `ItemSystem`, `HitScan`, `BattleSystems`, `RouteMaker`, `ObjectPoolingManager`, `VictoryDecision`, `GameSceneManager`, `ItemIconUI`, `MiinimapUI`, `CameraController`, `LoadResultUI`, `ResultUI`, `MenuUI`, 테스트용 `EffTest`·`efftest2`·`ScreenEffectScaler` |
+| 공통 | `SoundPool`, `StyledText` |
+
+- **빌드 씬 어디에도 없는 매니저:** `EffectManager`(TestScenes/ScriptTest에만 있다), `Clientmanager`, `StyleManager`, `Soundmanager`, `AudioBootStrapper`, `Lightmanager`, `BackendManager`(TestServer에만 있다).
+  - 이 중 `Singleton<T>` 파생 클래스에 접근하면 빈 인스턴스가 자동 생성된다.
+- **`PlayerController`는 씬에 없다.** `WorldManager.playerPrefeb[]` 프리팹(`Player` 컴포넌트와 함께)을 런타임에 생성한다.
+- `LobbyScene`, `LoadingScene`, `GameResultScene`, `CreditScene`은 빌드 씬이 아니다. 다만 코드에 이 씬 이름 문자열이 남아 있다(`Gamemanager`의 `READY`/`RESULT`/`CREDIT` 상수, `LoadingManager`).
+- `Resources/ManagerObjs/*.prefab`과 `InitateLoader`는 현재 아무 코드에서도 로드하지 않는다.
+
+---
+
+## 3. 수명과 싱글톤
+
+| 방식 | 클래스 | 특징 |
+|---|---|---|
+| `Singleton<T>` (`EssentialScript/Singleton.cs`) | AudioManager, ClientInputManager, EffectManager, UIManager, SettingsController, KeyController, GraphicManager, StyleManager, ItemSystem, HitScan, BattleSystems, DataParser, BackendGameData, UserInfo, MapInfo 등 21개 | `Inst` 접근 시 찾지 못하면 자동 생성한다. 첫 인스턴스는 DDOL이 되고 중복은 파괴된다 |
+| 자체 static + DDOL | `Gamemanager`(`Inst`/`GetInstance()`), `BackEndServerManager`, `Clientmanager` | `Gamemanager`는 LoginScene과 GameScene에 모두 배치되어 있으며, 먼저 생성된 쪽이 남는다 |
+| 자체 static, DDOL 없음 | `BackEndMatchManager`(`GetInstance()`), `WorldManager`(`Inst`), `BlockManager`(`instance`), `ObjectPoolingManager`(`instance`), `GameSceneManager`, `MainMenuManager` | `BackEndMatchManager`는 `BackEndServerManager`와 같은 GameObject에 있어서 함께 씬을 넘어간다 |
+| POCO 지연 생성 | `BackendMapData` | |
+
+**정적 상태(씬을 넘어 유지되며 초기화되지 않는다):**
+- `KeySetting.keys`, `EffectSetting.keys`, `SoundSettings.keys`
+- `LoadingManager.loadScene`/`loadType`
+- `Gamemanager`의 정적 `Action`들(게임 시작과 재접속 시 `delegate{}`로 다시 대입된다)
+- `VictoryDecision.OnGameVictory`
+
+---
+
+## 4. 게임 흐름
+
+### 4-1. 로그인 → 메인 메뉴
+1. `BackEndServerManager.Start`가 `Backend.Initialize`를 UniTask로 재시도한다. 이후 `Update`에서 `Backend.AsyncPoll()`을 호출한다.
+2. `Login.OnClickLogin` → `Backend.BMember.CustomLogin`. 성공하면 `GetUserInfo`와 `BackEndMatchManager.GetMatchList`를 요청한 뒤, 응답을 기다리지 않고 `SceneManager.LoadSceneAsync("MainMenuScene")`를 호출한다.
+
+### 4-2. 매치메이킹
+1. `MainMenuManager.Awake` → `IsMatchGameActivate()` → `JoinMatchServer()`
+2. `StartMatchmaking` → `CreateMatchRoom` → (200ms 후) `RequestMatch` → `RequestMatchMaking(tab.index)`
+3. `OnMatchMakingResponse` 성공 → `ProcessMatchSuccess` → `JoinGameServer`
+4. `OnSessionJoinInServer` → `JoinGameRoom`. 이후 `OnSessionListInServer`/`OnMatchInGameAccess`가 `sessionIdList`와 `gameRecords`를 구성한다.
+
+### 4-3. 게임 준비 → 인게임
+1. `OnMatchInGameStart` → `GameSetup` → `OnGameReady`: `SetHostSession()`(SuperGamer가 호스트), `LeaveMatchServer`
+2. 호스트가 `Invoke("ReadyToLoadRoom", 0.5f)`로 `LoadRoomScene` 메시지를 보낸다. 모든 클라이언트가 `ChangeState(Ready)`가 된다.
+3. 호스트가 `Invoke("SendChangeGameScene", 5f)`로 `LoadGameScene` 메시지를 보낸다. → `ChangeState(Start)` → `Gamemanager.ChangeScene("GameScene")`
+4. `WorldManager.Start` → `InitializeGame` → `SetPlayerInfo`: 세션마다 `playerPrefeb[modelNum]`을 생성한다.
+5. 호스트가 `mapId`를 정해 `MapIdMessage`를 보낸다(현재 5로 고정). → `BlockManager.ProcessMapData` → `PlaceBlocks`
+6. `GameSceneManager`가 10초 후 호스트에서 `StartCount()`를 시작한다. → `GameStart` 메시지 → `ChangeState(InGame)`
+7. 호스트의 `GameTimer` 코루틴(90초)이 진행된다.
+
+### 4-4. 종료
+- 팀 블록이 상대 골대(`VictoryDecision` 트리거)에 들어가면 `Gamemanager.IsGameEnd`와 `VictoryTeam`이 설정된다. 이어서 `currentPlayer.WinAction()`, `ClientInputManager.SetGameOver`, `OnGameVictory`가 호출된다.
+- `GameEnd` 메시지 → `ChangeState(Over)` → `MatchGameOver` → `OnMatchResult` → `ChangeState(Result)` → `ChangeScene("MainMenuScene")`
+
+### 4-5. GameState
+`Login, MatchLobby, Ready, Start, InGame, Over, Result, Reconnect` (`Gamemanager.cs`). 상태 전환은 `Gamemanager.ChangeState`로 한다.
+
+---
+
+## 5. 네트워크
+
+### 5-1. 송신과 수신
+- **송신:** `BackEndMatchManager.SendDataToInGame<T>(msg)` → `DataParser.DataToJsonData`(JsonUtility + UTF-8) → `Backend.Match.SendDataToInGameRoom`
+- **에코:** 서버는 보낸 클라이언트를 포함해 모든 클라이언트에게 메시지를 다시 보낸다.
+- **수신:** `OnMatchRelay`(`BackEndMatchManager.cs`)가 다음 순서로 넘긴다.
+  1. `PrevGameMessage`(`BackEndInGame.cs`): `AIPlayerInfo`, `LoadRoomScene`, `LoadGameScene`
+  2. `WorldManager.Inst.OnRecieve`
+  3. `BlockManager.instance.OnRecieve`
+- **폴링:**
+  - `Backend.Match.Poll()`은 `Update`와 10ms `PollingCoroutine` 두 곳에서 호출된다.
+  - 호스트의 로컬 큐도 두 곳에서 처리된다.
+  - `SendQueue.Poll()`은 `SendQueueMgr`가 처리한다.
+
+### 5-2. 메시지 체계 (두 가지가 공존한다)
+| 체계 | 위치 | 판별 | 예 |
+|---|---|---|---|
+| `Protocol` | `Server/BackEnd/Protocol.cs` (namespace `Protocol`) | `Message.type`(`Protocol.Type` enum) | `KeyMessage`, `GameStartMessage`, `GameTimerMessage`, `MapIdMessage`, `ItemReady`, `GetItem`, `ImmediateUseItem`, `RunEffect`, `LoadRoomScene` |
+| `DataScripts` | `DataScripts.cs` (namespace `DataScripts`) | `BasicData`의 `DataTypes` | `C_MovementData`, `ItemData`, `BlockData` |
+
+`WorldManager.OnRecieve`는 모든 메시지를 두 형식으로 한 번씩, 총 두 번 역직렬화하고 각각 `switch`로 처리한다.
+
+### 5-3. 권한
+| 주체 | 담당 |
+|---|---|
+| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
+| 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
+| 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
+
+### 5-4. 비어 있는 계층
+`NetworkIOSystem/`의 `NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`와 `Server/Commander.cs`는 빈 스텁이다. 참조하는 코드나 씬이 없다. 같은 폴더의 `DataParser`만 실제로 사용된다.
+
+---
+
+## 6. 게임플레이 시스템
+
+### 6-1. 캐릭터 (`CharacterControllSystem/`)
+- 상속 구조: `CharacterProperty`(HP/SP/Shield, `UnityEvent<float>`) → `MovementController`(빈 가상 메서드) → `PlayerController`(약 1,700줄)
+- `PlayerController`는 `IHitScanTarget`, `IHitScanner`, `IObjectId`를 구현하며 다음을 모두 담당한다: 상태 머신, 이동, 점프, 아이템, 상태이상(슬로우, 넉백, 도트, 바인드), 잡기, 승패 처리, 네트워크 송신.
+- **상태 머신:** `StateMachine` + 추상 `BaseState`(POCO)
+  - 상태: `Character_Create/Idle/Move/Jump/Down/Recovery/ItemUse`, `Characater_ItemReady`. `Character_GameEnd` 클래스는 있지만 등록되지 않았다.
+  - 등록 위치는 `PlayerController.Start`의 `p_States[pState]`다. 상태마다 `Dictionary<pFunc, ableFunc>`로 허용 동작을 정한다.
+  - 전환은 `PlayerController` 메서드와 `OnCollisionEnter`(착지)에서 `PlayerSM.ChangeState`로 한다.
+  - `Update`에서 `LogicUpdate`를 호출한다. `PhysicsUpdate` 호출은 주석 처리되어 있다.
+- **이동:** `transform.position`을 직접 바꾼다. Rigidbody는 점프 `AddForce`에만 쓴다.
+- **소유 판정:** `Gamemanager.Inst.currentPlayer`와 비교한다(`isOwner`, `isPlayersConrtol`).
+
+### 6-2. 입력 (`EssentialScript/ClientInputSystem/`)
+- `ClientInputManager`(`Singleton`)가 레거시 `Input`으로 `KeySetting.keys[KeyAction]`을 매 프레임 확인하고, `Gamemanager.Inst.currentPlayer`의 `AxisX`/`AxisY`와 행동 메서드를 호출한다.
+- `KeySetting`(`KeyInputMapper.cs`)은 static 클래스로 기본 키를 가지고 있다. 키 변경은 `KeyController`가 PlayerPrefs `KeyBinding_{action}`에 저장한다.
+- 별도로 `Server/BackEnd/InputManager`가 WASD를 `KeyMessage`로 송신한다. 호스트는 로컬 큐에 넣는다.
+- ESC는 `SettingsController`, `KeyController`, `ResultUI`가 각각 따로 처리한다.
+
+### 6-3. 아이템 (`ItemSystem/`)
+- `Items`(현재 사용하는 베이스)를 `Item_*` 12종이 상속한다. `ItemProperty`가 `Value1~5`, `ItemCode`, `EffectCode`, `SoundCode`를 가진다.
+- `ItemSystem`(`Singleton`)이 Inspector 리스트로 `ItemKeys[ItemCode]`를 구성한다. `GiveItem`은 `ObjectPoolingManager.GetObject<Items>(prefab.name)`으로 생성한다.
+- 효과 적용: `PlayerController.Hit`(`IHitScanTarget`)가 `item.myCode`로 `switch`해 `GetComponent<Item_X>().ValueN`을 읽는다.
+- 사거리 표시: `RangeViewer`/`RangeArc`/`RangeCircle`. 투사체 경로: `BattleSystems/RouteMaker`(`Route_Arc`, `Route_Straight`)
+- `ItemBase`/`TestItem`은 이전 구조이며 현재 흐름에서 쓰지 않는다.
+
+### 6-4. 전투 판정 (`BattleSystems/`)
+- `HitScan`(`Singleton`): 오버랩 스캔을 하고 `IHitScanTarget.Hit`를 호출한다. `Team`, `ScanType` 등의 enum과 인터페이스도 이 파일에 있다.
+- `HitScanner`: 아이템별 스캐너 컴포넌트
+
+### 6-5. 퍼즐과 맵 (`PuzzleSystem/`, `BattleSystems/`)
+- `MapManager.LoadMapData(i)`: `Resources/MapData/Map{i}.json`을 `JsonUtility`로 읽는다. 형식은 `{"blocks":[{blockNum,type,x,y,z}]}`이고, type 0은 Red 팀 블록, 1은 Blue 팀 블록이다.
+- `BlockManager`: `MapIdMessage`를 받아 블록 프리팹을 배치한다. 블록은 `Instantiate`로 생성한다.
+- `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다.
+- `VictoryDecision`: 팀 블록이 골대에 들어오면 승리로 판정한다.
+- 맵 크기 60x40과 팀 블록 좌표 (20.5, 10.5) / (40.5, 10.5)가 `CharacterPlacement`, `SpawnItem`, JSON에 중복으로 하드코딩되어 있다.
+
+### 6-6. 오브젝트 ID
+`IObjectId`(`Gamemanager.cs`): 플레이어 100~999, 아이템 1000~9999, 블록 10000~99999.
+
+---
+
+## 7. 지원 시스템
+
+| 시스템 | 실제 사용 경로 | 비고 |
+|---|---|---|
+| 사운드 | `AudioManager`(LoginScene, DDOL): 씬 이름과 같은 이름의 BGM 클립을 재생하고, SFX 배열 4개를 가진다. 설정은 `persistentDataPath/audioSettings.json`에 저장한다 | `Soundmanager`, `AudioBootStrapper`, `CloneSpeaker`는 사용하지 않는다. `SoundPool`/`LoginSoundSpeaker`는 UI 클릭음을 낸다 |
+| 이펙트 | `EffectManager.Inst` → `EffectPool`(`ObjectPoolingManager` 위임) → `EffectPlayer`, `EffectCode`로 식별 | `EffectManager`가 빌드 씬에 없다(KNOWN_ISSUES 참고) |
+| 풀링 | `ObjectPoolingManager.instance`(GameScene): prefab 이름을 키로 쓰고, Inspector 리스트로 `Awake`에서 미리 생성한다 | 이펙트와 아이템만 사용한다 |
+| UI | 씬마다 매니저가 따로 있다(`GameSceneManager`, `MainMenuManager`, `LoadResultUI`/`ResultUI`). 공통 설정은 `SettingsController`(ESC 패널), `GraphicManager`(PlayerPrefs `DisplayMode`/`ResolutionIndex`/`Brightness`, Win32 P/Invoke), `KeyController` | `UIManager`는 대부분 주석 처리되어 있다 |
+| 텍스트 스타일 | `StyledText` → `StyleManager` → `FontStyleData`(SO) | `StyleManager`가 씬에 없다 |
+| 카메라 | `BasicCamera` → `CharacterCamera`/`SpringArmCamera`, 미니맵은 `CameraController`/`CameraMovement`/`MinimapMovement` | Cinemachine 패키지가 설치되어 있다 |
+| 로그 | `Utility/Logger.cs`: 에디터와 Development 빌드에서만 호출된다 | `Debug.Log`와 함께 쓰인다 |
+| 스레드 | `Battlehub.Dispatcher`: SDK 콜백을 메인 스레드로 넘긴다 | |
+
+---
+
+## 8. 테스트 씬
+
+`01.Scenes/TestScenes/`의 씬은 다음과 같다.
+| 씬 | 용도 |
+|---|---|
+| `TestServer` | 서버 단독 테스트. `BackendManager`가 있다 |
+| `ScriptTest` | 아이템, 이펙트, 블록 통합 테스트 |
+| `HitScanTest` | 히트 판정 테스트 |
+| `EffectTest` | 이펙트 테스트 |
+| `FirstLoading` | `ClientManager` 프리팹 사용 |
+| `Map(Test)` | 맵 테스트 |
+| `New Scene` | 이름만 있는 씬 |
+
+자동화 테스트는 없다. 멀티플레이는 ParrelSync로 에디터를 복제해 확인한다.
