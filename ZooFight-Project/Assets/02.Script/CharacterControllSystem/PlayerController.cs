@@ -1358,8 +1358,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             case StatusCode.Slow:
                 GetSlow(time,Power);
                 break;
+            // 강도 = 가림 정도(0~1)
             case StatusCode.Blind:
-
+                GetBlind(time, Power);
                 break;
             case StatusCode.Bind:
                 GetBind(time);
@@ -1377,27 +1378,46 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
-    public void GetBlind(float time)
-    {
+    Coroutine blindRoutine = null;
 
-        StartCoroutine(Blind(time));
+    /// <summary>
+    /// time초 동안 화면을 가리는 함수. 사용자 본인의 캐릭터에서만 화면을 가린다
+    /// </summary>
+    /// <param name="time">가림 지속시간</param>
+    /// <param name="power">가림 정도(0~1). 0 이하이면 1로 처리한다</param>
+    public void GetBlind(float time, float power = 1.0f)
+    {
+        if (Gamemanager.Inst.currentPlayer != this) return;
+
+        // 이미 가려진 상태면 새 시간으로 다시 시작한다
+        if (blindRoutine != null)
+        {
+            StopCoroutine(blindRoutine);
+        }
+        blindRoutine = StartCoroutine(Blind(time, power));
     }
 
-    IEnumerator Blind(float time)
+    IEnumerator Blind(float time, float power)
     {
+        BlindOverlayUI overlay = BlindOverlayUI.Inst;
+        if (overlay == null)
+        {
+            Debug.LogWarning("BlindOverlayUI가 씬에 없어 시야 가림을 표시하지 못했습니다.");
+            blindRoutine = null;
+            yield break;
+        }
+
+        overlay.Show(power > 0.0f ? power : 1.0f);
 
         float duringTime = 0;
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
-
-            // 기능 구현중
-            // UI의 시야가리기창 켜기
-
             yield return null;
         }
 
-        // UI의 시야 가리기창 끄기
+        overlay.Hide();
+        blindRoutine = null;
     }
 
     public void GetStun(float time)
