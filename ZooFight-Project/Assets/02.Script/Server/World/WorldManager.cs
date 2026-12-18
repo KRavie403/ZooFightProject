@@ -86,6 +86,7 @@ public class WorldManager : MonoBehaviour
         myPlayerIndex = SessionId.None;
         Gamemanager.Inst.IsGameEnd = false;
         Gamemanager.Inst.IsGameEndSent = false;
+        isMatchEndRequested = false;
         //Gamemanager.Inst.IsGameStart = true;
         SetPlayerAttribute();
         OnGameStart();
@@ -477,8 +478,14 @@ public class WorldManager : MonoBehaviour
         BackEndMatchManager.GetInstance().MatchGameOver(gameRecord);
     }
 
+    // 결과 업로드 요청 여부. 버튼을 여러 번 눌러도 MatchEnd는 한 번만 보낸다
+    bool isMatchEndRequested = false;
+
     public void OnGameEnd()
     {
+        if (isMatchEndRequested) return;
+        isMatchEndRequested = true;
+
         Logger.Log("게임 종료 체크");
         BackEndMatchManager.GetInstance().MatchEnd();
     }

@@ -88,7 +88,8 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 
 ### 4-4. 종료
 - 팀 블록이 상대 골대(`VictoryDecision` 트리거)에 들어가면 `Gamemanager.IsGameEnd`와 `VictoryTeam`이 설정된다. 이어서 `currentPlayer.WinAction()`, `ClientInputManager.SetGameOver`, `OnGameVictory`가 호출된다.
-- `GameEnd` 메시지는 호스트만 보낸다(`SendGameEndOrder`에서 `IsHost` 확인). → `ChangeState(Over)` → `MatchGameOver` → `OnMatchResult` → `ChangeState(Result)` → `ChangeScene("MainMenuScene")`
+- `GameEnd` 메시지는 호스트만 보낸다(`SendGameEndOrder`에서 `IsHost` 확인). → `ChangeState(Over)` → `MatchGameOver`(결과 화면) → 결과 화면의 나가기 버튼(`MenuUI.ClickQuit`, `Over` 상태일 때) → `WorldManager.OnGameEnd` → `MatchEnd`(결과 업로드, 1회만) → `OnMatchResult` → `ChangeState(Result)` → `OnGameResult`(게임 서버 퇴장) + `ChangeScene("MainMenuScene")`
+- 결과 업로드가 실패해도 `OnMatchResult`에서 `Result` 상태로 바꿔 메인 메뉴로 돌아간다(`Match_InGame_Timeout` 제외).
 
 ### 4-5. GameState
 `Login, MatchLobby, Ready, Start, InGame, Over, Result, Reconnect` (`Gamemanager.cs`). 상태 전환은 `Gamemanager.ChangeState`로 한다.
