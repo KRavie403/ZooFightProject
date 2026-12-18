@@ -4,7 +4,7 @@ ZooFight는 Unity로 만드는 3D 퍼즐 멀티플레이 게임이다(GGM). 이 
 
 | 문서 | 내용 | 언제 읽는가 |
 |---|---|---|
-| [Convention.md](Convention.md) | 코드, 에셋, Git 규칙 | 코드를 작성하거나 수정하기 전 |
+| [Convention.md](Convention.md) | 코드, 에셋, Git, 뒤끝 연동 코드 규칙 | 코드를 작성하거나 수정하기 전 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 씬과 매니저 배치, 게임 흐름, 네트워크, 시스템 구조 | 처음 맡는 시스템을 수정하기 전 |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | 알려진 결함, 위험 요소, 중복 구현, 데드 코드 | 수정 대상 파일에 걸린 항목이 있는지 확인할 때 |
 
@@ -125,6 +125,7 @@ ZooFight는 Unity로 만드는 3D 퍼즐 멀티플레이 게임이다(GGM). 이 
 - Scene, Prefab의 구조 변경. 컴포넌트나 GameObject의 추가와 삭제
 - 공통 시스템 변경: `Singleton<T>`, `Gamemanager`, `ObjectPoolingManager`, `BackEndMatchManager`, `WorldManager`, `Protocol`, `DataScripts`
 - 네트워크 메시지의 추가, 삭제, 필드 변경
+- 뒤끝 서버 데이터, 설정, SDK 관련 작업(10장)
 - 파일과 폴더의 이동, 이름 변경, 삭제
 - asmdef 추가(테스트 작성을 위한 경우 포함)
 - 파일 인코딩이나 줄바꿈 일괄 변환
@@ -150,7 +151,8 @@ ZooFight는 Unity로 만드는 3D 퍼즐 멀티플레이 게임이다(GGM). 이 
 - 커밋, 푸시, PR은 사용자가 요청할 때만 한다.
 - 기존 작업자의 미커밋 변경을 되돌리거나 덮어쓰지 않는다. `git stash`, `checkout --`, `reset`, `clean`도 승인 없이 하지 않는다.
 - 커밋에는 요청한 작업과 관련된 파일만 넣는다. 특히 `UserSettings/`와 무관한 씬 변경이 섞이지 않게 한다.
-- 브랜치, 커밋 메시지, PR 형식은 Convention.md 8장을 따른다.
+- 브랜치, 커밋 메시지, PR 형식은 Convention.md 10장을 따른다.
+- 커밋 메시지와 PR 본문에 Claude 기여 표기(`Co-Authored-By: Claude ...`, "Generated with Claude Code" 등)를 넣지 않는다.
 
 ---
 
@@ -178,4 +180,54 @@ ZooFight는 Unity로 만드는 3D 퍼즐 멀티플레이 게임이다(GGM). 이 
 - 해결하지 못한 문제, 작업 중 발견했지만 범위 밖이라 수정하지 않은 문제
 ```
 
-PR 본문을 요청받으면 Convention.md 8-3의 PR 형식을 사용한다.
+PR 본문을 요청받으면 Convention.md 10-3의 PR 형식을 사용한다.
+
+---
+
+## 10. 뒤끝 서버(The Backend) 작업 원칙
+
+AI가 뒤끝 연동 코드를 다룰 때 지켜야 할 원칙이다. 코드 작성 규칙은 [Convention.md](Convention.md) 11장, 메시지 흐름은 [ARCHITECTURE.md](ARCHITECTURE.md) 4~5장에 있다.
+
+### 10-1. 현재 연동 상태 (2026-12 확인)
+
+| 항목 | 상태 |
+|---|---|
+| SDK | 뒤끝 SDK **5.11.4**. `Assets/TheBackend/`에 직접 포함되어 있다(UPM 패키지 아님). LitJSON 포함 |
+| 초기화 | `BackEndServerManager`(LoginScene, DDOL): `Backend.Initialize(true)`를 5초 간격으로 무한 재시도 → `Update`에서 `Backend.AsyncPoll()` → 1초마다 `IsInitialized` 감시 |
+| 인증 | 커스텀 계정만 사용한다: `CustomLogin`, `CustomSignUp` → `UpdateCustomEmail` → `UpdateNickname`, `FindCustomID`, `ResetPassword`. 게스트, 페더레이션, 토큰 로그인, 로그아웃, 탈퇴는 없다. 토큰 갱신은 SDK 설정(`autoRefreshToken`)에 맡긴다 |
+| 세션 | 별도 세션 관리 코드가 없다. 로그인 성공 직후 `MainMenuScene`으로 이동하며, 이후 로그인 상태를 다시 확인하지 않는다. 인게임 세션은 `Backend.Match`의 `SessionId`로 관리한다 |
+| 사용 기능 | GameData(`USER_DATA` 테이블, `character` 컬럼 하나), BMember `GetUserInfo`, Match(매치메이킹 서버, 인게임 릴레이, 재접속) |
+| 미사용 | `MAP_DATA_1`(`BackendMapData`, 호출 없음), Match 전적 조회, 매치 초대와 채팅(핸들러만 있음), Push(iOS 플러그인 파일만 있음) |
+| 없음 | Chart, 랭킹, 우편, 쿠폰, 확률, 공지/이벤트, 친구, 길드, 채팅, 게임 로그 |
+
+### 10-2. 서버 호출과 데이터 보호
+
+- **AI는 뒤끝 서버 API를 직접 호출하지 않는다.** 스크립트, 테스트 코드, 에디터 메뉴, 콘솔 REST API 모두 해당한다. 서버 동작 확인은 사용자가 한다.
+- **서버 데이터의 삭제, 초기화, 대량 변경 코드는 작성 전에 사용자 승인을 받는다.** 예: `GameData.Delete`, 전체 유저 대상 업데이트, 테이블 구조를 바꾸는 마이그레이션
+- **뒤끝 콘솔과 맞물린 이름을 바꾸지 않는다.**
+  - 테이블: `USER_DATA`, `MAP_DATA_1`
+  - 컬럼: `character`, `blockNum`, `type`, `x`, `y`, `z`
+  - 매치 카드 필드: `matchTitle`, `matchHeadCount`, `enable_sandbox`, `matchType`, `matchModeType`
+  - 콘솔 쪽 변경이 함께 필요하면 사용자에게 알린다.
+- **저장된 값의 의미를 바꾸지 않는다.** `character`는 캐릭터 목록의 인덱스(int)로 저장된다. 캐릭터 순서를 바꾸면 기존 유저의 선택이 다른 캐릭터로 바뀐다.
+- **릴레이 메시지 enum의 순서를 바꾸지 않는다.** `Protocol.Type`, `DataTypes`, `ItemCode`, `EffectCode`는 숫자로 전송된다. 중간 삽입이나 순서 변경은 같은 매치에 참여한 클라이언트 버전 사이의 호환성을 깨뜨린다. 새 값은 끝(또는 비어 있는 구간)에 추가한다.
+
+### 10-3. 민감 정보
+
+- `Assets/TheBackend/Resources/TheBackendSettings.asset`에는 인증용 키 필드(`clientAppID`, `signatureKey`, `functionAuthKey`)가 있고, **이 파일은 현재 Git에 커밋되어 있다.**
+- 이 파일의 키 값을 대화, 보고, 커밋 메시지, PR, 로그, 문서에 출력하지 않는다. 내용을 확인해야 하면 버전이나 타임아웃 같은 비민감 필드만 읽는다.
+- 이 파일을 수정하거나, Git 추적에서 제외하거나, 키를 교체하는 작업은 사용자 승인 후에만 한다.
+- 새 코드에 키, 비밀번호, 토큰, 테스트 계정 정보를 하드코딩하지 않는다.
+- 사용자 입력(아이디, 비밀번호, 이메일)을 로그로 남기지 않는다.
+
+### 10-4. 신뢰할 수 없는 데이터
+
+- 릴레이로 받은 메시지는 다른 클라이언트가 보낸 것이므로 신뢰하지 않는다. 세션 ID, 아이템 코드, 인덱스로 Dictionary나 배열에 접근하기 전에 범위와 존재 여부를 확인한다(Convention.md 7장).
+- 호스트 권한이 필요한 처리(시작 카운트, 타이머, 맵 ID, 결과)는 현재 **호스트만 송신하는 방식**으로 지켜진다. 수신 측에서 송신자가 호스트인지 검증하는 코드는 확인되지 않았다. 이 흐름을 유지하고, 검증 추가나 권한 분배 변경은 4장의 "임의로 결정하지 않는 것"으로 다룬다.
+
+### 10-5. 테스트와 검증
+
+- **테스트 서버와 운영 서버의 구분은 코드에서 확인되지 않았다.** 설정 파일은 하나이고, `TheBackendMultiSettings` 에디터 DLL은 있지만 실제로 쓰는지는 확인하지 못했다. 따라서 에디터에서 로그인하면 **실제 프로젝트 데이터**가 바뀔 수 있다고 가정한다.
+- 서버 연동 코드를 바꾼 뒤에는 정적 확인(호출 순서, 콜백 성공/실패 분기, 콜백 안의 Unity API 사용 위치)까지만 AI가 하고, 실제 동작은 사용자 확인 항목으로 보고한다.
+- 사용자에게 서버 테스트를 요청할 때는 어떤 테이블과 어떤 값이 바뀌는지 함께 알린다. 테스트용 계정 사용을 권장한다.
+- SDK 버전 업그레이드는 6장의 패키지 변경과 같은 수준의 승인 대상이다. `UpdateV2`, `FlattenRows`, `Backend.Match` 이벤트 시그니처에 영향이 있을 수 있다.

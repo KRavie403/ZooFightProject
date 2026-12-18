@@ -1,6 +1,6 @@
 # ZooFight 개발 컨벤션
 
-ZooFight의 코드, 에셋, Git 규칙을 정리한 문서다. 2026-12 시점의 실제 코드(`ZooFight-Project/Assets/02.Script/`, C# 파일 172개)를 조사해 작성했다.
+ZooFight의 코드, 에셋, Git, 뒤끝 서버 연동 규칙을 정리한 문서다. 2026-12 시점의 실제 코드(`ZooFight-Project/Assets/02.Script/`, C# 파일 172개)를 조사해 작성했다.
 AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 
 ## 표기
@@ -110,7 +110,9 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
   - `ItemSystem`이 등록하고 지급하며, `ObjectPoolingManager`로 생성한다.
   - `ItemBase`/`TestItem`은 이전 구조이므로 확장하지 않는다.
 
-### 4-3. 네트워크 (뒤끝)
+### 4-3. 인게임 네트워크 구조
+> 뒤끝 API 호출, 데이터 직렬화, 에러 처리 규칙은 11장에 있다. 이 절은 인게임 메시지의 흐름과 권한만 다룬다.
+
 - **[확인]** 인게임 메시지는 `BackEndMatchManager.GetInstance().SendDataToInGame<T>(msg)`로 보낸다.
   - JSON(`JsonUtility`)으로 직렬화해 UTF-8 바이트로 전송한다.
   - 서버는 **보낸 사람을 포함한 모든 클라이언트**에게 다시 보낸다.
@@ -134,7 +136,8 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 ## 5. 데이터 관리
 
 - **[확인]** 오브젝트 ID 범위(`Gamemanager.cs`의 `IObjectId` 주석): 플레이어 100~999, 아이템 1000~9999, 블록 10000~99999.
-- **[확인]** 코드 enum(`ItemCode`, `EffectCode`, `SoundCode`)은 분류별로 100 단위 구간을 나눠 번호를 매긴다. 새 값은 해당 구간 안에 추가하고, 기존 값의 숫자를 바꾸지 않는다. 숫자가 네트워크와 Inspector에 저장되어 있기 때문이다.
+- **[확인]** 코드 enum(`ItemCode`, `EffectCode`, `SoundCode`)은 분류별로 100 단위 구간을 나눠 번호를 매긴다.
+- **[신규]** 새 값은 해당 구간의 **마지막 값 뒤에** 추가한다. 구간 중간에 끼워 넣거나 순서를 바꾸면 뒤에 있는 값들의 숫자가 밀린다. 이 숫자는 네트워크 메시지와 Inspector(프리팹, 씬)에 저장되어 있어서 기존 데이터가 다른 값을 가리키게 된다.
 - **[확인]** 맵 데이터는 `Assets/Resources/MapData/Map{n}.json`이다.
   - 형식: `{"blocks":[{"blockNum","type","x","y","z"}]}`
   - `MapManager.LoadMapData`가 `Resources.Load<TextAsset>`와 `JsonUtility`로 읽는다.
@@ -146,7 +149,7 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
   | 그래픽 | PlayerPrefs `DisplayMode`, `ResolutionIndex`, `Brightness` |
   | 사운드 | `Application.persistentDataPath/audioSettings.json` |
   - 기존 키 이름을 바꾸면 사용자 설정이 초기화되므로 바꾸지 않는다.
-- **[확인]** 서버 데이터는 뒤끝 테이블 `USER_DATA`(`BackendGameData`)와 `MAP_DATA_1`(`BackendMapData`)이다.
+- 서버 데이터(뒤끝 GameData)는 11-3에서 다룬다.
 - **[제안]** 수치 조정 데이터는 ScriptableObject(`Assets/10.ScriptableObject`)로 분리한다. 현재 사용 예는 `ItemInfo`(SkillIconObjects)와 `FontStyleData`뿐이다.
 
 ---
@@ -166,7 +169,7 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 - **[신규]** 새 비동기 흐름(대기, 씬 로드, 서버 응답 대기)은 UniTask를 쓴다. 단순 반복 연출은 Coroutine을 써도 된다.
 - **[신규]** 새 코드에서는 `async void` 대신 `async UniTaskVoid` + `.Forget()`을 쓴다. 오브젝트 수명에 묶인 작업에는 `this.GetCancellationTokenOnDestroy()` 또는 필드의 `CancellationTokenSource`를 넘긴다.
 - **[신규]** 코루틴을 멈출 때는 `StartCoroutine`이 반환한 `Coroutine`을 필드에 저장했다가 `StopCoroutine`에 넘긴다. `StopCoroutine(Method())` 형태는 동작하지 않는다.
-- **[확인]** 뒤끝 SDK 콜백에서 Unity API를 호출해야 하면 `Battlehub.Dispatcher`로 메인 스레드에 넘긴다(`BackEndMatchManager`의 사용 예 참고).
+- 뒤끝 요청의 비동기 처리는 11-5에서 다룬다.
 - **[제안]** 순서 제어에 문자열 `Invoke("Method", t)`를 새로 쓰지 않는다. 기존 호스트 시퀀스(`BackEndInGame.cs`)는 그대로 둔다.
 
 ---
@@ -177,7 +180,7 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 - **[신규]** 새 디버그 로그는 `Logger`를 쓴다. 릴리스 빌드에서도 남아야 하는 오류는 `Debug.LogError`/`Debug.LogException`을 쓴다.
 - **[신규]** `Update`, 폴링, 매 틱 경로에 로그를 추가하지 않는다.
 - **[신규]** 로그 외의 동작(콜백 호출, 상태 변경)을 `#if DEBUG || UNITY_EDITOR` 블록 안에 넣지 않는다.
-- **[신규]** 뒤끝 응답은 `IsSuccess()`로 확인한다. `int.Parse(GetStatusCode())`처럼 실패 시 예외가 나는 변환은 `TryParse`를 쓴다.
+- 뒤끝 응답과 네트워크 오류 처리는 11-6, 11-7에서 다룬다.
 - **[신규]** `catch`에서 예외를 삼키지 않는다. 최소한 `Debug.LogException`으로 남긴다.
 - **[확인]** Unity 객체는 `==`/`!=`로 null을 확인한다. `Singleton<T>.Inst`에는 null 체크가 의미 없다.
 - **[신규]** `Dictionary` 조회 키가 네트워크에서 온 값이면 `TryGetValue`를 쓴다.
@@ -266,3 +269,111 @@ AI의 작업 절차와 권한은 [CLAUDE.md](CLAUDE.md)에 있다.
 - **[확인]** `.gitignore`에 따라 `Library/`, `Temp/`, `Obj/`, `Build/`, `Logs/`, `UserSettings/`, `*.csproj`, `*.sln`은 커밋하지 않는다.
   - `UserSettings/`는 이미 추적되고 있어 변경이 `git status`에 나타나지만, 커밋에 포함하지 않는다.
 - **[신규]** 하나의 커밋이나 PR에는 하나의 작업만 담는다. 작업과 무관한 씬과 프리팹 변경을 섞지 않는다.
+
+---
+
+## 11. 뒤끝 서버(The Backend) 연동 코드
+
+뒤끝 SDK 5.11.4 기준이다. AI의 작업 원칙(서버 호출 금지, 민감 정보, 승인 대상)은 CLAUDE.md 10장에 있다. 여기서는 코드 작성 규칙만 다룬다.
+
+### 11-1. 초기화와 폴링
+- **[확인]** SDK 초기화는 `BackEndServerManager`(LoginScene, DDOL)만 한다.
+  - `Backend.Initialize(true)`를 5초 간격으로 재시도하고, 성공하면 `OnConnectionStatusChanged(true)`를 발생시킨다.
+  - 이후 1초마다 `Backend.IsInitialized`를 확인한다.
+- **[확인]** 폴링 위치:
+  | 폴링 | 위치 |
+  |---|---|
+  | `Backend.AsyncPoll()` | `BackEndServerManager.Update` |
+  | `Backend.Match.Poll()` | `BackEndMatchManager` |
+  | `SendQueue.Poll()` | `SendQueueMgr` |
+- **[신규]** 새 코드에서 `Backend.Initialize`, `AsyncPoll`, `Match.Poll`을 추가로 호출하지 않는다. `Server/BackendManager.cs`(TestServer 씬 전용)는 이전 초기화 코드이므로 확장하지 않는다.
+
+### 11-2. 인증
+- **[확인]** 커스텀 계정 흐름:
+  | 흐름 | 순서 |
+  |---|---|
+  | 로그인 | `Backend.BMember.CustomLogin` → `GetUserInfo` → `BackEndMatchManager.GetMatchList` → `MainMenuScene` 로드(`Login.cs`) |
+  | 가입 | `CustomSignUp` → `UpdateCustomEmail` → `UpdateNickname` → `BackendGameData.GameDataInsert`(`RegisterAccount.cs`) |
+  | 찾기 | `FindCustomID`(`FindID.cs`), `ResetPassword`(`FindPW.cs`) |
+- **[확인]** 로그인 UI 클래스는 `LoginBase`를 상속하고, 결과를 다음 메서드로 표시한다.
+  - `SetMessage(msg)`: 안내 문구
+  - `GuideForIncorrectlyEnteredData(image, msg)`: 입력칸을 빨갛게 표시
+  - `ResetUI(...)`: 표시 초기화
+  - 새 인증 UI도 같은 방식을 쓴다.
+- **[확인]** 가입 화면의 닉네임 확인은 `UpdateNickname`을 호출하므로, 확인하는 순간 **실제로 닉네임이 설정된다**. 닉네임 관련 코드를 고칠 때 이 동작을 전제로 한다.
+- **[제안]** 로그인 후 필요한 데이터(`GetUserInfo`, `GetMatchList`)의 응답을 기다린 뒤 씬을 전환한다. 현재는 응답을 기다리지 않고 바로 이동한다.
+
+### 11-3. 유저 데이터 (GameData)
+- **[확인]** 사용 테이블은 `USER_DATA` 하나이고, 컬럼은 `character`(int, 캐릭터 인덱스) 하나다. 담당 클래스는 `BackendGameData`(`Singleton<T>`)다.
+  | 동작 | API | 시점 |
+  |---|---|---|
+  | 생성 | `Backend.GameData.Insert("USER_DATA", param)` | 가입 시 1회 |
+  | 조회 | `Backend.GameData.GetMyData("USER_DATA", new Where())` → `FlattenRows()[0]`에서 `inDate`와 `character`를 읽는다 | `MainMenuScenario.Start` |
+  | 수정 | `Backend.GameData.UpdateV2("USER_DATA", rowInDate, Backend.UserInDate, param)` | `CharacterSwitcher.SelectCharacter` |
+  - 조회할 때 캐싱한 행의 `inDate`를 수정에 쓴다. 조회 전에 수정하지 않는다.
+- **[확인]** 프로필은 `UserInfo`가 `Backend.BMember.GetUserInfo`의 `["row"]`에서 읽는다(nickname, inDate, gamerId 등).
+- **[확인]** `MAP_DATA_1`(`Assets/BackendMapData.cs`)은 코드만 있고 호출하는 곳이 없다.
+- **[신규]** 컬럼을 추가할 때는 **기존 행에 그 컬럼이 없을 수 있다**고 가정하고, 조회 코드에서 기본값을 넣는다. 기존 컬럼의 이름, 타입, 의미는 바꾸지 않는다.
+- **[신규]** `USER_DATA`의 행은 유저당 하나라고 가정하는 코드(`FlattenRows()[0]`)가 있다. 행을 추가로 Insert하는 코드를 만들지 않는다.
+- **[제안]** 테이블명과 컬럼명 문자열을 한곳에 상수로 모은다. 현재는 각 호출부에 문자열로 흩어져 있다.
+
+### 11-4. 직렬화
+- **[확인]** 데이터 종류별 형식:
+  | 데이터 | 형식 |
+  |---|---|
+  | 인게임 릴레이 | `DataParser.DataToJsonData`(`JsonUtility` + UTF-8) → `SendDataToInGameRoom`. 수신은 `DataParser.ReadJsonData` |
+  | GameData | 송신은 SDK의 `Param`, 수신은 LitJson `JsonData`(`FlattenRows`, `GetReturnValuetoJSON`) |
+  | 매치 카드 | DynamoDB 형식 키(`["S"]`, `["N"]`, `["BOOL"]`)로 읽는다(`BackEndMatchManager`) |
+- **[확인]** `JsonUtility`는 public 필드를 **필드 이름**으로 직렬화한다. enum은 숫자로 기록된다.
+- **[신규]** 릴레이 메시지 클래스의 기존 필드 이름과 타입은 바꾸지 않는다. 필드를 추가하면 구버전 클라이언트는 그 필드를 기본값으로 받으므로, 기본값일 때도 동작하게 만든다.
+- **[신규]** `Protocol.Type`과 `DataTypes`에는 새 값을 **맨 끝**(`Max` 같은 종료 표시가 있으면 그 앞)에만 추가한다.
+
+### 11-5. 비동기와 요청 관리
+- **[확인]** 대부분의 뒤끝 호출은 **콜백 오버로드**를 쓴다.
+  - 콜백은 `BackEndServerManager.Update`의 `AsyncPoll`에서 처리된다.
+  - `GetMatchRecord`, `IsGameRoomActivate`는 `SendQueue.Enqueue`를 쓴다.
+- **[확인]** 메인 스레드에서 동기로 호출하는 곳도 있다: `Backend.Initialize`, `RegisterAccount`의 `UpdateNickname`, `JoinMatchMakingServer`, `JoinGameServer`.
+- **[신규]** 새 서버 호출은 콜백 오버로드를 쓴다. 메인 스레드에서 동기 호출을 새로 추가하지 않는다.
+- **[확인]** 앞 요청의 결과가 필요한 요청은 앞 요청의 성공 콜백 안에서 호출한다(가입 흐름 참고). 새 코드도 같은 방식을 쓴다.
+- **[확인]** 중복 요청은 두 가지 방식으로 막는다.
+  - `Login`: 요청 전에 `btnLogin.interactable = false`, 실패하면 다시 `true`
+  - `MainMenuManager`: `_isMatchmaking` 플래그 + `_cts`(CancellationTokenSource)로 대기 루프 취소
+- **[신규]** 사용자 입력으로 시작되는 서버 요청은 위 두 방식 중 하나를 쓴다. 성공과 실패 **두 분기 모두**에서 상태를 되돌린다.
+- **[신규]** 콜백이 도착했을 때 씬이 바뀌었거나 오브젝트가 파괴되었을 수 있다. 콜백 안에서 UI나 컴포넌트에 접근하기 전에 `this == null`(Unity fake null)을 확인한다. UniTask 대기는 `GetCancellationTokenOnDestroy()`나 필드의 `CancellationTokenSource`로 취소한다.
+- **[확인]** `Battlehub.Dispatcher`(`Dispatcher.Current.BeginInvoke`)는 메인 스레드 실행에 쓰며, `GetMatchList` 재시도와 `MainMenuManager.EnableReconnectObject`에서 사용한다.
+
+### 11-6. 응답과 에러 처리
+- **[확인]** 기존 코드의 응답 처리:
+  - `IsSuccess()`로 성공 여부를 확인한다.
+  - 실패하면 `switch (int.Parse(callback.GetStatusCode()))`로 상태 코드별 문구를 정한다.
+    | 화면 | 처리하는 상태 코드 |
+    |---|---|
+    | 로그인 | 401, 403, 410 |
+    | 가입 | 409 |
+    | 닉네임 | 400, 409 |
+    | 찾기 | 404, 429 |
+  - 일부는 `GetMessage().Contains("customId")`처럼 **서버 메시지 문자열**로 분기한다.
+- **[확인]** Match는 `ErrorCode` enum으로 분기한다(`BackEndMatch.cs`의 `ProcessMatchMakingResponse`). 일부는 서버 문자열과 비교한다(`"Reconnect Success"`, 결과 업로드의 ValidationException 문자열).
+- **[신규]** 상태 코드는 `int.TryParse(callback.GetStatusCode(), out int code)`로 변환한다.
+- **[신규]** 서버 메시지 문자열 비교를 새로 추가하지 않는다. SDK나 서버가 바뀌면 문구도 바뀔 수 있다. 기존 비교는 그대로 둔다.
+- **[신규]** 실패는 사용자에게 보이는 기존 UI로 알린다.
+  | 상황 | 사용할 UI |
+  |---|---|
+  | 로그인, 가입 | `LoginBase.SetMessage` / `GuideForIncorrectlyEnteredData` |
+  | 연결 상태 | `ConnectionUI`("연결됨" / "재접속 중") |
+  | 매치메이킹 | `MainMenuManager`의 매칭 실패 처리 |
+  - `#if DEBUG` 안의 로그로만 처리하지 않는다(기존 `BackendGameData`, `UserInfo`는 로그로만 처리한다).
+
+### 11-7. 연결 실패, 타임아웃, 재시도
+- **[확인]** SDK 설정(`TheBackendSettings.asset`, 키 값은 제외): `timeOutSec: 100`, `autoRefreshToken: 1`. `retryWhenClientRequestFailError`, `retryWhenServerError`, `retryWhenBadSignatureError`는 모두 1이다. 요청 단위의 타임아웃과 재시도는 SDK가 처리한다.
+- **[확인]** 코드에서 직접 하는 재시도:
+  - 초기화: 5초 간격으로 무한 재시도
+  - `GetMatchList` 실패: Dispatcher로 지연 없이 무한 재요청
+  - 매치메이킹 `ErrorCode.Exception`: 자동으로 다시 요청
+- **[확인]** 인게임 재접속은 다음 흐름으로 처리한다.
+  - `IsGameRoomActivate` → 재접속 버튼 → `ProcessReconnect` → `JoinGameServer(..., true)`
+  - 상대 이탈과 복귀는 `OnSessionOffline`/`OnSessionOnline`으로 표시한다.
+  - 호스트 변경은 `OnChangeSuperGamer`로 처리한다.
+  - 점검이나 서버 상태를 확인하는 코드는 없다.
+- **[신규]** 새 재시도 로직에는 **대기 시간과 최대 횟수**를 둔다. 실패 콜백에서 같은 요청을 지연 없이 바로 다시 호출하지 않는다.
+- **[신규]** SDK의 재시도 설정과 코드의 재시도가 겹치지 않게 한다. 요청 단위의 재시도는 SDK 설정에 맡기고, 코드에서는 흐름 단위(초기화, 매치 서버 접속)만 재시도한다.
