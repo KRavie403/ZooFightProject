@@ -90,7 +90,7 @@
 | KI-072 | `UISystems/Effects/ScreenEffectFitter.cs` | 파일명과 클래스명(`ScreenEffectScaler`)이 다르다. GameScene에 붙어 있다(미커밋 신규 파일) | 분석 |
 | KI-073 | `10.ScriptableObject/MapObjects/MapData1-4.asset` | `MapData`가 더 이상 ScriptableObject가 아니어서 이 에셋들이 깨진 상태로 남아 있다 | 분석 |
 | KI-074 | `EssentialScript/ObjectPoolingManager.cs` (`GetObject`, `InstantiatePool`) | 풀이 비어 새로 만들 때 `InstantiatePool`이 돌려준 객체는 `_parent`로 옮겨지지 않는다. 같은 아이템이 7개 이상 동시에 쓰이면 새 아이템이 `ItemPoint`(손)에 붙지 않는다 | 분석 |
-| KI-075 | `PlayerController.ItemRelease`, `Items` | E로 아이템 준비를 해제해도 아이템 오브젝트가 손에 남고 대기 코루틴(`ItemActions`)도 계속 돌았다. 해제 시 사용 전 아이템을 `SetActive(false)`로 숨기도록 고쳤다(다시 준비하면 `Characater_ItemReady.Enter`가 켠다). 남은 문제: 준비 상태에서 E 해제 없이 다른 상태(피격으로 Down 등)로 바뀌면 아이템이 그대로 보인다 | 분석 | 일부 수정 |
+| KI-075 | `PlayerController.ItemRelease`, `DownAction`, `Items` | **수정됨.** E로 아이템 준비를 해제해도 아이템 오브젝트가 손에 남고 대기 코루틴(`ItemActions`)도 계속 돌았다. 준비 상태를 벗어날 때(준비 해제로 Idle/Move, 준비 중 `DownAction`으로 Down) 사용 전 아이템을 `HideReadyItem`으로 숨긴다. 넉백·점프 중이라 `MoveStateCheck`가 상태를 바꾸지 못하면 준비 상태와 아이템을 그대로 둔다. 다시 준비하면 `Characater_ItemReady.Enter`가 켠다 | 분석 |
 
 ## 4. 중복 구현
 
