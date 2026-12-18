@@ -70,7 +70,7 @@
 | KI-047 | `UISystems/Graphics/GraphicManager.cs:139` | `Brightness`를 저장만 하고 불러오지 않는다 | 분석 | 미수정 |
 | KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 | 분석 | 미수정 |
 | KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
-| KI-077 | `Server/UI&ServerTest/MainMenu/MainMenuManager.cs` (`MatchRequestCallback`), `Server/BackEnd/BackEndMatch.cs` (`ProcessMatchMakingResponse`) | 매칭 실패(매치 타입·모드 오류, 잘못된 요청 등)와 매칭 취소 응답에서 쓰는 `MatchRequestCallback(false)`가 화면만 되돌리고 `_isMatchmaking`을 초기화하지 않는다. 버튼은 "플레이"로 보이지만 다음 클릭이 `StopMatchmaking`으로 처리되어, 다시 매칭하려면 두 번 눌러야 한다 | 분석 | 미수정 |
+| KI-077 | `Server/UI&ServerTest/MainMenu/MainMenuManager.cs` (`MatchRequestCallback`), `Server/BackEnd/BackEndMatch.cs` (`ProcessMatchMakingResponse`) | 매칭 실패(매치 타입·모드 오류, 잘못된 요청 등)와 매칭 취소 응답에서 쓰는 `MatchRequestCallback(false)`가 화면만 되돌리고 `_isMatchmaking`을 초기화하지 않는다. 버튼은 "플레이"로 보이지만 다음 클릭이 `StopMatchmaking`으로 처리되어, 다시 매칭하려면 두 번 눌러야 한다. 실패·취소 응답에서 `ResetMatchmakingState`로 타이머, 로딩 UI, `_isMatchmaking`/`_isMatchDone`까지 초기화하도록 고쳤다(서버 호출 없음) | 분석 | 수정됨 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

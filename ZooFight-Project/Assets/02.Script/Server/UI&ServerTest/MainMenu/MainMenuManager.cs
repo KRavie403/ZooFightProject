@@ -237,16 +237,14 @@ public partial class MainMenuManager : MonoBehaviour
     {
         if (!result)
         {
-            _uiRawImage.SetActive(true);
-            _matchDoneObject.SetActive(false);
-            _matchingText.text = "플레이";
-            return; 
+            // 매칭 실패·취소 응답. 화면만 되돌리면 _isMatchmaking이 남아 다음 클릭이 매칭 종료로 처리되므로 상태도 초기화한다
+            ResetMatchmakingState();
+            return;
         }
     }
 
-    // 매칭은 잡혔지만 인게임 서버 접속에 실패했을 때 호출
-    // StopMatchmaking과 같은 화면·상태 초기화를 하되, 서버 호출(매칭 취소, 룸 나가기)은 하지 않는다
-    public async void MatchFailCallback()
+    // 매칭 화면과 매칭 상태를 처음으로 되돌린다 (서버 호출 없음)
+    private void ResetMatchmakingState()
     {
         _cts?.Cancel();
         _cts?.Dispose();
@@ -255,12 +253,19 @@ public partial class MainMenuManager : MonoBehaviour
         _isMatchmaking = false;
         _isMatchDone = false;
 
-        playBtn.GetComponent<Button>().interactable = false;
-
         SetLoadingObjectActive(false);
         _uiRawImage.SetActive(true);
         _matchDoneObject.SetActive(false);
         _matchingText.text = "플레이";
+    }
+
+    // 매칭은 잡혔지만 인게임 서버 접속에 실패했을 때 호출
+    // StopMatchmaking과 같은 화면·상태 초기화를 하되, 서버 호출(매칭 취소, 룸 나가기)은 하지 않는다
+    public async void MatchFailCallback()
+    {
+        playBtn.GetComponent<Button>().interactable = false;
+
+        ResetMatchmakingState();
 
         await UniTask.Delay(1500);
         playBtn.GetComponent<Button>().interactable = true;
