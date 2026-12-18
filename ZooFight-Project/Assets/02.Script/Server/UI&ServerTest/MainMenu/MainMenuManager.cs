@@ -244,6 +244,28 @@ public partial class MainMenuManager : MonoBehaviour
         }
     }
 
+    // 매칭은 잡혔지만 인게임 서버 접속에 실패했을 때 호출
+    // StopMatchmaking과 같은 화면·상태 초기화를 하되, 서버 호출(매칭 취소, 룸 나가기)은 하지 않는다
+    public async void MatchFailCallback()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+
+        _isMatchmaking = false;
+        _isMatchDone = false;
+
+        playBtn.GetComponent<Button>().interactable = false;
+
+        SetLoadingObjectActive(false);
+        _uiRawImage.SetActive(true);
+        _matchDoneObject.SetActive(false);
+        _matchingText.text = "플레이";
+
+        await UniTask.Delay(1500);
+        playBtn.GetComponent<Button>().interactable = true;
+    }
+
     // 매칭 잡힐 때 호출
     public void MatchDoneCallback()
     {

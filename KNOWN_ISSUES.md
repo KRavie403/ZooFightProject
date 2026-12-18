@@ -42,7 +42,7 @@
 |---|---|---|---|---|
 | KI-020 | `NetworkIOSystem/DataParser.cs:11` | 송신은 `Encoding.UTF8`, 수신은 `Encoding.Default`다. 한글 등 비 ASCII 문자열이 깨질 수 있다 | 재확인 | 미수정 |
 | KI-021 | `Server/BackEnd/BackEndInGame.cs:142-144` | 404 처리에서 `ChangeScene("LOBBY")`를 호출하는데, 실제 씬 이름은 `MainMenuScene`이라 "알수없는 씬"으로 끝난다. 상태 코드도 `"statusCode : 404"` 문자열로 비교한다 | 재확인 | 미수정 |
-| KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다. 이 값을 읽는 코드는 없어(`ClientInputManager`의 사용처는 주석) 동작 영향은 없었고, `false`로 바로잡았다. 남은 문제: 접속 실패 후에도 `isConnectInGameServer = true`로 진행해 매칭 화면에 멈추고 매칭으로 돌아가는 처리가 없다. 재접속(`ProcessReconnect`)도 같은 구조다 | 재확인 | 일부 수정 |
+| KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다. 이 값을 읽는 코드는 없어(`ClientInputManager`의 사용처는 주석) 동작 영향은 없었고, `false`로 바로잡았다. 접속 실패 시 인게임 상태와 룸 토큰을 설정하지 않고 `MainMenuManager.MatchFailCallback`으로 매칭 화면을 처음 상태로 되돌린다(서버 호출 없음). 남은 문제: 재접속(`ProcessReconnect`)은 실패해도 같은 방식으로 계속 진행한다 | 재확인 | 일부 수정 |
 | KI-023 | `Gamemanager.cs` (`AddBlockObj`) | null 체크가 반대로 되어 있어서(`!= null`일 때만 대입) 팀 블록이 등록되지 않았다. 등록된 블록이 없을 때 등록하도록 고쳤다 | 재확인 | 수정됨 |
 | KI-024 | `Gamemanager.cs:157-174` | 중복 인스턴스를 `Destroy`한 뒤 `return`하지 않아서 중복 인스턴스도 DDOL 처리를 계속한다. `Gamemanager`는 LoginScene과 GameScene에 모두 배치되어 있다 | 분석 + 씬 배치 재확인 | 미수정 |
 | KI-025 | `Gamemanager.cs:140`, `:462` | `SearchObjectType`이 항상 null을 반환한다. `GetTeams`가 `GetComponent<GameObject>()`를 호출한다 | 분석 | 미수정 |
@@ -70,6 +70,7 @@
 | KI-047 | `UISystems/Graphics/GraphicManager.cs:139` | `Brightness`를 저장만 하고 불러오지 않는다 | 분석 | 미수정 |
 | KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 | 분석 | 미수정 |
 | KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
+| KI-077 | `Server/UI&ServerTest/MainMenu/MainMenuManager.cs` (`MatchRequestCallback`), `Server/BackEnd/BackEndMatch.cs` (`ProcessMatchMakingResponse`) | 매칭 실패(매치 타입·모드 오류, 잘못된 요청 등)와 매칭 취소 응답에서 쓰는 `MatchRequestCallback(false)`가 화면만 되돌리고 `_isMatchmaking`을 초기화하지 않는다. 버튼은 "플레이"로 보이지만 다음 클릭이 `StopMatchmaking`으로 처리되어, 다시 매칭하려면 두 번 눌러야 한다 | 분석 | 미수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

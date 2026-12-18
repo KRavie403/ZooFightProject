@@ -74,7 +74,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 4-2. 매치메이킹
 1. `MainMenuManager.Awake` → `IsMatchGameActivate()` → `JoinMatchServer()`
 2. `StartMatchmaking` → `CreateMatchRoom` → (200ms 후) `RequestMatch` → `RequestMatchMaking(tab.index)`
-3. `OnMatchMakingResponse` 성공 → `ProcessMatchSuccess` → `JoinGameServer`
+3. `OnMatchMakingResponse` 성공 → `ProcessMatchSuccess` → `JoinGameServer` (접속에 실패하면 `MainMenuManager.MatchFailCallback`으로 매칭 화면을 처음 상태로 되돌린다)
 4. `OnSessionJoinInServer` → `JoinGameRoom`. 이후 `OnSessionListInServer`/`OnMatchInGameAccess`가 `sessionIdList`와 `gameRecords`를 구성한다.
 
 ### 4-3. 게임 준비 → 인게임
