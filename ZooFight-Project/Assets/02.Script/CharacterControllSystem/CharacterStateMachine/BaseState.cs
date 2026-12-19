@@ -21,13 +21,14 @@ public abstract class BaseState
 
     public virtual void Initate()
     {
-        act = () => { Debug.Log($"{stateMachine.CurrentState} State Exit End"); };
+        // Idle은 매 프레임 Exit되므로 여기서 로그를 남기지 않는다 (KI-068)
+        act = () => { };
 
     }
 
     public virtual void Enter(BaseState BeforeState)
     {
-        Debug.Log($"현재 상태 : {stateMachine.CurrentState}");
+        // 매 프레임 같은 상태로 다시 들어오므로 로그를 남기지 않는다. 상태 전환 로그는 StateMachine.ChangeState에 있다 (KI-068)
     }
 
     public UnityAction act;

@@ -343,7 +343,6 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         //    Slide(transform.forward, 1, 0.5f);
         //}
         //CharacterMove(AxisX, AxisY,isDenial);
-        Debug.Log(transform.forward);
 
         if (isOwner)
         {

@@ -82,10 +82,6 @@ public class ClientInputManager : Singleton<ClientInputManager>
     public void InputKeyDown()
     {
 
-        if (Input.GetKeyDown(KeySetting.keys[KeyAction.Forward]))
-        {
-            Debug.Log("Down");
-        }
         if (Input.GetKeyDown(KeySetting.keys[KeyAction.Backward]))
         {
 
@@ -147,7 +143,6 @@ public class ClientInputManager : Singleton<ClientInputManager>
         // 출발가속 미적용으로 변경
         if (Input.GetKey(KeySetting.keys[KeyAction.Forward]))
         {
-            Debug.Log("Stay");
             Gamemanager.Inst.currentPlayer.AxisY = Gamemanager.Inst.currentPlayer.isKeyReverse ? -1 : +1;
 
             // 출발가속 적용시 코드
@@ -220,7 +215,6 @@ public class ClientInputManager : Singleton<ClientInputManager>
 
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Forward]))
         {
-            Debug.Log("Up");
             Gamemanager.Inst.currentPlayer.AxisY = 0;
         }
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Backward]))

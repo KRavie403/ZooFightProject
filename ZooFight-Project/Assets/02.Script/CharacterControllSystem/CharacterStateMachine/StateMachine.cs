@@ -25,7 +25,12 @@ public class StateMachine
 
         CurrentState = newState;
         newState.Enter(BeforeState);
-        Debug.Log($"{BeforeState} Exit , {CurrentState} Enter");
+
+        // Idle/Move는 매 프레임 같은 상태로 다시 전환하므로, 실제로 상태가 바뀔 때만 남긴다 (KI-068, KI-069)
+        if (BeforeState != CurrentState)
+        {
+            Logger.Log($"{BeforeState} Exit , {CurrentState} Enter");
+        }
     }
     
 
