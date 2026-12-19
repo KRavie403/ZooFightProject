@@ -352,6 +352,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             AutoGiveItem();
         }
 
+        UpdateUpperBodyLayer();
+
     }
     protected override void LateUpdate()
     {
@@ -684,6 +686,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             }
 
             // 이동 모션은 실제로 움직이는 방향(캐릭터 기준)으로 맞춘다
+            Vector3 localMove = Quaternion.Inverse(transform.rotation) * moveDelta.normalized;
+            animAxis = new Vector2(localMove.x, localMove.z);
+        }
+        else if (!isGrab && TryPushBlock(ref moveDelta))
+        {
+            if (moveDelta.sqrMagnitude < 1e-8f)
+            {
+                MoveMotionStop();
+                return;
+            }
+
             Vector3 localMove = Quaternion.Inverse(transform.rotation) * moveDelta.normalized;
             animAxis = new Vector2(localMove.x, localMove.z);
         }
@@ -1098,6 +1111,143 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             grabPoint.curGrabBlock.DeGrab(this);
         }
     }
+
+    // 걸어서 밀기: 이동 방향이 블록 면을 미는 방향과 이 각도 이내일 때만 민다 (비스듬하면 밀지 않고 물리 충돌로 막힌다)
+    const float pushAngle = 45.0f;
+    // 걸어서 밀기: 미는 동안 블록 면과 캐릭터 몸 사이에 두는 간격 (닿아서 물리 겹침 해소로 튕기지 않게)
+    const float pushSkin = 0.02f;
+
+    /// <summary>
+    /// 이번 이동(moveDelta) 경로에 블록이 있고 그 면을 정면으로 밀고 있으면, 블록을 밀고 moveDelta를 미는 축 방향으로 바꾸는 함수.
+    /// 블록은 벽이나 다른 블록에 막히면 그 앞까지만 밀리고, 캐릭터도 같은 거리만큼만 움직인다. 밀지 않으면 false
+    /// </summary>
+    bool TryPushBlock(ref Vector3 moveDelta)
+    {
+        Vector3 flat = new Vector3(moveDelta.x, 0.0f, moveDelta.z);
+        float len = flat.magnitude;
+        if (len < 1e-6f) return false;
+        Vector3 dir = flat / len;
+
+        if (!CastBody(dir, len + pushSkin, out RaycastHit nearest)) return false;
+
+        // 가장 먼저 닿는 것이 블록이 아니면(벽 등) 기존처럼 물리 충돌에 맡긴다
+        BlockObject block = nearest.collider.GetComponentInParent<BlockObject>();
+        if (block == null || !block.CanBePushedBy(this)) return false;
+
+        // 캐릭터가 블록의 어느 면 바깥에 있는지로 미는 축을 정한다. 블록은 0°/90°로만 배치되므로 면 방향이 월드 축이다
+        Bounds b = block.GetGrabBounds();
+        Vector3 rel = transform.position - b.center;
+        float outX = Mathf.Abs(rel.x) - b.extents.x;
+        float outZ = Mathf.Abs(rel.z) - b.extents.z;
+        Vector3 faceNormal = outX >= outZ
+            ? (rel.x >= 0.0f ? Vector3.right : Vector3.left)
+            : (rel.z >= 0.0f ? Vector3.forward : Vector3.back);
+        Vector3 pushDir = -faceNormal;
+
+        // 정면으로 밀 때만 민다. 비스듬한 입력이나 모서리(캐릭터 중심이 면 폭 밖)에서는 밀지 않는다
+        if (Vector3.Dot(dir, pushDir) < Mathf.Cos(pushAngle * Mathf.Deg2Rad)) return false;
+        Vector3 side = Vector3.Cross(Vector3.up, faceNormal);
+        if (Mathf.Abs(Vector3.Dot(rel, side)) > Mathf.Abs(Vector3.Dot(b.extents, side))) return false;
+
+        // 블록 면에 닿아 있으면 미는 애니메이션을 재생한다 (벽에 막혀 블록이 움직이지 않아도 미는 자세)
+        if (nearest.distance <= pushSkin + pushContactTolerance)
+        {
+            lastPushContactTime = Time.time;
+        }
+
+        // 미는 동안 캐릭터는 미는 축으로만 움직인다 (옆으로 미끄러지지 않게)
+        float along = Vector3.Dot(flat, pushDir);
+        float gap = Mathf.Max(0.0f, nearest.distance - pushSkin);
+        float pushAmount = along - gap;
+        float pushed = 0.0f;
+        if (pushAmount > 0.0f)
+        {
+            pushed = block.GetMovableDistance(pushDir, pushAmount, this);
+            block.PushMove(pushDir * pushed);
+        }
+
+        moveDelta = pushDir * (Mathf.Min(along, gap) + pushed) + Vector3.up * moveDelta.y;
+        return true;
+    }
+
+    /// <summary>
+    /// 캐릭터 몸(캡슐)을 dir 방향으로 dist만큼 쓸어 가장 먼저 닿는 물체를 찾는 함수. 바닥에 닿지 않게 반지름을 조금 줄이고,
+    /// 자기 콜라이더와 시작부터 겹친 물체(거리 0), 트리거는 무시한다
+    /// </summary>
+    bool CastBody(Vector3 dir, float dist, out RaycastHit nearest)
+    {
+        nearest = new RaycastHit();
+        CapsuleCollider body = GetComponent<CapsuleCollider>();
+        if (body == null) return false;
+
+        float radius = GetBodyRadius();
+        float castRadius = radius * 0.95f;
+        Vector3 center = transform.TransformPoint(body.center);
+        float halfLine = Mathf.Max(0.0f, body.height * 0.5f * Mathf.Abs(transform.lossyScale.y) - radius);
+        Vector3 top = center + Vector3.up * halfLine;
+        Vector3 bottom = center - Vector3.up * halfLine;
+
+        bool found = false;
+        foreach (RaycastHit hit in Physics.CapsuleCastAll(top, bottom, castRadius, dir, dist, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
+            if (hit.distance <= 0.0f) continue;
+            if (!found || hit.distance < nearest.distance)
+            {
+                nearest = hit;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    #region 상체 애니메이션 (UpperBody Layer)
+    // BasicMoving.controller의 UpperBody Layer(상체 마스크, Override)를 걷기·달리기와 블록 밀기 때만 켠다.
+    // 블록 면에 닿아 밀 때는 상체 Pushing, 그 외 걷기·달리기에는 상체 Idle(다리는 Movement Layer의 걷기)
+    const string upperBodyLayerName = "UpperBody Layer";
+    // 블록 면에 닿았다고 보는 거리 여유 (pushSkin 간격에 더한다)
+    const float pushContactTolerance = 0.05f;
+    // 마지막으로 블록 면에 닿은 뒤 이 시간 안이면 밀고 있는 것으로 본다
+    const float pushAnimHoldTime = 0.1f;
+    // 레이어 가중치가 0↔1로 바뀌는 시간(초)
+    const float upperBodyBlendTime = 0.15f;
+
+    float lastPushContactTime = -1.0f;
+    int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
+
+    bool IsPushingBlock()
+    {
+        if (isOwner)
+        {
+            return Time.time - lastPushContactTime < pushAnimHoldTime;
+        }
+
+        // 원격 캐릭터는 밀기 여부를 받지 않으므로, 이동 중 이동 방향 바로 앞에 블록이 닿아 있는지로 판단한다
+        if (curNetAxis == Vector2.zero) return false;
+        Vector3 moveDir = transform.rotation * new Vector3(curNetAxis.x, 0.0f, curNetAxis.y);
+        moveDir.y = 0.0f;
+        if (moveDir.sqrMagnitude < 1e-6f) return false;
+        if (!CastBody(moveDir.normalized, pushSkin + pushContactTolerance, out RaycastHit hit)) return false;
+        return hit.collider.GetComponentInParent<BlockObject>() != null;
+    }
+
+    void UpdateUpperBodyLayer()
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
+        if (upperBodyLayer < 0) return;
+
+        bool pushing = IsPushingBlock();
+        AnimatorStateInfo baseState = anim.GetCurrentAnimatorStateInfo(0);
+        bool walking = baseState.IsName("Walking") || baseState.IsName("Running");
+
+        anim.SetBool("IsPushing", pushing);
+        float target = (pushing || walking) ? 1.0f : 0.0f;
+        float weight = Mathf.MoveTowards(anim.GetLayerWeight(upperBodyLayer), target, Time.deltaTime / upperBodyBlendTime);
+        anim.SetLayerWeight(upperBodyLayer, weight);
+    }
+    #endregion
 
     float GetBodyRadius()
     {

@@ -234,6 +234,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     protected virtual void Update()
     {
         FollowNetworkPosition();
+        CheckPushStop();
     }
 
     public void Initate(Team myteam)
@@ -565,6 +566,47 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             hasNetTarget = true;
         }
     }
+
+    #region 걸어서 밀기
+    // 방향키로 블록 쪽으로 걸어가면(잡기 키 없이) 플레이어가 이 블록을 민다. 위치 결정과 전송은 미는 클라이언트가 한다
+    // 마지막으로 밀린 뒤 이 시간 동안 다시 밀리지 않으면 멈춘 것으로 보고 위치를 확정 전송한다
+    const float pushStopDelay = 0.1f;
+    bool isPushing = false;
+    float lastPushTime = 0.0f;
+
+    /// <summary>
+    /// player가 걸어서 밀 수 있는 블록인지. 누가 잡고 있거나, 블럭교환 중이거나, 거미줄로 고정된 블록은 밀리지 않는다
+    /// </summary>
+    public bool CanBePushedBy(PlayerController player)
+    {
+        return myPlayer == null && !isChangeActive && !IsLockedFor(player);
+    }
+
+    /// <summary>
+    /// 걸어서 밀기 이동. 이동 가능 거리는 호출 전에 GetMovableDistance로 제한한다
+    /// </summary>
+    public void PushMove(Vector3 delta)
+    {
+        if (delta.sqrMagnitude < 1e-10f) return;
+
+        // 이 클라이언트가 위치를 결정하므로 받은 위치는 더 이상 따라가지 않는다
+        hasNetTarget = false;
+        transform.position += delta;
+        GetBlockData().isMoving = true;
+        isPushing = true;
+        lastPushTime = Time.time;
+        SendBlockMove(delta.normalized);
+    }
+
+    void CheckPushStop()
+    {
+        if (!isPushing || Time.time - lastPushTime < pushStopDelay) return;
+
+        isPushing = false;
+        GetBlockData().isMoving = false;
+        SendBlockStop();
+    }
+    #endregion
 
     void FollowNetworkPosition()
     {
