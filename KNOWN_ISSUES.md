@@ -71,6 +71,7 @@
 | KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 | 분석 | 미수정 |
 | KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
 | KI-077 | `Server/UI&ServerTest/MainMenu/MainMenuManager.cs` (`MatchRequestCallback`), `Server/BackEnd/BackEndMatch.cs` (`ProcessMatchMakingResponse`) | 매칭 실패(매치 타입·모드 오류, 잘못된 요청 등)와 매칭 취소 응답에서 쓰는 `MatchRequestCallback(false)`가 화면만 되돌리고 `_isMatchmaking`을 초기화하지 않는다. 버튼은 "플레이"로 보이지만 다음 클릭이 `StopMatchmaking`으로 처리되어, 다시 매칭하려면 두 번 눌러야 한다. 실패·취소 응답에서 `ResetMatchmakingState`로 타이머, 로딩 UI, `_isMatchmaking`/`_isMatchDone`까지 초기화하도록 고쳤다(서버 호출 없음) | 분석 | 수정됨 |
+| KI-079 | `UISystems/GameScene/MinimapViewport.cs`, `MiinimapUI.cs`, GameScene 미니맵 카메라 | 미니맵이 16:9 렌더 텍스처(1920×1080)를 2:1 `RawImage`(500×250)에 늘려 찌그러졌고, `MiinimapUI.AdjustMinimapUI`가 화면 픽셀×0.2로 Mask 영역을 바꿔 고정 크기 맵 이미지가 잘리고 해상도마다 크기가 달라졌다. 카메라 범위(81.8×46)도 맵(60×40)과 맞지 않았다. 내 캐릭터 표시가 없었고, 시점 상자는 플레이어와 무관하게 화살표 키·화면 끝 마우스로 움직이는 `Minimap Main Camera`의 화면이었다. `MinimapViewport`가 카메라를 맵 영역에 고정하고, 맵 비율 이미지와 그 픽셀 크기의 텍스처를 만들고, 내 위치·방향 마커와 게임 카메라 시야를 그리도록 바꿨다. `AdjustMinimapUI` 호출은 멈췄다. 씬 `Main Camera`가 플레이어 카메라에 가려진 채 매 프레임 렌더링되고 `CameraMovement`가 입력을 읽는 문제는 남아 있다 | 분석 | 일부 수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

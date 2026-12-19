@@ -33,7 +33,9 @@ public class MiinimapUI : MonoBehaviour
         _openBarPos = minimapBar.anchoredPosition;
         _closedBarPos = new Vector2(_openBarPos.x, _openMinimapPos.y); // 맨 위로 옴 (맵 안 보이게)
 
-        AdjustMinimapUI();
+        // 화면 픽셀 기준으로 미니맵 크기를 바꾸면 CanvasScaler 배율과 겹치고, 안쪽 맵 이미지(고정 크기)가 Mask에 잘린다.
+        // 크기는 CanvasScaler가 해상도에 맞추고, 맵 비율은 MinimapViewport가 맞춘다
+        //AdjustMinimapUI();
     }
 
     public void ToggleMinimap()
