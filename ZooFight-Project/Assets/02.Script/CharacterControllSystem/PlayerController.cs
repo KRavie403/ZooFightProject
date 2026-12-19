@@ -1049,14 +1049,26 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             MoveStateCheck();
 
-            // 준비만 하고 쓰지 않은 아이템은 손에서 숨긴다 (OnDisable에서 사용 대기 코루틴도 멈춘다)
-            // 다시 준비하면 Characater_ItemReady.Enter가 Initate 후 SetActive(true)로 다시 켠다
-            if (curItems != null && !curItems.IsItemUsed)
+            // 넉백·점프 중에는 MoveStateCheck가 상태를 바꾸지 않는다.
+            // 준비 상태가 그대로면 아이템도 그대로 둔다 (숨기면 사용 대기 코루틴이 멈춰 F 사용이 끝나지 않는다)
+            if (PlayerSM.CurrentState != p_States[pState.ItemReady])
             {
-                curItems.gameObject.SetActive(false);
+                HideReadyItem();
             }
         }
 
+    }
+
+    /// <summary>
+    /// 준비만 하고 쓰지 않은 아이템을 손에서 숨기는 함수 (OnDisable에서 사용 대기 코루틴도 멈춘다)
+    /// 다시 준비하면 Characater_ItemReady.Enter가 Initate 후 SetActive(true)로 다시 켠다
+    /// </summary>
+    private void HideReadyItem()
+    {
+        if (curItems != null && !curItems.IsItemUsed)
+        {
+            curItems.gameObject.SetActive(false);
+        }
     }
 
     // 동작 불가능상태 = 아이템 사용중 , 상태이상, 기상, 점프
@@ -1517,7 +1529,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     public void DownAction()
     {
+        // 아이템 준비 중에 쓰러지면 준비가 풀리므로 손에 든 아이템을 숨긴다
+        bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];
+
         PlayerSM.ChangeState(p_States[pState.Down]);
+
+        if (wasItemReady)
+        {
+            HideReadyItem();
+        }
     }
 
     public void GetSlow(float time,float Power)
