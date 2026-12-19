@@ -30,6 +30,7 @@ public class ClientInputManager : Singleton<ClientInputManager>
         InputKeyDown();
         InputKeyStay();
         InputKeyUp();
+        UpdateMoveAxis();
         MouseAxis();
 
         #region 인게임용
@@ -52,6 +53,44 @@ public class ClientInputManager : Singleton<ClientInputManager>
         //    //ItemSystem.Inst.UseItem(Gamemanager.Inst.currentPlayer.curItems);
         //}
         #endregion
+    }
+
+    // 같은 축의 두 키가 함께 눌렸을 때 나중에 누른 쪽 (+1: 앞/오른쪽, -1: 뒤/왼쪽)
+    int lastPressedY = 0;
+    int lastPressedX = 0;
+
+    /// <summary>
+    /// 이동 축을 매 프레임 현재 눌린 방향키로 다시 계산한다.
+    /// 키를 뗄 때 축을 0으로 지우면, 반대쪽 키를 누르고 있어도 그 프레임에 정지로 처리되어 애니메이션이 끊긴다.
+    /// 같은 축의 두 키가 함께 눌리면 나중에 누른 키를 따른다
+    /// </summary>
+    void UpdateMoveAxis()
+    {
+        PlayerController player = Gamemanager.Inst.currentPlayer;
+        if (player == null) return;
+
+        bool forward = Input.GetKey(KeySetting.keys[KeyAction.Forward]);
+        bool backward = Input.GetKey(KeySetting.keys[KeyAction.Backward]);
+        bool left = Input.GetKey(KeySetting.keys[KeyAction.Left]);
+        bool right = Input.GetKey(KeySetting.keys[KeyAction.Right]);
+
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.Forward])) lastPressedY = +1;
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.Backward])) lastPressedY = -1;
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.Right])) lastPressedX = +1;
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.Left])) lastPressedX = -1;
+
+        int y = (forward && backward) ? lastPressedY : (forward ? 1 : (backward ? -1 : 0));
+        int x = (left && right) ? lastPressedX : (right ? 1 : (left ? -1 : 0));
+
+        // 키 반전 상태이상이면 방향을 뒤집는다 (기존 InputKeyStay와 같은 규칙)
+        if (player.isKeyReverse)
+        {
+            x = -x;
+            y = -y;
+        }
+
+        player.AxisX = x;
+        player.AxisY = y;
     }
 
     public void MouseAxis()
@@ -143,7 +182,7 @@ public class ClientInputManager : Singleton<ClientInputManager>
         // 출발가속 미적용으로 변경
         if (Input.GetKey(KeySetting.keys[KeyAction.Forward]))
         {
-            Gamemanager.Inst.currentPlayer.AxisY = Gamemanager.Inst.currentPlayer.isKeyReverse ? -1 : +1;
+            // 이동 축은 UpdateMoveAxis에서 매 프레임 현재 눌린 키로 계산한다
 
             // 출발가속 적용시 코드
             //Gamemanager.Inst.currentPlayer.AxisY - Time.deltaTime :
@@ -153,7 +192,7 @@ public class ClientInputManager : Singleton<ClientInputManager>
         }
         if (Input.GetKey(KeySetting.keys[KeyAction.Backward]))
         {
-            Gamemanager.Inst.currentPlayer.AxisY = Gamemanager.Inst.currentPlayer.isKeyReverse ? +1 : -1;
+            // 이동 축은 UpdateMoveAxis에서 매 프레임 현재 눌린 키로 계산한다
             // 출발가속 적용시 코드
             //Gamemanager.Inst.currentPlayer.AxisY + Time.deltaTime :
             //Gamemanager.Inst.currentPlayer.AxisY - Time.deltaTime;
@@ -162,7 +201,7 @@ public class ClientInputManager : Singleton<ClientInputManager>
         }
         if (Input.GetKey(KeySetting.keys[KeyAction.Left]))
         {
-            Gamemanager.Inst.currentPlayer.AxisX = Gamemanager.Inst.currentPlayer.isKeyReverse ? +1 : -1;
+            // 이동 축은 UpdateMoveAxis에서 매 프레임 현재 눌린 키로 계산한다
             // 출발가속 적용시 코드
             //Gamemanager.Inst.currentPlayer.AxisX + Time.deltaTime :
             //Gamemanager.Inst.currentPlayer.AxisX - Time.deltaTime;
@@ -171,7 +210,7 @@ public class ClientInputManager : Singleton<ClientInputManager>
         }
         if (Input.GetKey(KeySetting.keys[KeyAction.Right]))
         {
-            Gamemanager.Inst.currentPlayer.AxisX = Gamemanager.Inst.currentPlayer.isKeyReverse ? -1 : +1;
+            // 이동 축은 UpdateMoveAxis에서 매 프레임 현재 눌린 키로 계산한다
 
             // 출발가속 적용시 코드
             //Gamemanager.Inst.currentPlayer.AxisX - Time.deltaTime :
@@ -215,20 +254,20 @@ public class ClientInputManager : Singleton<ClientInputManager>
 
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Forward]))
         {
-            Gamemanager.Inst.currentPlayer.AxisY = 0;
+            // 이동 축은 UpdateMoveAxis에서 다시 계산한다 (다른 방향키가 눌려 있으면 그 방향을 유지)
         }
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Backward]))
         {
 
-            Gamemanager.Inst.currentPlayer.AxisY = 0;
+            // 이동 축은 UpdateMoveAxis에서 다시 계산한다 (다른 방향키가 눌려 있으면 그 방향을 유지)
         }
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Left]))
         {
-            Gamemanager.Inst.currentPlayer.AxisX = 0;
+            // 이동 축은 UpdateMoveAxis에서 다시 계산한다 (다른 방향키가 눌려 있으면 그 방향을 유지)
         }
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Right]))
         {
-            Gamemanager.Inst.currentPlayer.AxisX = 0;
+            // 이동 축은 UpdateMoveAxis에서 다시 계산한다 (다른 방향키가 눌려 있으면 그 방향을 유지)
         }
         if (Input.GetKeyUp(KeySetting.keys[KeyAction.Jump]))
         {

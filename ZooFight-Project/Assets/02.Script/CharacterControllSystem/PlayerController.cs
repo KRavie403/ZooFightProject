@@ -598,6 +598,49 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         //);
     }
 
+    // MoveAxisX/Y가 목표값을 따라가는 시간(초). Walking/Running 블렌드 트리의 방향 전환에 쓰인다
+    const float moveAxisDampTime = 0.08f;
+
+    // 방향키를 바꾸는 사이 모든 키가 잠깐 떨어진 프레임에는 이동 모션을 멈추지 않는다.
+    // Walking/Running → Idle 전환은 Exit Time 없이 바로 시작하고, 진행 중인 이 전환은 다시 이동 상태로 끊기지 않아서
+    // 짧은 정지에도 Idle을 거쳐 0.25초씩 두 번 전환되기 때문이다
+    const float moveStopGraceTime = 0.1f;
+    float lastMoveAnimTime = -1.0f;
+
+    // 이동 중 MoveAxis 방향이 도는 속도(도/초). 반대 방향까지 약 0.2초
+    const float moveAxisTurnSpeed = 900.0f;
+
+    /// <summary>
+    /// 현재 MoveAxis를 목표 방향으로 각속도만큼 회전시키고, 크기는 moveAxisDampTime 정도에 걸쳐 맞춘다.
+    /// 각도는 0 = 앞(+Y), 90 = 오른쪽(+X). 정반대로 바꿀 때는 앞쪽을 거쳐 돈다(앞뒤 반전은 옆을 거친다)
+    /// </summary>
+    Vector2 RotateMoveAxis(Vector2 current, Vector2 target)
+    {
+        float curMag = current.magnitude;
+        float tgtMag = target.magnitude;
+        if (curMag < 0.05f || tgtMag < 1e-4f)
+            return target;
+
+        float curAngle = Mathf.Atan2(current.x, current.y) * Mathf.Rad2Deg;
+        float tgtAngle = Mathf.Atan2(target.x, target.y) * Mathf.Rad2Deg;
+        float delta = Mathf.DeltaAngle(curAngle, tgtAngle);
+
+        // 거의 정반대면 어느 쪽으로 돌지 정한다: 중간 각도가 앞(0도)에 더 가까운 쪽
+        if (Mathf.Abs(delta) > 179.0f)
+        {
+            float viaPlus = Mathf.Abs(Mathf.DeltaAngle(curAngle + 90.0f, 0.0f));
+            float viaMinus = Mathf.Abs(Mathf.DeltaAngle(curAngle - 90.0f, 0.0f));
+            delta = viaPlus <= viaMinus ? 180.0f : -180.0f;
+        }
+
+        float step = moveAxisTurnSpeed * Time.deltaTime;
+        float angle = curAngle + Mathf.Clamp(delta, -step, step);
+        float mag = Mathf.MoveTowards(curMag, tgtMag, Time.deltaTime / moveAxisDampTime);
+
+        float rad = angle * Mathf.Deg2Rad;
+        return new Vector2(Mathf.Sin(rad), Mathf.Cos(rad)) * mag;
+    }
+
     private void UpdateMoveAnimation(Vector2 axis)
     {
         if (axis == Vector2.zero)
@@ -606,11 +649,64 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             return;
         }
 
-        myAnim.SetFloat("MoveAxisX", Mathf.Clamp(axis.x * MotionSpeed, -1f, 1f));
-        myAnim.SetFloat("MoveAxisY", Mathf.Clamp(axis.y * MotionSpeed, -1f, 1f));
+        float targetX = Mathf.Clamp(axis.x * MotionSpeed, -1f, 1f);
+        float targetY = Mathf.Clamp(axis.y * MotionSpeed, -1f, 1f);
+        if (myAnim.GetBool("IsMoving") && isGrab)
+        {
+            // 블록을 잡고 밀고 당길 때는 축 방향 성분만 바뀌므로 기존처럼 moveAxisDampTime에 걸쳐 따라간다
+            myAnim.SetFloat("MoveAxisX", targetX, moveAxisDampTime, Time.deltaTime);
+            myAnim.SetFloat("MoveAxisY", targetY, moveAxisDampTime, Time.deltaTime);
+        }
+        else if (myAnim.GetBool("IsMoving"))
+        {
+            // 이동 중 방향을 바꿀 때는 방향(각도)과 크기를 나눠 따라간다.
+            // 값을 직선으로 보간하면 반대 방향으로 바꿀 때 블렌드 트리 중앙(Standing Idle)을 지나 멈췄다 다시 걷는 것처럼 보인다
+            Vector2 next = RotateMoveAxis(
+                new Vector2(myAnim.GetFloat("MoveAxisX"), myAnim.GetFloat("MoveAxisY")),
+                new Vector2(targetX, targetY));
+            myAnim.SetFloat("MoveAxisX", next.x);
+            myAnim.SetFloat("MoveAxisY", next.y);
+        }
+        else
+        {
+            // 정지에서 출발할 때는 바로 넣는다. 0부터 따라가면 그동안 블렌드 트리 중앙(Standing Idle)이 재생되어 걸음이 늦게 나온다
+            myAnim.SetFloat("MoveAxisX", targetX);
+            myAnim.SetFloat("MoveAxisY", targetY);
+        }
 
         myAnim.SetBool("IsMoving", true);
+        if (myAnim.GetBool("IsRunning") != isRunning)
+            CrossFadeRunKeepingPhase(isRunning);
         myAnim.SetBool("IsRunning", isRunning);
+        lastMoveAnimTime = Time.time;
+    }
+
+    // Walking ↔ Running 전환 시간 (BasicMoving.controller의 두 전환과 같은 값). 앞으로 갈 때는 클립이 달라(Happy Walk ↔ Fast Run) 이 시간에 걸쳐 섞는다
+    const float runTransitionTime = 0.25f;
+    // 옆·뒤로 갈 때의 전환 시간. 걷기와 달리기가 같은 클립을 재생 속도만 바꿔 쓰고 위상도 맞추므로 오래 섞을 필요가 없다.
+    // 0.25초 동안 섞으면 느린 걸음과 빠른 걸음이 겹쳐 가속하는 것처럼 보여 반응이 늦게 느껴진다
+    const float runTransitionTimeSameClip = 0.08f;
+
+    /// <summary>
+    /// 이동 중 Shift로 걷기와 달리기를 바꿀 때, 다음 상태를 지금 걸음의 위상(normalizedTime)에서 시작한다.
+    /// Animator 조건 전환은 다음 상태를 처음(0)부터 재생해서, 옆·뒤처럼 같은 클립을 속도만 바꿔 쓰는 방향에서도
+    /// 섞이는 0.25초 동안 발 위치가 어긋나 전환이 늦고 끊겨 보인다
+    /// </summary>
+    void CrossFadeRunKeepingPhase(bool toRun)
+    {
+        if (myAnim.IsInTransition(0)) return;   // 이미 전환 중이면 Animator 조건 전환에 맡긴다
+        AnimatorStateInfo cur = myAnim.GetCurrentAnimatorStateInfo(0);
+        if (!cur.IsName(toRun ? "Walking" : "Running")) return;
+
+        float phase = Mathf.Repeat(cur.normalizedTime, 1.0f);
+
+        // 앞으로 가는 비중만큼 긴 전환 시간을 쓴다 (옆·뒤는 같은 클립이라 짧게)
+        Vector2 dir = new Vector2(myAnim.GetFloat("MoveAxisX"), myAnim.GetFloat("MoveAxisY"));
+        float forwardShare = dir.sqrMagnitude > 1e-4f ? Mathf.Clamp01(dir.normalized.y) : 1.0f;
+        float duration = Mathf.Lerp(runTransitionTimeSameClip, runTransitionTime, forwardShare);
+
+        // 전환 길이는 지금 상태 길이에 대한 비율, 시작 시간은 다음 상태의 정규화 시간으로 준다
+        myAnim.CrossFade(toRun ? "Running" : "Walking", duration / Mathf.Max(cur.length, 0.01f), 0, phase);
     }
 
     public Vector3 GetMoveVector()
@@ -739,10 +835,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     public void MoveMotionStop()
     {
+        if (Time.time - lastMoveAnimTime < moveStopGraceTime) return;
+
         myAnim.SetBool("IsMoving", false);
         myAnim.SetBool("IsRunning", false);
-        myAnim.SetFloat("MoveAxisX", 0);
-        myAnim.SetFloat("MoveAxisY", 0);
+        // MoveAxisX/Y는 마지막 방향을 그대로 둔다. 0으로 내리면 Walking/Running → Idle 전환 중 블렌드 트리 중앙(Standing Idle)을 거쳐
+        // 정지 자세가 두 번 바뀐다. 다음 출발 때 UpdateMoveAnimation이 새 값을 바로 넣는다
     }
 
     public void SendPlayerMove()
@@ -1210,6 +1308,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const float pushAnimHoldTime = 0.1f;
     // 레이어 가중치가 0↔1로 바뀌는 시간(초)
     const float upperBodyBlendTime = 0.15f;
+    const float upperBodyRaiseTime = 0.04f;
 
     float lastPushContactTime = -1.0f;
     int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
@@ -1239,12 +1338,41 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         bool pushing = IsPushingBlock();
         AnimatorStateInfo baseState = anim.GetCurrentAnimatorStateInfo(0);
-        bool walking = baseState.IsName("Walking") || baseState.IsName("Running");
+        bool walking = baseState.IsName("Walking");
+        bool running = baseState.IsName("Running");
 
         anim.SetBool("IsPushing", pushing);
-        float target = (pushing || walking) ? 1.0f : 0.0f;
-        float weight = Mathf.MoveTowards(anim.GetLayerWeight(upperBodyLayer), target, Time.deltaTime / upperBodyBlendTime);
+        float target = 0.0f;
+        if (pushing)
+        {
+            // 미는 동안은 원래 앞으로 걷기(Standing Walk Forward, 두 팔을 앞으로 뻗은 자세)를 전신에 그대로 쓴다
+            target = 0.0f;
+        }
+        else
+        {
+            // 옆으로 가는 클립(Standing Walk Left, Right Mirror: 걷기는 그대로, 달리기는 빠르게 재생)은 팔을 든 자세라
+            // 블록을 밀지 않는 동안 옆 성분이 있으면 걷기·달리기 모두 상체 Idle(팔 내린 자세)을 덮는다.
+            // 앞·뒤 클립(Happy Walk, Fast Run, Walking Backwards)은 팔이 자연스러우므로 덮지 않는다.
+            // 걷기/달리기 상태에서 멈춰 가운데(Standing Idle, 팔을 든 자세)만 재생될 때는 덮는다
+            Vector2 axis = new Vector2(anim.GetFloat("MoveAxisX"), anim.GetFloat("MoveAxisY"));
+            if (!walking && !running && !anim.GetBool("IsMoving"))
+                target = 0.0f; // Idle 상태 (멈춘 뒤 MoveAxis가 마지막 방향으로 남아 있어도 덮지 않는다)
+            else if (Mathf.Abs(axis.x) > 0.05f) // 방향을 바꿀 때 MoveAxis가 Damp로 천천히 줄어드므로, 옆 클립 비중이 눈에 띄는 동안만 덮는다
+                target = 1.0f;
+            else if (axis.sqrMagnitude > 1e-4f)
+                target = 0.0f;
+            else
+                target = (walking || running) ? 1.0f : 0.0f;
+        }
+        // 덮기 시작은 빠르게(옆 클립의 든 팔이 보이기 전에), 풀기는 upperBodyBlendTime에 걸쳐 한다
+        float current = anim.GetLayerWeight(upperBodyLayer);
+        float blendTime = target > current ? upperBodyRaiseTime : upperBodyBlendTime;
+        float weight = Mathf.MoveTowards(current, target, Time.deltaTime / blendTime);
         anim.SetLayerWeight(upperBodyLayer, weight);
+
+        // 미는 동안 다리는 원래 걷기(Standing Walk Forward)를 쓴다 (Walking 블렌드 트리의 앞으로 걷기 자리)
+        float pushBlend = Mathf.MoveTowards(anim.GetFloat("PushBlend"), pushing ? 1.0f : 0.0f, Time.deltaTime / upperBodyBlendTime);
+        anim.SetFloat("PushBlend", pushBlend);
     }
     #endregion
 
