@@ -1215,6 +1215,16 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const float pushSkin = 0.02f;
 
     /// <summary>
+    /// 이동 방향(월드, 수평)이 캐릭터 정면 기준 뒤쪽 성분을 가지는지. 뒤로 걷거나 대각선 뒤로 걸을 때 true
+    /// </summary>
+    bool IsMovingBackward(Vector3 moveDir)
+    {
+        Vector3 forward = transform.forward;
+        forward.y = 0.0f;
+        return Vector3.Dot(moveDir, forward.normalized) < -0.01f;
+    }
+
+    /// <summary>
     /// 이번 이동(moveDelta) 경로에 블록이 있고 그 면을 정면으로 밀고 있으면, 블록을 밀고 moveDelta를 미는 축 방향으로 바꾸는 함수.
     /// 블록은 벽이나 다른 블록에 막히면 그 앞까지만 밀리고, 캐릭터도 같은 거리만큼만 움직인다. 밀지 않으면 false
     /// </summary>
@@ -1224,6 +1234,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float len = flat.magnitude;
         if (len < 1e-6f) return false;
         Vector3 dir = flat / len;
+
+        // 뒤로 걷는 중(이동 방향에 캐릭터 뒤쪽 성분이 있으면)에는 밀지 않고 물리 충돌로 막힌다
+        if (IsMovingBackward(dir)) return false;
 
         if (!CastBody(dir, len + pushSkin, out RaycastHit nearest)) return false;
 
@@ -1325,6 +1338,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         Vector3 moveDir = transform.rotation * new Vector3(curNetAxis.x, 0.0f, curNetAxis.y);
         moveDir.y = 0.0f;
         if (moveDir.sqrMagnitude < 1e-6f) return false;
+        if (IsMovingBackward(moveDir.normalized)) return false;   // 뒤로 걸을 때는 밀지 않는다 (TryPushBlock과 같은 규칙)
         if (!CastBody(moveDir.normalized, pushSkin + pushContactTolerance, out RaycastHit hit)) return false;
         return hit.collider.GetComponentInParent<BlockObject>() != null;
     }
