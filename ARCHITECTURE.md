@@ -125,7 +125,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
 | 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
 | 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
-| 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 후 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
+| 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 중 0.05초 간격(`blockSendInterval`, 플레이어 상태 전송 간격과 같음)으로 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
 
 ### 5-4. 비어 있는 계층
 `NetworkIOSystem/`의 `NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`와 `Server/Commander.cs`는 빈 스텁이다. 참조하는 코드나 씬이 없다. 같은 폴더의 `DataParser`만 실제로 사용된다.

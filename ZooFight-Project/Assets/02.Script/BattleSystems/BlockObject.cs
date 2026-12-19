@@ -467,8 +467,17 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     Vector3 netTargetPos;
     bool hasNetTarget = false;
 
+    // 이동 중 위치 전송 간격. 플레이어 상태 전송(PlayerController.sendInterval 기본값 0.05초)과 맞춘다
+    // 매 프레임 보내면 프레임레이트에 따라 전송량이 늘고, 원격 화면에서 블록과 플레이어의 지연이 서로 달라진다
+    const float blockSendInterval = 0.05f;
+    float nextBlockSendTime = 0.0f;
+
     void SendBlockMove(Vector3 dir)
     {
+        // 간격 안의 이동은 보내지 않는다. 멈추거나 놓을 때 SendBlockStop이 최종 위치를 확정한다
+        if (Time.time < nextBlockSendTime) return;
+        nextBlockSendTime = Time.time + blockSendInterval;
+
         Protocol.BlockMoveMessage msg = new Protocol.BlockMoveMessage(
             BackEnd.Backend.Match.GetMySessionId(), BlockId, transform.position, dir);
         BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockMoveMessage>(msg);
@@ -476,6 +485,9 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     void SendBlockStop()
     {
+        // 다음 이동은 바로 보낸다
+        nextBlockSendTime = 0.0f;
+
         Protocol.BlockNoMove msg = new Protocol.BlockNoMove(
             BackEnd.Backend.Match.GetMySessionId(), BlockId, transform.position);
         BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockNoMove>(msg);
