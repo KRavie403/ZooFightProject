@@ -662,7 +662,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isGrab && grabPoint.curGrabBlock != null && grabPoint.curGrabBlock.GrabAxis != Vector3.zero)
         {
             Vector3 grabAxis = grabPoint.curGrabBlock.GrabAxis;
-            moveDelta = grabAxis * Vector3.Dot(moveDelta, grabAxis);
+            float along = Vector3.Dot(moveDelta, grabAxis);
+
+            // 블록이 벽이나 다른 블록에 막히면 플레이어도 그 거리까지만 움직인다 (블록 안으로 파고들지 않게)
+            float sign = Mathf.Sign(along);
+            float movable = grabPoint.curGrabBlock.GetMovableDistance(grabAxis * sign, Mathf.Abs(along), this);
+            moveDelta = grabAxis * (sign * movable);
 
             if (moveDelta.sqrMagnitude < 1e-8f)
             {

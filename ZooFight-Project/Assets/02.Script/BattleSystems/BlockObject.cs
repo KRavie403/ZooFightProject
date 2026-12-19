@@ -52,6 +52,64 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         return Mathf.Abs(toPlayer.x) >= Mathf.Abs(toPlayer.z) ? Vector3.right : Vector3.forward;
     }
 
+    // 이동 전 충돌 검사용. 블록은 transform.position으로 옮기므로 물리 엔진이 막아 주지 않는다
+    // 검사 상자를 콜라이더보다 이만큼 작게 잡아, 바닥에 닿아 있는 면을 충돌로 보지 않고 벽 앞에서는 이만큼 띄워 멈춘다
+    const float castSkin = 0.01f;
+    BoxCollider moveCollider = null;
+    bool isMoveColliderSearched = false;
+
+    BoxCollider GetMoveCollider()
+    {
+        if (!isMoveColliderSearched)
+        {
+            isMoveColliderSearched = true;
+            foreach (BoxCollider col in GetComponentsInChildren<BoxCollider>())
+            {
+                if (!col.isTrigger)
+                {
+                    moveCollider = col;
+                    break;
+                }
+            }
+        }
+        return moveCollider;
+    }
+
+    /// <summary>
+    /// 블록을 dir 방향으로 dist만큼 옮길 때 다른 물체(벽, 다른 블록, 다른 플레이어)에 막히지 않고 갈 수 있는 거리를 돌려주는 함수
+    /// 잡은 플레이어(grabber)와 트리거는 무시한다. 콜라이더를 찾지 못하면 검사 없이 dist를 돌려준다
+    /// </summary>
+    public float GetMovableDistance(Vector3 dir, float dist, PlayerController grabber)
+    {
+        if (dist <= 0.0f) return 0.0f;
+
+        BoxCollider col = GetMoveCollider();
+        if (col == null) return dist;
+
+        Transform colTr = col.transform;
+        Vector3 center = colTr.TransformPoint(col.center);
+        Vector3 halfExtents = Vector3.Scale(col.size, colTr.lossyScale) * 0.5f - Vector3.one * castSkin;
+        halfExtents = Vector3.Max(halfExtents, Vector3.one * castSkin);
+
+        float movable = dist;
+        RaycastHit[] hits = Physics.BoxCastAll(center, halfExtents, dir.normalized, colTr.rotation,
+            dist + castSkin, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null) continue;
+            // 자기 자신과 잡은 플레이어는 장애물이 아니다
+            if (hit.collider.transform.IsChildOf(transform)) continue;
+            if (grabber != null && hit.collider.transform.IsChildOf(grabber.transform)) continue;
+            // 시작부터 겹쳐 있던 콜라이더는 거리 0으로 온다. 이미 겹친 상태에서는 막지 않는다
+            if (hit.distance <= 0.0f) continue;
+
+            movable = Mathf.Min(movable, Mathf.Max(0.0f, hit.distance - castSkin));
+        }
+
+        return movable;
+    }
+
     public int BlockId = -1;
 
     #region Blocks 인터페이스 관련
@@ -368,6 +426,13 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             if (myPlayer.ConsumeInputMove())
             {
                 moveAmount = Vector3.Dot(new Vector3(playerDelta.x, 0.0f, playerDelta.z), grabAxis);
+
+                // 벽이나 다른 블록에 막히면 그 앞까지만 옮긴다 (플레이어 이동도 BasicMove에서 같은 검사로 제한된다)
+                if (moveAmount != 0.0f)
+                {
+                    float sign = Mathf.Sign(moveAmount);
+                    moveAmount = sign * GetMovableDistance(grabAxis * sign, Mathf.Abs(moveAmount), myPlayer);
+                }
             }
 
             if (Mathf.Abs(moveAmount) > 1e-5f)
