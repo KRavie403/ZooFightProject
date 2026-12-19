@@ -595,6 +595,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7315186472817994860}
     m_Modifications:
+    - target: {fileID: 154759288473062555, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+      propertyPath: playOnAwake
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 642612118422164996, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+      propertyPath: playOnAwake
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3637275468902805229, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+      propertyPath: playOnAwake
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6632015476345601939, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+      propertyPath: playOnAwake
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7872747752081475933, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -638,6 +654,14 @@ PrefabInstance:
     - target: {fileID: 7904738960617721181, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
       propertyPath: m_Name
       value: StatusIncreseEffect
+      objectReference: {fileID: 0}
+    - target: {fileID: 8549016457782860257, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+      propertyPath: playOnAwake
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8560232827040199418, guid: 6025c8ed938c7314d927b3bafbedf2e1, type: 3}
+      propertyPath: playOnAwake
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
