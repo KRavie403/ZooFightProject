@@ -58,7 +58,7 @@
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
 | KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
 | KI-037 | `Server/World/WorldManager.cs:616` | 아이템 사용을 처리할 때 보낸 플레이어가 아니라 Inspector 필드 `player`를 사용한다 | 분석 | 미수정 |
-| KI-038 | `Server/World/WorldManager.cs:504-625` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하므로, Protocol 메시지마다 "Unknown datascript type" 로그가 남는다. 또 두 enum의 번호가 겹쳐서, `DataScripts.BlockData`(3)를 보내면 비호스트에서 `Protocol.Type.PlayerAttack`(3)으로도 처리된다(`players[playerSession]` 조회 예외 가능). 블록 이동 송신은 `BlockMoveMessage`로 옮겨 지금은 `BlockData`를 보내는 곳이 없다 | 분석 | 미수정(블록 송신만 우회) |
+| KI-038 | `Server/World/WorldManager.cs:504-625` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하고, 두 enum의 번호가 겹쳐서 한 메시지가 양쪽 `switch`에서 모두 처리될 수 있다. 예: `DataScripts.BlockData`(3)를 보내면 비호스트에서 `Protocol.Type.PlayerAttack`(3)으로도 처리된다(모르는 세션은 `GetPlayer`로 무시하므로 예외는 나지 않는다). 블록 이동 송신은 `BlockMoveMessage`로 옮겨 지금은 `BlockData`를 보내는 곳이 없다. 한쪽 `default`가 항상 실행되어 메시지마다 남던 "Unknown protocol/datascript type" 로그는 제거했다 | 분석 | 미수정(블록 송신만 우회) |
 | KI-039 | `ZooFight-Project/Assets/BackendMapData.cs` (Assets 루트) | MonoBehaviour인 `MapGameData`를 `new`로 생성한다(`:26`). 데이터를 `[0]`이 아니라 `[1..4]` 행에서 읽는다(`:100-103`) | 분석 | 미수정 |
 | KI-040 | `Server/UI&ServerTest/Login/FindID.cs:30-31` | `OnClickFindID`가 `FindCustomID`를 호출하지 않는다 | 분석 | 미수정 |
 | KI-041 | `Server/UI&ServerTest/Login/Login.cs:52-61` | `GetMatchList` 콜백 람다가 자기 매개변수만 다시 대입해서 아무 동작도 하지 않는다. 응답을 기다리지 않고 씬을 전환한다 | 분석 | 미수정 |
@@ -91,6 +91,7 @@
 | KI-073 | `10.ScriptableObject/MapObjects/MapData1-4.asset` | `MapData`가 더 이상 ScriptableObject가 아니어서 이 에셋들이 깨진 상태로 남아 있다 | 분석 |
 | KI-074 | `EssentialScript/ObjectPoolingManager.cs` (`GetObject`, `InstantiatePool`) | 풀이 비어 새로 만들 때 `InstantiatePool`이 돌려준 객체는 `_parent`로 옮겨지지 않는다. 같은 아이템이 7개 이상 동시에 쓰이면 새 아이템이 `ItemPoint`(손)에 붙지 않는다 | 분석 |
 | KI-075 | `PlayerController.ItemRelease`, `DownAction`, `Items` | **수정됨.** E로 아이템 준비를 해제해도 아이템 오브젝트가 손에 남고 대기 코루틴(`ItemActions`)도 계속 돌았다. 준비 상태를 벗어날 때(준비 해제로 Idle/Move, 준비 중 `DownAction`으로 Down) 사용 전 아이템을 `HideReadyItem`으로 숨긴다. 넉백·점프 중이라 `MoveStateCheck`가 상태를 바꾸지 못하면 준비 상태와 아이템을 그대로 둔다. 다시 준비하면 `Characater_ItemReady.Enter`가 켠다 | 분석 |
+| KI-076 | `PuzzleSystem/BlockManager.cs` (`PlaceBlocks`), `UISystems/GameScene/GameSceneManager.cs` (`ToggleImagesAsync`) | 블록 생성이 여러 프레임에 나뉘어 끝나는데, 게임 시작 카운트는 맵 준비(`IsMapReady`/`OnMapReady`)를 기다리지 않고 매칭 대기 10초 뒤에 시작된다. 대기 시간을 줄이거나 블록 수가 크게 늘면 블록이 다 생기기 전에 게임이 시작될 수 있다. 또 생성이 끝난 뒤 `MapIdMessage`가 다시 오면 블록이 한 번 더 생성된다(생성 중에 온 것만 무시) | 분석 |
 
 ## 4. 중복 구현
 

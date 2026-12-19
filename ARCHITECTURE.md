@@ -171,7 +171,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 
 ### 6-5. 퍼즐과 맵 (`PuzzleSystem/`, `BattleSystems/`)
 - `MapManager.LoadMapData(i)`: `Resources/MapData/Map{i}.json`을 `JsonUtility`로 읽는다. 형식은 `{"blocks":[{blockNum,type,x,y,z}]}`이고, type 0은 Red 팀 블록, 1은 Blue 팀 블록이다. `PlaceBlocks`는 팀 블록도 `redBlock`/`blueBlock`(`Gift_Box_R`/`Gift_Box_B`, `BlockObject.myTeam` 설정됨)으로 생성한다. 일반 블록 프리팹의 `myTeam`은 `AllTarget`이다.
-- `BlockManager`: `MapIdMessage`를 받아 블록 프리팹을 배치한다. 블록은 `Instantiate`로 생성한다.
+- `BlockManager`: `MapIdMessage`를 받아 블록 프리팹을 배치한다. 블록은 `Instantiate`로 생성한다. 생성은 코루틴(`PlaceBlocks`)으로 프레임당 시간 예산(`placeBudgetMs`, 기본 4ms) 안에서 나눠 하고, 끝나면 `IsMapReady`를 true로 바꾸고 `OnMapReady`를 호출한다. 지금은 이 이벤트를 기다리는 곳이 없다(시작 카운트가 매칭 대기 10초 뒤에 시작되어 그 전에 생성이 끝난다고 본다). 측정용 `ProfilerMarker`(`BlockManager.ProcessMapData`/`LoadMapData`/`PlaceBlocks`/`PlaceBlocks.Instantiate`)가 있다.
 - `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다.
 - `VictoryDecision`: 팀 블록이 골대에 들어오면 승리로 판정한다.
 - 맵 크기 60x40과 팀 블록 좌표 (20.5, 10.5) / (40.5, 10.5)가 `CharacterPlacement`, `SpawnItem`, JSON에 중복으로 하드코딩되어 있다.

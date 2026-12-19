@@ -636,7 +636,7 @@ public class WorldManager : MonoBehaviour
                     new Vector3(blockNoMoveMessage.xPos, blockNoMoveMessage.yPos, blockNoMoveMessage.zPos), true);
                 break;
             default:
-                Logger.Log("Unknown protocol type");
+                // 한 메시지를 Protocol.Type과 DataTypes 두 체계로 모두 해석하므로, 한쪽에는 항상 맞는 case가 없다. 로그를 남기지 않는다
                 break;
         }
         switch (bda.type)
@@ -659,8 +659,7 @@ public class WorldManager : MonoBehaviour
                 DataScripts.BlockData blockMoveMessage = DataParser.ReadJsonData<DataScripts.BlockData>(args.BinaryUserData);
                 break;
             default:
-                Logger.Log("Unknown datascript type");
-
+                // 위 Protocol.Type switch의 default와 같은 이유로 로그를 남기지 않는다
                 return;
         }
         //switch (bda.type)
@@ -760,8 +759,7 @@ public class WorldManager : MonoBehaviour
     data.curAxis.x,
     data.curAxis.z);
 
-        Logger.Log($"캐릭터 정보 받는 중: ID - {data.playerId}");
-        Logger.Log($"캐릭터 정보 받는 중: curPos: {data.curPos}, curRot: {data.curRot}, curAxis: {data.curAxis}");
+        // 이동 정보는 초당 수십 번 오므로 로그를 남기지 않는다 (에디터 프레임 저하 원인)
 
     }
 
