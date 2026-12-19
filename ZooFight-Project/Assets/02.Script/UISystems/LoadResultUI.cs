@@ -66,7 +66,7 @@ public class LoadResultUI : MonoBehaviour
     {
         Logger.Log("playerTeam: LoadResultImg 실행");
 
-        var sessionId = Backend.Match.GetMySessionId();
+        var sessionId = BackEndMatchManager.GetInstance().GetMySessionId();
         var team = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
         Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(team);
 
@@ -219,7 +219,7 @@ public class LoadResultUI : MonoBehaviour
         //Team winningTeam = Gamemanager.Inst.VictoryTeam;                  // 승리팀 정보 가져오기
 
 
-        var sessionId = Backend.Match.GetMySessionId();
+        var sessionId = BackEndMatchManager.GetInstance().GetMySessionId();
         var team = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
         Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(team);
         Team winningTeam = Gamemanager.Inst.VictoryTeam;                   // 승리팀 정보 가져오기

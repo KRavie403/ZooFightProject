@@ -113,7 +113,7 @@ public class BlockManager : MonoBehaviour
         //mapManager.ExportMapDataToJson(0);
 #endif
 
-        myPlayerIndex = Backend.Match.GetMySessionId();
+        myPlayerIndex = BackEndMatchManager.GetInstance().GetMySessionId();
 
         // 저장된 맵 불러오기
         if (BackEndMatchManager.GetInstance().IsHost())

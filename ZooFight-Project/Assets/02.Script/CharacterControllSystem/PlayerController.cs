@@ -260,7 +260,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
                 case ItemCode.CurseScroll:
                     GetCrowdControl(StatusCode.Reverse,component.GetComponent<Item_CurseScroll>().Value1);
 
-                    RunEffect msg = new RunEffect(Backend.Match.GetMySessionId(),EffectCode.E_CurseScroll);
+                    RunEffect msg = new RunEffect(BackEndMatchManager.GetInstance().GetMySessionId(),EffectCode.E_CurseScroll);
                     BackEndMatchManager.GetInstance().SendDataToInGame<RunEffect>(msg);
 
                     break;
@@ -392,7 +392,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         sendTimer = 0;
 
         C_MovementData data =
-            new C_MovementData(Backend.Match.GetMySessionId());
+            new C_MovementData(BackEndMatchManager.GetInstance().GetMySessionId());
 
         data.curPos = transform.position;
         data.curRot = transform.eulerAngles;
@@ -1130,7 +1130,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         ItemReady msg = new ItemReady(
-            Backend.Match.GetMySessionId(),
+            BackEndMatchManager.GetInstance().GetMySessionId(),
             ready
         );
 
@@ -1189,7 +1189,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         curItems.ItemUse();
 
         ImmediateUseItem msg =
-            new ImmediateUseItem(Backend.Match.GetMySessionId());
+            new ImmediateUseItem(BackEndMatchManager.GetInstance().GetMySessionId());
 
         BackEndMatchManager.GetInstance()
             .SendDataToInGame<ImmediateUseItem>(msg);
@@ -1254,7 +1254,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             curItems = items;
 
             GetItem msg = new GetItem(
-                Backend.Match.GetMySessionId(),
+                BackEndMatchManager.GetInstance().GetMySessionId(),
                 items.myCode
             );
 

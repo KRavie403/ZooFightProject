@@ -99,7 +99,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ## 5. 네트워크
 
 ### 5-1. 송신과 수신
-- **송신:** `BackEndMatchManager.SendDataToInGame<T>(msg)` → `DataParser.DataToJsonData`(JsonUtility + UTF-8) → `Backend.Match.SendDataToInGameRoom`
+- **송신:** `BackEndMatchManager.SendDataToInGame<T>(msg)` → `DataParser.DataToJsonData`(JsonUtility + UTF-8) → `Backend.Match.SendDataToInGameRoom` (싱글 테스트에서는 로컬 수신 경로로 되돌린다, 8장)
 - **에코:** 서버는 보낸 클라이언트를 포함해 모든 클라이언트에게 메시지를 다시 보낸다.
 - **수신:** `OnMatchRelay`(`BackEndMatchManager.cs`)가 다음 순서로 넘긴다.
   1. `PrevGameMessage`(`BackEndInGame.cs`): `AIPlayerInfo`, `LoadRoomScene`, `LoadGameScene`
@@ -191,7 +191,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | UI | 씬마다 매니저가 따로 있다(`GameSceneManager`, `MainMenuManager`, `LoadResultUI`/`ResultUI`). 공통 설정은 `SettingsController`(ESC 패널), `GraphicManager`(PlayerPrefs `DisplayMode`/`ResolutionIndex`/`Brightness`, Win32 P/Invoke), `KeyController` | `UIManager`는 대부분 주석 처리되어 있다 |
 | 텍스트 스타일 | `StyledText` → `StyleManager` → `FontStyleData`(SO) | `StyleManager`가 씬에 없다 |
 | 카메라 | `BasicCamera` → `CharacterCamera`/`SpringArmCamera` | Cinemachine 패키지가 설치되어 있다. GameScene의 `Main Camera`(직교, depth -1)와 `Minimap Main Camera`에는 화살표 키·화면 끝 마우스로 움직이는 `CameraMovement`가 붙어 있다 |
-| 미니맵 | GameScene `UI Canvas/MinimapUI`의 `MinimapViewport`: 시작할 때 `Minimap Camera`를 맵 영역(`mapMin`~`mapMax`, 기본 x 0~60.5, z 0~40.5) 중심 위에 고정하고 직교 크기·비율을 맵에 맞춘다. 렌더 텍스처는 맵 이미지(`RawImage`)의 픽셀 크기로 실행 중에 만들고 크기가 바뀔 때만 다시 만든다. 내 캐릭터(`Gamemanager.Inst.currentPlayer`) 위치·방향 마커와, 게임 카메라 화면 네 모서리 광선을 발 높이 평면과 교차시킨 시야 영역을 `MinimapShape`(MaskableGraphic)로 그린다. 예전 시점 상자(`MainRawImage`와 그 오버레이)와 `Minimap Main Camera`는 시작할 때 끈다. 접기·펴기는 `MiinimapUI.ToggleMinimap` | `MinimapMovement`(꺼짐), `CameraSize`·`MinimapController`(씬에 없음)는 쓰이지 않는다 |
+| 미니맵 | GameScene `UI Canvas/MinimapUI`의 `MinimapViewport`: 시작할 때 `Minimap Camera`를 맵 영역(`mapMin`~`mapMax`, 기본 `MapArea` x -2.5~62.5, z -2.5~42.5: 플레이 영역과 둘레 테두리 벽 한 줄) 중심 위에 고정하고 직교 크기·비율을 맵에 맞춘다. 렌더 텍스처는 맵 이미지(`RawImage`)의 픽셀 크기로 실행 중에 만들고 크기가 바뀔 때만 다시 만든다. 내 캐릭터(`Gamemanager.Inst.currentPlayer`) 위치·방향 마커와, 게임 카메라 화면 네 모서리 광선을 발 높이 평면과 교차시킨 시야 영역을 `MinimapShape`(MaskableGraphic)로 그린다. 시야 밖은 맵 이미지를 어둡게(`outsideViewTint`) 하고, 시야 모양을 `Mask`로 써서 그 안에만 같은 텍스처를 원래 밝기로 다시 그린다. 시야 카메라는 `SetViewCamera`로 바꿀 수 있다(싱글 테스트 지시자 시점). 미니맵 창(Mask와 부모 패널, 접기 바)의 너비는 `Awake`에서 맵 비율에 맞춰 줄이거나 늘린다(높이와 왼쪽 끝 유지). 예전 시점 상자(`MainRawImage`와 그 오버레이)와 `Minimap Main Camera`는 시작할 때 끈다. 접기·펴기는 `MiinimapUI.ToggleMinimap` | `MinimapMovement`(꺼짐), `CameraSize`·`MinimapController`(씬에 없음)는 쓰이지 않는다 |
 | 로그 | `Utility/Logger.cs`: 에디터와 Development 빌드에서만 호출된다 | `Debug.Log`와 함께 쓰인다 |
 | 스레드 | `Battlehub.Dispatcher`: SDK 콜백을 메인 스레드로 넘긴다 | |
 
@@ -209,5 +209,22 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | `FirstLoading` | `ClientManager` 프리팹 사용 |
 | `Map(Test)` | 맵 테스트 |
 | `New Scene` | 이름만 있는 씬 |
+| `SingleTest` | 서버 없이 GameScene을 1인으로 실행하는 개발용 씬. Build Settings에는 없다 |
+
+### 싱글 테스트 (`SingleTest`)
+
+- 사용법: 에디터에서 `01.Scenes/TestScenes/SingleTest`를 열고 Play. LoginScene과 서버 초기화, 로그인, 매치메이킹을 거치지 않는다.
+- `SingleTestLauncher`가 `Gamemanager`(LoginScene과 같은 값)와 `BackEndMatchManager`(+ `SingleTestRoleSwitcher`)를 만들고 `StartOfflineMatch()`를 호출한 뒤 `GameScene`을 연다.
+- 오프라인 매치(`BackEndOfflineMatch.cs`, `BackEndMatchManager` partial):
+  - 1인 매치 정보: 세션 `SessionId.None`(`SessionInfo.Local`), 호스트, 팀 0, 닉네임 `SingleTest`, `TeamOnTeam`
+  - `SendDataToInGame`은 서버로 보내지 않고 `HandleMatchRelay`로 되돌린다(서버의 에코 브로드캐스트를 대신함). `PollingCoroutine`이 처리한다.
+  - 서버 핸들러 등록, `MatchEnd`, `LeaveGameServer`는 하지 않는다. 결과 업로드는 성공으로 처리하지 않는다.
+  - 게임 코드는 내 세션 ID를 `BackEndMatchManager.GetMySessionId()`로 얻는다. 서버를 초기화하지 않으면 `Backend.Match`가 null이기 때문이다.
+- 에디터와 Development Build에서만 동작한다(`#if UNITY_EDITOR || DEVELOPMENT_BUILD`). 정식 빌드에서 `IsOfflineMode`는 항상 false다.
+- 유저 데이터는 서버에서 읽지 않고 `BackendGameData`의 기본값을 쓴다.
+- 매칭 대기 이미지(10초)와 시작 카운트다운(10초)은 건너뛴다. `GameSceneManager`가 카운트 0과 `GameStart` 메시지를 보내고 `GameTimer`를 시작한다.
+- 역할 전환(`SingleTestRoleSwitcher`): **F1** 지시자 시점, **F2** 수행자 시점(기본).
+  - 지시자: 내 캐릭터 카메라, `ClientInputManager`, `InputManager`를 끈다. 미니맵은 그대로 보이고, 시야 표시는 `MinimapViewport.SetViewCamera`로 `Main Camera`가 보는 영역을 그린다(마커는 캐릭터 위치). 씬의 `Main Camera`(직교, `CameraMovement`: 방향키, W/A/S/D, 화면 끝 마우스)가 보인다. `CameraMovement`는 지시자일 때만 켠다. 직교 카메라는 화면 가장자리가 `MapArea` 밖으로 나가지 않게 움직인다(비율과 무관).
+  - 시점과 조작만 바꾼다. 캐릭터는 맵에 남고, 역할 정보나 네트워크 메시지는 바뀌지 않는다. 정식 매치의 지시자 역할(`WorldManager`의 `#if 지시자보유`)은 구현되어 있지 않다.
 
 자동화 테스트는 없다. 멀티플레이는 ParrelSync로 에디터를 복제해 확인한다.

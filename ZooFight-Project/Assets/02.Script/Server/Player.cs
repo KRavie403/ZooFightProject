@@ -120,7 +120,7 @@ public class Player : MonoBehaviour
         if (BackEndMatchManager.GetInstance().nowModeType == MatchModeType.TeamOnTeam)
         {
             var teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(index);
-            var mySession = Backend.Match.GetMySessionId();
+            var mySession = BackEndMatchManager.GetInstance().GetMySessionId();
             var myTeam = BackEndMatchManager.GetInstance().GetTeamInfo(mySession);
 
             if (teamNumber == myTeam)
