@@ -466,6 +466,20 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         return isMoving;
     }
 
+    // 이번 프레임에 입력 이동(BasicMove)으로 실제로 움직였는지. 잡은 블록이 이 값을 보고 따라온다
+    // 기절, 넉백, 미끄러짐, 아이템 사용처럼 입력 이동이 실행되지 않는 프레임에는 false로 남는다
+    bool movedByInput = false;
+
+    /// <summary>
+    /// 이번 프레임에 입력 이동이 있었는지 확인하고 표시를 지운다 (잡은 블록이 프레임마다 한 번 호출)
+    /// </summary>
+    public bool ConsumeInputMove()
+    {
+        bool moved = movedByInput;
+        movedByInput = false;
+        return moved;
+    }
+
 
     public void SetRunning(bool IsRunning)
     {
@@ -641,6 +655,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         Direction = Vector3.Normalize(Direction);
 
         transform.position += MakeDir(AxisX, AxisY) * dist;
+        movedByInput = true;
 
         if (isGrab)
         {

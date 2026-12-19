@@ -212,6 +212,8 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         Debug.Log($"{player.name} Grab");
         // 이전 이동 코루틴이 남아 있으면 정지 후 새로 시작 (중복 실행 방지)
         StopBlockMove();
+        // 잡기 전에 남아 있던 이동 표시는 버린다
+        myPlayer.ConsumeInputMove();
         blockMoveRoutine = StartCoroutine(BlockMove());
     }
 
@@ -333,14 +335,31 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
         Debug.Log("MoveStart");
 
+        // 플레이어가 실제로 움직인 거리만큼 블록을 옮긴다.
+        // 입력 키나 고정 속도(BlockMoveSpeed) 기준으로 옮기면 기절·넉백 중에도 블록만 움직이고, 달리기·대각선 이동에서 플레이어와 간격이 벌어진다
+        Vector3 lastPlayerPos = myPlayer.transform.position;
+
         while (GetBlockData().isGrab)
         {
-            if (myPlayer.GetIsMoving() == true)
+            // 코루틴은 Update 뒤에 실행되므로 이번 프레임의 플레이어 이동이 반영된 위치다 (벽에 막혀 밀려난 만큼도 포함)
+            Vector3 playerPos = myPlayer.transform.position;
+            Vector3 playerDelta = playerPos - lastPlayerPos;
+            lastPlayerPos = playerPos;
+
+            curdir.x = curDir.x;
+            curdir.z = curDir.y;
+
+            // 입력 이동이 있었던 프레임에만, 블록 진행 방향 성분만큼 옮긴다 (반대 방향 성분은 무시)
+            float moveAmount = 0.0f;
+            if (myPlayer.ConsumeInputMove())
+            {
+                moveAmount = Vector3.Dot(new Vector3(playerDelta.x, 0.0f, playerDelta.z), curdir);
+            }
+
+            if (moveAmount > 0.0f)
             {
                 GetBlockData().isMoving = true;
-                curdir.x = curDir.x;
-                curdir.z = curDir.y;
-                transform.position += curdir * Time.deltaTime * BlockMoveSpeed;
+                transform.position += curdir * moveAmount;
 
                 // 옮긴 뒤의 위치를 다른 클라이언트에 전송 (잡은 클라이언트가 위치 결정)
                 SendBlockMove(curdir);
