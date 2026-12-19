@@ -84,8 +84,8 @@
 | KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
 | KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
 | KI-067 | `UISystems/Graphics/GraphicManager.cs:238-248` | `user32.dll` P/Invoke에 `#if UNITY_STANDALONE_WIN` 가드가 없다. Windows 외 플랫폼에서 빌드하거나 실행할 때 문제가 된다 | 분석 |
-| KI-068 | 매 프레임 로그 | `StateMachine`/`BaseState`의 Enter/Exit 로그(Idle/Move가 매 프레임 상태를 재진입한다), `ClientInputManager`의 "Stay"/"Down"/"Up", `PlayerController.cs:332`, `InputManager.cs:40,46`, `WorldManager.cs:721-722`, `EffTest` | 분석 |
-| KI-069 | `StateMachine.cs:20` | `ChangeState`에 같은 상태 검사가 없어서 같은 상태로도 Exit/Enter가 반복된다 | 분석 |
+| KI-068 | 매 프레임 로그 | **일부 수정.** 상태 머신(`StateMachine.ChangeState`, `BaseState.Enter`/`act`), `ClientInputManager`의 "Stay"/"Down"/"Up", `PlayerController.Update`의 `transform.forward`, `Server/BackEnd/InputManager`의 이동 로그를 제거했다. 상태 전환 로그는 실제로 상태가 바뀔 때만 `Logger.Log`로 남는다. 남은 것: `EffTest.Update`(GameScene, `Logger.Log`라 에디터·개발 빌드에서만) | 분석 |
+| KI-069 | `StateMachine.cs:20` | `ChangeState`에 같은 상태 검사가 없어서 같은 상태로도 Exit/Enter가 반복된다 로그는 KI-068에서 제거했지만, `Idle`/`Move`가 `MoveStateCheck`로 매 프레임 Exit/Enter를 반복하는 동작은 그대로다 | 분석 |
 | KI-070 | 인코딩 | `.cs` 20개가 UTF-8이 아니다(CP949 추정). UTF-8로 가정하고 편집하면 한글이 깨진다 | 재확인 |
 | KI-071 | `ZooFight-Project/UserSettings/` | `.gitignore`에 있지만 이미 추적되고 있어서 변경이 계속 `git status`에 나타난다 | 재확인 |
 | KI-072 | `UISystems/Effects/ScreenEffectFitter.cs` | 파일명과 클래스명(`ScreenEffectScaler`)이 다르다. GameScene에 붙어 있다(미커밋 신규 파일) | 분석 |
