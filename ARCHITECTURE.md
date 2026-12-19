@@ -125,7 +125,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
 | 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
 | 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
-| 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 후 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
+| 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 중 0.05초 간격(`blockSendInterval`, 플레이어 상태 전송 간격과 같음)으로 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
 
 ### 5-4. 비어 있는 계층
 `NetworkIOSystem/`의 `NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`와 `Server/Commander.cs`는 빈 스텁이다. 참조하는 코드나 씬이 없다. 같은 폴더의 `DataParser`만 실제로 사용된다.
@@ -143,6 +143,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
   - 전환은 `PlayerController` 메서드와 `OnCollisionEnter`(착지)에서 `PlayerSM.ChangeState`로 한다.
   - `Update`에서 `LogicUpdate`를 호출한다. `PhysicsUpdate` 호출은 주석 처리되어 있다.
 - **이동:** `transform.position`을 직접 바꾼다. Rigidbody는 점프 `AddForce`에만 쓴다.
+- **상체 애니메이션:** `BasicMoving.controller`의 `UpperBody Layer`(Movement 다음, Override, 마스크 `UpperBody.mask`: `mixamorig:Spine` 아래만)를 `PlayerController.UpdateUpperBodyLayer`가 매 프레임 조절한다. 블록 면에 닿아 미는 중이면 상체 `Pushing`(파라미터 `IsPushing`), Movement 레이어가 `Walking`/`Running`이면 상체 `Idle`(`Happy Idle`, 팔 내림), 그 외에는 가중치 0이다(0.15초에 걸쳐 변경). 원격 캐릭터는 밀기 여부를 받지 않으므로 이동 방향 바로 앞에 블록이 닿아 있는지로 판단한다. 마스크 경로는 Animator가 붙은 모델(`cat_V2`) 기준이다.
 - **소유 판정:** `Gamemanager.Inst.currentPlayer`와 비교한다(`isOwner`, `isPlayersConrtol`). `currentPlayer`는 `WorldManager.SetPlayerInfo`와 `Player.Initialize`(isMe)에서 생성한 내 캐릭터의 `GetComponent<PlayerController>()`로 지정한다. 에디터에서는 `Gamemanager.Start`도 `FindObjectOfType`으로 임시 지정한다.
 
 ### 6-2. 입력 (`EssentialScript/ClientInputSystem/`)
@@ -172,7 +173,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 6-5. 퍼즐과 맵 (`PuzzleSystem/`, `BattleSystems/`)
 - `MapManager.LoadMapData(i)`: `Resources/MapData/Map{i}.json`을 `JsonUtility`로 읽는다. 형식은 `{"blocks":[{blockNum,type,x,y,z}]}`이고, type 0은 Red 팀 블록, 1은 Blue 팀 블록이다. `PlaceBlocks`는 팀 블록도 `redBlock`/`blueBlock`(`Gift_Box_R`/`Gift_Box_B`, `BlockObject.myTeam` 설정됨)으로 생성한다. 일반 블록 프리팹의 `myTeam`은 `AllTarget`이다.
 - `BlockManager`: `MapIdMessage`를 받아 블록 프리팹을 배치한다. 블록은 `Instantiate`로 생성한다. 생성은 코루틴(`PlaceBlocks`)으로 프레임당 시간 예산(`placeBudgetMs`, 기본 4ms) 안에서 나눠 하고, 끝나면 `IsMapReady`를 true로 바꾸고 `OnMapReady`를 호출한다. 지금은 이 이벤트를 기다리는 곳이 없다(시작 카운트가 매칭 대기 10초 뒤에 시작되어 그 전에 생성이 끝난다고 본다). 측정용 `ProfilerMarker`(`BlockManager.ProcessMapData`/`LoadMapData`/`PlaceBlocks`/`PlaceBlocks.Instantiate`)가 있다.
-- `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다. 잡은 동안 `BlockMove` 코루틴이 매 프레임, 그 프레임에 입력 이동(`PlayerController.BasicMove`, `ConsumeInputMove`)이 있었을 때만 플레이어의 실제 위치 변화 중 블록 진행 방향(`DistSelect`의 월드 4방향) 성분만큼 블록을 옮긴다. 이동은 `transform.position`을 직접 바꾼다.
+- `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다. 잡기 키를 누르면 `PlayerController.FindGrabTarget`이 감지 구 안의 블록 중 캐릭터 정면이 면 안쪽 방향과 45° 이내이고, 캐릭터 중심이 면 폭 안에 있으며, 면까지 0.8 이내인 면을 고른다. 없으면 잡지 않는다(측면, 비스듬한 접근, 모서리). 잡히면 그 면의 법선으로 이동 축(`GrabAxis`, 월드 x 또는 z)을 정하고 놓을 때까지 유지한다. 잡은 직후 0.1초 동안 캐릭터를 면 앞(면 + 몸 반지름 + 0.02)으로 옮기고(`UpdateGrabAlign`, 이 동안 입력 이동 없음), 몸은 `CharacterCamera`가 면을 마주보는 방향(`GrabYaw`)으로 돌린다. 잡은 동안에는 마우스 좌우 회전을 막아 몸 방향이 고정되고(상하 시야와 줌은 그대로), 잡은 플레이어와 그 블록 사이의 충돌만 `Physics.IgnoreCollision`으로 꺼 둔다(놓을 때 복구). 잡은 동안 플레이어 이동(`PlayerController.BasicMove`)은 이 축 성분만 남기고, `BlockMove` 코루틴이 매 프레임 입력 이동이 있었을 때(`ConsumeInputMove`)만 플레이어의 실제 위치 변화 중 축 성분만큼 블록을 앞뒤로 옮긴다(밀기와 당기기). 이동은 `transform.position`을 직접 바꾸므로, 옮기기 전에 `BlockObject.GetMovableDistance`(블록 `BoxCollider` 기준 `Physics.BoxCastAll`, 잡은 플레이어와 트리거는 무시)로 벽·다른 블록·다른 플레이어 앞까지만 옮기고, 잡은 플레이어의 이동도 같은 거리로 제한한다. 블록 Rigidbody는 `BlockObject.Awake`에서 키네마틱으로 바꾼다(프리팹 값은 동적). 그래서 잡지 않은 블록은 플레이어 몸이나 다른 블록에 밀리지 않는다. 잡기 없이 방향키로 블록 면을 향해 걸어도 민다(`PlayerController.TryPushBlock`): 캐릭터 캡슐을 이동 방향으로 쓸어(`CastBody`) 가장 먼저 닿는 것이 밀 수 있는 블록(`BlockObject.CanBePushedBy`: 잡힌 블록, 블럭교환 중, 거미줄 고정 제외)이고, 이동 방향이 면을 미는 방향과 45° 이내이며 캐릭터 중심이 면 폭 안이면, 블록을 `GetMovableDistance`만큼 `BlockObject.PushMove`로 옮기고 캐릭터는 미는 축으로만 같은 거리를 움직인다(면과 간격 0.02 유지). 위치 결정과 전송은 미는 클라이언트가 하며, 미는 동안 `BlockMoveMessage`(0.05초 간격), 0.1초 동안 더 밀리지 않으면 `BlockNoMove`를 보낸다.
 - `VictoryDecision`: 팀 블록이 골대에 들어오면 승리로 판정한다.
 - 맵 크기 60x40과 팀 블록 좌표 (20.5, 10.5) / (40.5, 10.5)가 `CharacterPlacement`, `SpawnItem`, JSON에 중복으로 하드코딩되어 있다.
 

@@ -38,6 +38,112 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     public Vector2 curDir = Vector2.zero;
 
+    // 잡은 동안 블록이 움직이는 월드 축 (Vector3.right 또는 Vector3.forward). 잡지 않았으면 zero
+    // 잡는 순간 플레이어가 붙은 면으로 정하고 놓을 때까지 바꾸지 않는다 (PlayerController.BasicMove도 이 축으로만 이동)
+    Vector3 grabAxis = Vector3.zero;
+    public Vector3 GrabAxis => grabAxis;
+
+    /// <summary>
+    /// 플레이어가 블록의 어느 면에 붙어 있는지로 이동 축을 정하는 함수. 블록은 0°/90°로만 배치되므로 면 방향이 월드 축이다
+    /// </summary>
+    Vector3 SelectGrabAxis(PlayerController player)
+    {
+        Vector3 toPlayer = player.transform.position - transform.position;
+        return Mathf.Abs(toPlayer.x) >= Mathf.Abs(toPlayer.z) ? Vector3.right : Vector3.forward;
+    }
+
+    /// <summary>
+    /// 잡기 판정과 위치 정렬에 쓰는 블록 범위 (이동 충돌 검사와 같은 BoxCollider 기준)
+    /// </summary>
+    public Bounds GetGrabBounds()
+    {
+        BoxCollider col = GetMoveCollider();
+        if (col != null) return col.bounds;
+
+        Collider any = GetComponentInChildren<Collider>();
+        return any != null ? any.bounds : new Bounds(transform.position, Vector3.one);
+    }
+
+    /// <summary>
+    /// 잡은 동안 잡은 플레이어와 이 블록 사이의 충돌만 끄고, 놓으면 되돌리는 함수.
+    /// 블록과 플레이어 간격은 코드로 유지하므로, 몸이 블록에 닿아 물리 겹침 해소로 옆이나 뒤로 튕기지 않게 한다.
+    /// 벽, 다른 블록, 다른 플레이어와의 충돌은 그대로다
+    /// </summary>
+    void SetGrabberCollision(PlayerController player, bool ignore)
+    {
+        if (player == null) return;
+
+        Collider[] blockCols = GetComponentsInChildren<Collider>();
+        Collider[] playerCols = player.GetComponentsInChildren<Collider>();
+        foreach (Collider b in blockCols)
+        {
+            if (b == null || b.isTrigger) continue;
+            foreach (Collider c in playerCols)
+            {
+                if (c == null || c.isTrigger) continue;
+                Physics.IgnoreCollision(b, c, ignore);
+            }
+        }
+    }
+
+    // 이동 전 충돌 검사용. 블록은 transform.position으로 옮기므로 물리 엔진이 막아 주지 않는다
+    // 검사 상자를 콜라이더보다 이만큼 작게 잡아, 바닥에 닿아 있는 면을 충돌로 보지 않고 벽 앞에서는 이만큼 띄워 멈춘다
+    const float castSkin = 0.01f;
+    BoxCollider moveCollider = null;
+    bool isMoveColliderSearched = false;
+
+    BoxCollider GetMoveCollider()
+    {
+        if (!isMoveColliderSearched)
+        {
+            isMoveColliderSearched = true;
+            foreach (BoxCollider col in GetComponentsInChildren<BoxCollider>())
+            {
+                if (!col.isTrigger)
+                {
+                    moveCollider = col;
+                    break;
+                }
+            }
+        }
+        return moveCollider;
+    }
+
+    /// <summary>
+    /// 블록을 dir 방향으로 dist만큼 옮길 때 다른 물체(벽, 다른 블록, 다른 플레이어)에 막히지 않고 갈 수 있는 거리를 돌려주는 함수
+    /// 잡은 플레이어(grabber)와 트리거는 무시한다. 콜라이더를 찾지 못하면 검사 없이 dist를 돌려준다
+    /// </summary>
+    public float GetMovableDistance(Vector3 dir, float dist, PlayerController grabber)
+    {
+        if (dist <= 0.0f) return 0.0f;
+
+        BoxCollider col = GetMoveCollider();
+        if (col == null) return dist;
+
+        Transform colTr = col.transform;
+        Vector3 center = colTr.TransformPoint(col.center);
+        Vector3 halfExtents = Vector3.Scale(col.size, colTr.lossyScale) * 0.5f - Vector3.one * castSkin;
+        halfExtents = Vector3.Max(halfExtents, Vector3.one * castSkin);
+
+        float movable = dist;
+        RaycastHit[] hits = Physics.BoxCastAll(center, halfExtents, dir.normalized, colTr.rotation,
+            dist + castSkin, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null) continue;
+            // 자기 자신과 잡은 플레이어는 장애물이 아니다
+            if (hit.collider.transform.IsChildOf(transform)) continue;
+            if (grabber != null && hit.collider.transform.IsChildOf(grabber.transform)) continue;
+            // 시작부터 겹쳐 있던 콜라이더는 거리 0으로 온다. 이미 겹친 상태에서는 막지 않는다
+            if (hit.distance <= 0.0f) continue;
+
+            movable = Mathf.Min(movable, Mathf.Max(0.0f, hit.distance - castSkin));
+        }
+
+        return movable;
+    }
+
     public int BlockId = -1;
 
     #region Blocks 인터페이스 관련
@@ -92,8 +198,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     protected virtual void Awake()
     {
-        
-
+        // 블록은 잡은 클라이언트가 transform.position으로 옮기고(BlockMove), 나머지 클라이언트는 받은 위치를 따라간다(FollowNetworkPosition).
+        // 동적 Rigidbody로 두면 플레이어 몸이나 다른 블록에 부딪혀 물리로 밀리는데, 이 위치는 전송되지 않아 클라이언트마다 배치가 달라진다.
+        // 키네마틱으로 바꿔 스크립트로만 움직이게 한다. 프리팹 값은 건드리지 않고 여기서 일괄 적용한다
+        // (프리팹의 Y 위치·회전 고정 때문에 중력 낙하는 원래 없었다. 트리거 판정과 OverlapSphere, BoxCast는 키네마틱에서도 그대로 동작한다)
+        foreach (Rigidbody rb in GetComponentsInChildren<Rigidbody>())
+        {
+            rb.isKinematic = true;
+        }
     }
 
     // Start is called before the first frame update
@@ -122,6 +234,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     protected virtual void Update()
     {
         FollowNetworkPosition();
+        CheckPushStop();
     }
 
     public void Initate(Team myteam)
@@ -183,6 +296,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     public void Grab(PlayerController player)
     {
+        Grab(player, Vector3.zero);
+    }
+
+    /// <summary>
+    /// faceNormal: 플레이어가 바라보고 잡은 블록 면의 바깥 방향(월드 축). zero이면 플레이어 위치로 축을 정한다
+    /// </summary>
+    public void Grab(PlayerController player, Vector3 faceNormal)
+    {
         // 블럭교환 동작 중 잡기 불가능
         if(isChangeActive)
         {
@@ -203,6 +324,10 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         }
 
         myPlayer = player;
+        grabAxis = faceNormal != Vector3.zero
+            ? (Mathf.Abs(faceNormal.x) >= Mathf.Abs(faceNormal.z) ? Vector3.right : Vector3.forward)
+            : SelectGrabAxis(player);
+        SetGrabberCollision(myPlayer, true);
 
         myPlayer.grabPoint.curGrabBlock = this;
         myPlayer.isGrab = true;
@@ -225,12 +350,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         myPlayer.isGrab = false;
 
         myPlayer.grabPoint.curGrabBlock = null;
+        SetGrabberCollision(myPlayer, false);
 
 
         StopBlockMove();
         Debug.Log($"{player.name} DeGrab");
 
         myPlayer = null;
+        grabAxis = Vector3.zero;
         GetBlockData().isGrab = false;
         GetBlockData().isMoving = false;
 
@@ -306,10 +433,12 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         {
             myPlayer.isGrab = false;
             myPlayer.grabPoint.curGrabBlock = null;
+            SetGrabberCollision(myPlayer, false);
 
             StopBlockMove();
 
             myPlayer = null;
+            grabAxis = Vector3.zero;
             GetBlockData().isGrab = false;
             GetBlockData().isMoving = false;
             GetBlockData().dirPos = transform.position;
@@ -346,20 +475,25 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             Vector3 playerDelta = playerPos - lastPlayerPos;
             lastPlayerPos = playerPos;
 
-            curdir.x = curDir.x;
-            curdir.z = curDir.y;
-
-            // 입력 이동이 있었던 프레임에만, 블록 진행 방향 성분만큼 옮긴다 (반대 방향 성분은 무시)
+            // 입력 이동이 있었던 프레임에만, 잡을 때 정한 축 방향 성분만큼 옮긴다 (양수는 +축, 음수는 -축: 밀기와 당기기 모두)
             float moveAmount = 0.0f;
             if (myPlayer.ConsumeInputMove())
             {
-                moveAmount = Vector3.Dot(new Vector3(playerDelta.x, 0.0f, playerDelta.z), curdir);
+                moveAmount = Vector3.Dot(new Vector3(playerDelta.x, 0.0f, playerDelta.z), grabAxis);
+
+                // 벽이나 다른 블록에 막히면 그 앞까지만 옮긴다 (플레이어 이동도 BasicMove에서 같은 검사로 제한된다)
+                if (moveAmount != 0.0f)
+                {
+                    float sign = Mathf.Sign(moveAmount);
+                    moveAmount = sign * GetMovableDistance(grabAxis * sign, Mathf.Abs(moveAmount), myPlayer);
+                }
             }
 
-            if (moveAmount > 0.0f)
+            if (Mathf.Abs(moveAmount) > 1e-5f)
             {
                 GetBlockData().isMoving = true;
-                transform.position += curdir * moveAmount;
+                curdir = grabAxis * Mathf.Sign(moveAmount);
+                transform.position += grabAxis * moveAmount;
 
                 // 옮긴 뒤의 위치를 다른 클라이언트에 전송 (잡은 클라이언트가 위치 결정)
                 SendBlockMove(curdir);
@@ -387,8 +521,17 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     Vector3 netTargetPos;
     bool hasNetTarget = false;
 
+    // 이동 중 위치 전송 간격. 플레이어 상태 전송(PlayerController.sendInterval 기본값 0.05초)과 맞춘다
+    // 매 프레임 보내면 프레임레이트에 따라 전송량이 늘고, 원격 화면에서 블록과 플레이어의 지연이 서로 달라진다
+    const float blockSendInterval = 0.05f;
+    float nextBlockSendTime = 0.0f;
+
     void SendBlockMove(Vector3 dir)
     {
+        // 간격 안의 이동은 보내지 않는다. 멈추거나 놓을 때 SendBlockStop이 최종 위치를 확정한다
+        if (Time.time < nextBlockSendTime) return;
+        nextBlockSendTime = Time.time + blockSendInterval;
+
         Protocol.BlockMoveMessage msg = new Protocol.BlockMoveMessage(
             BackEndMatchManager.GetInstance().GetMySessionId(), BlockId, transform.position, dir);
         BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockMoveMessage>(msg);
@@ -396,6 +539,9 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     void SendBlockStop()
     {
+        // 다음 이동은 바로 보낸다
+        nextBlockSendTime = 0.0f;
+
         Protocol.BlockNoMove msg = new Protocol.BlockNoMove(
             BackEndMatchManager.GetInstance().GetMySessionId(), BlockId, transform.position);
         BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockNoMove>(msg);
@@ -420,6 +566,47 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             hasNetTarget = true;
         }
     }
+
+    #region 걸어서 밀기
+    // 방향키로 블록 쪽으로 걸어가면(잡기 키 없이) 플레이어가 이 블록을 민다. 위치 결정과 전송은 미는 클라이언트가 한다
+    // 마지막으로 밀린 뒤 이 시간 동안 다시 밀리지 않으면 멈춘 것으로 보고 위치를 확정 전송한다
+    const float pushStopDelay = 0.1f;
+    bool isPushing = false;
+    float lastPushTime = 0.0f;
+
+    /// <summary>
+    /// player가 걸어서 밀 수 있는 블록인지. 누가 잡고 있거나, 블럭교환 중이거나, 거미줄로 고정된 블록은 밀리지 않는다
+    /// </summary>
+    public bool CanBePushedBy(PlayerController player)
+    {
+        return myPlayer == null && !isChangeActive && !IsLockedFor(player);
+    }
+
+    /// <summary>
+    /// 걸어서 밀기 이동. 이동 가능 거리는 호출 전에 GetMovableDistance로 제한한다
+    /// </summary>
+    public void PushMove(Vector3 delta)
+    {
+        if (delta.sqrMagnitude < 1e-10f) return;
+
+        // 이 클라이언트가 위치를 결정하므로 받은 위치는 더 이상 따라가지 않는다
+        hasNetTarget = false;
+        transform.position += delta;
+        GetBlockData().isMoving = true;
+        isPushing = true;
+        lastPushTime = Time.time;
+        SendBlockMove(delta.normalized);
+    }
+
+    void CheckPushStop()
+    {
+        if (!isPushing || Time.time - lastPushTime < pushStopDelay) return;
+
+        isPushing = false;
+        GetBlockData().isMoving = false;
+        SendBlockStop();
+    }
+    #endregion
 
     void FollowNetworkPosition()
     {
