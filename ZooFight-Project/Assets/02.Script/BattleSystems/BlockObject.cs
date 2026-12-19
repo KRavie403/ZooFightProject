@@ -164,8 +164,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     protected virtual void Awake()
     {
-        
-
+        // 블록은 잡은 클라이언트가 transform.position으로 옮기고(BlockMove), 나머지 클라이언트는 받은 위치를 따라간다(FollowNetworkPosition).
+        // 동적 Rigidbody로 두면 플레이어 몸이나 다른 블록에 부딪혀 물리로 밀리는데, 이 위치는 전송되지 않아 클라이언트마다 배치가 달라진다.
+        // 키네마틱으로 바꿔 스크립트로만 움직이게 한다. 프리팹 값은 건드리지 않고 여기서 일괄 적용한다
+        // (프리팹의 Y 위치·회전 고정 때문에 중력 낙하는 원래 없었다. 트리거 판정과 OverlapSphere, BoxCast는 키네마틱에서도 그대로 동작한다)
+        foreach (Rigidbody rb in GetComponentsInChildren<Rigidbody>())
+        {
+            rb.isKinematic = true;
+        }
     }
 
     // Start is called before the first frame update
