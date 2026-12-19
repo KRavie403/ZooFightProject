@@ -654,7 +654,28 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         Vector3 Direction = new Vector3(Axis.x, 0, Axis.y);
         Direction = Vector3.Normalize(Direction);
 
-        transform.position += MakeDir(AxisX, AxisY) * dist;
+        Vector3 moveDelta = MakeDir(AxisX, AxisY) * dist;
+        Vector2 animAxis = Axis;
+
+        // 블록을 잡은 동안에는 잡을 때 정한 블록 축으로만 이동한다 (밀고 당기기)
+        // 축과 비스듬한 입력은 축 방향 성분만큼만 움직이고, 축과 수직인 입력은 움직이지 않는다
+        if (isGrab && grabPoint.curGrabBlock != null && grabPoint.curGrabBlock.GrabAxis != Vector3.zero)
+        {
+            Vector3 grabAxis = grabPoint.curGrabBlock.GrabAxis;
+            moveDelta = grabAxis * Vector3.Dot(moveDelta, grabAxis);
+
+            if (moveDelta.sqrMagnitude < 1e-8f)
+            {
+                MoveMotionStop();
+                return;
+            }
+
+            // 이동 모션은 실제로 움직이는 방향(캐릭터 기준)으로 맞춘다
+            Vector3 localMove = Quaternion.Inverse(transform.rotation) * moveDelta.normalized;
+            animAxis = new Vector2(localMove.x, localMove.z);
+        }
+
+        transform.position += moveDelta;
         movedByInput = true;
 
         if (isGrab)
@@ -679,7 +700,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         //{
         //    myAnim.SetBool("IsRunning", false);
         //}
-        UpdateMoveAnimation(Axis);
+        UpdateMoveAnimation(animAxis);
 
     }
      

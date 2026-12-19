@@ -38,6 +38,20 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     public Vector2 curDir = Vector2.zero;
 
+    // 잡은 동안 블록이 움직이는 월드 축 (Vector3.right 또는 Vector3.forward). 잡지 않았으면 zero
+    // 잡는 순간 플레이어가 붙은 면으로 정하고 놓을 때까지 바꾸지 않는다 (PlayerController.BasicMove도 이 축으로만 이동)
+    Vector3 grabAxis = Vector3.zero;
+    public Vector3 GrabAxis => grabAxis;
+
+    /// <summary>
+    /// 플레이어가 블록의 어느 면에 붙어 있는지로 이동 축을 정하는 함수. 블록은 0°/90°로만 배치되므로 면 방향이 월드 축이다
+    /// </summary>
+    Vector3 SelectGrabAxis(PlayerController player)
+    {
+        Vector3 toPlayer = player.transform.position - transform.position;
+        return Mathf.Abs(toPlayer.x) >= Mathf.Abs(toPlayer.z) ? Vector3.right : Vector3.forward;
+    }
+
     public int BlockId = -1;
 
     #region Blocks 인터페이스 관련
@@ -203,6 +217,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         }
 
         myPlayer = player;
+        grabAxis = SelectGrabAxis(player);
 
         myPlayer.grabPoint.curGrabBlock = this;
         myPlayer.isGrab = true;
@@ -231,6 +246,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         Debug.Log($"{player.name} DeGrab");
 
         myPlayer = null;
+        grabAxis = Vector3.zero;
         GetBlockData().isGrab = false;
         GetBlockData().isMoving = false;
 
@@ -310,6 +326,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             StopBlockMove();
 
             myPlayer = null;
+            grabAxis = Vector3.zero;
             GetBlockData().isGrab = false;
             GetBlockData().isMoving = false;
             GetBlockData().dirPos = transform.position;
@@ -346,20 +363,18 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             Vector3 playerDelta = playerPos - lastPlayerPos;
             lastPlayerPos = playerPos;
 
-            curdir.x = curDir.x;
-            curdir.z = curDir.y;
-
-            // 입력 이동이 있었던 프레임에만, 블록 진행 방향 성분만큼 옮긴다 (반대 방향 성분은 무시)
+            // 입력 이동이 있었던 프레임에만, 잡을 때 정한 축 방향 성분만큼 옮긴다 (양수는 +축, 음수는 -축: 밀기와 당기기 모두)
             float moveAmount = 0.0f;
             if (myPlayer.ConsumeInputMove())
             {
-                moveAmount = Vector3.Dot(new Vector3(playerDelta.x, 0.0f, playerDelta.z), curdir);
+                moveAmount = Vector3.Dot(new Vector3(playerDelta.x, 0.0f, playerDelta.z), grabAxis);
             }
 
-            if (moveAmount > 0.0f)
+            if (Mathf.Abs(moveAmount) > 1e-5f)
             {
                 GetBlockData().isMoving = true;
-                transform.position += curdir * moveAmount;
+                curdir = grabAxis * Mathf.Sign(moveAmount);
+                transform.position += grabAxis * moveAmount;
 
                 // 옮긴 뒤의 위치를 다른 클라이언트에 전송 (잡은 클라이언트가 위치 결정)
                 SendBlockMove(curdir);
