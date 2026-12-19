@@ -34,6 +34,8 @@ public class WorldManager : MonoBehaviour
     // 세션별로 실제 생성한 캐릭터 모델 번호. 상대가 보낸 모델 번호와 다르면 캐릭터를 교체한다
     private Dictionary<SessionId, int> spawnedModelNum;
     private int myModelNum = 0;
+    // 캐릭터를 대신 생성할 기본 모델 번호 (playerPrefeb[0], BasicPlayer)
+    private const int fallbackModelNum = 0;
     private Dictionary<SessionId, int> playerSessionId;
     private HashSet<SessionId> commanderSessions;
     public GameObject startPointObject;
@@ -259,7 +261,8 @@ public class WorldManager : MonoBehaviour
         int index = 0;
         int startPointIndex = 0;
         // 상대의 모델은 아직 모르므로 우선 내 모델로 생성하고, 상대가 보낸 PlayerModelIdMessage로 교체한다
-        int modelNum = BackendGameData.Inst.UserGameData.character;
+        // 저장된 캐릭터가 아직 플레이할 수 없는 프리팹이면 기본 캐릭터로 생성하고, 상대에게도 기본 모델 번호를 보낸다
+        int modelNum = GetPlayableModelNum(BackendGameData.Inst.UserGameData.character);
         myModelNum = modelNum;
         foreach (var sessionId in gamers)
         {
@@ -871,9 +874,61 @@ public class WorldManager : MonoBehaviour
         if (playerSessionId == null || !playerSessionId.TryGetValue(data.playerSession, out int index)) return;
         if (data.modelId < 0 || data.modelId >= playerPrefeb.Length || playerPrefeb[data.modelId] == null) return;
 
-        playersModelNum[index] = data.modelId;
-        ReplaceRemotePlayerModel(data.playerSession, data.modelId);
-        UpdatePlayerModelUI(index, data.modelId);
+        // 이 클라이언트에서 플레이할 수 없는 프리팹이면 기본 캐릭터로 대신 생성한다
+        int modelId = GetPlayableModelNum(data.modelId);
+
+        playersModelNum[index] = modelId;
+        ReplaceRemotePlayerModel(data.playerSession, modelId);
+        UpdatePlayerModelUI(index, modelId);
+    }
+
+    /// <summary>
+    /// 생성할 캐릭터 모델 번호를 확인하는 함수. 범위를 벗어났거나 플레이에 필요한 구성이 없는 프리팹이면 기본 모델 번호를 돌려준다
+    /// (CatPlayer는 Rigidbody, 몸 Collider, grabPoint 연결이 없고, Lizzard(org)는 PlayerController가 없어 생성하면 NRE가 난다)
+    /// </summary>
+    private int GetPlayableModelNum(int modelNum)
+    {
+        if (modelNum < 0 || modelNum >= playerPrefeb.Length)
+        {
+            Debug.LogWarning($"캐릭터 모델 번호 {modelNum}이(가) 범위를 벗어나 기본 캐릭터로 생성합니다");
+            return fallbackModelNum;
+        }
+
+        string missing = GetMissingPlayerParts(playerPrefeb[modelNum]);
+        if (missing != null)
+        {
+            Debug.LogWarning($"캐릭터 모델 {modelNum}({(playerPrefeb[modelNum] != null ? playerPrefeb[modelNum].name : "null")})에 {missing}이(가) 없어 기본 캐릭터로 생성합니다");
+            return fallbackModelNum;
+        }
+
+        return modelNum;
+    }
+
+    /// <summary>
+    /// 플레이어 프리팹에 없는 필수 구성을 돌려주는 함수. 모두 있으면 null
+    /// </summary>
+    private string GetMissingPlayerParts(GameObject prefab)
+    {
+        if (prefab == null) return "프리팹";
+
+        PlayerController controller = prefab.GetComponent<PlayerController>();
+        if (controller == null) return "PlayerController";
+        if (prefab.GetComponent<Player>() == null) return "Player";
+        if (prefab.GetComponent<Rigidbody>() == null) return "Rigidbody";
+        if (controller.grabPoint == null) return "grabPoint 연결";
+
+        bool hasBodyCollider = false;
+        foreach (Collider col in prefab.GetComponentsInChildren<Collider>(true))
+        {
+            if (!col.isTrigger)
+            {
+                hasBodyCollider = true;
+                break;
+            }
+        }
+        if (!hasBodyCollider) return "몸 Collider";
+
+        return null;
     }
 
     // 상대 캐릭터를 받은 모델 번호의 프리팹으로 다시 생성한다. players 딕셔너리의 값만 바뀌므로 다른 처리는 그대로 동작한다
