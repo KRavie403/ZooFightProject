@@ -190,7 +190,8 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | 풀링 | `ObjectPoolingManager.instance`(GameScene): prefab 이름을 키로 쓰고, Inspector 리스트로 `Awake`에서 미리 생성한다 | 이펙트와 아이템만 사용한다 |
 | UI | 씬마다 매니저가 따로 있다(`GameSceneManager`, `MainMenuManager`, `LoadResultUI`/`ResultUI`). 공통 설정은 `SettingsController`(ESC 패널), `GraphicManager`(PlayerPrefs `DisplayMode`/`ResolutionIndex`/`Brightness`, Win32 P/Invoke), `KeyController` | `UIManager`는 대부분 주석 처리되어 있다 |
 | 텍스트 스타일 | `StyledText` → `StyleManager` → `FontStyleData`(SO) | `StyleManager`가 씬에 없다 |
-| 카메라 | `BasicCamera` → `CharacterCamera`/`SpringArmCamera`, 미니맵은 `CameraController`/`CameraMovement`/`MinimapMovement` | Cinemachine 패키지가 설치되어 있다 |
+| 카메라 | `BasicCamera` → `CharacterCamera`/`SpringArmCamera` | Cinemachine 패키지가 설치되어 있다. GameScene의 `Main Camera`(직교, depth -1)와 `Minimap Main Camera`에는 화살표 키·화면 끝 마우스로 움직이는 `CameraMovement`가 붙어 있다 |
+| 미니맵 | GameScene `UI Canvas/MinimapUI`의 `MinimapViewport`: 시작할 때 `Minimap Camera`를 맵 영역(`mapMin`~`mapMax`, 기본 x 0~60.5, z 0~40.5) 중심 위에 고정하고 직교 크기·비율을 맵에 맞춘다. 렌더 텍스처는 맵 이미지(`RawImage`)의 픽셀 크기로 실행 중에 만들고 크기가 바뀔 때만 다시 만든다. 내 캐릭터(`Gamemanager.Inst.currentPlayer`) 위치·방향 마커와, 게임 카메라 화면 네 모서리 광선을 발 높이 평면과 교차시킨 시야 영역을 `MinimapShape`(MaskableGraphic)로 그린다. 예전 시점 상자(`MainRawImage`와 그 오버레이)와 `Minimap Main Camera`는 시작할 때 끈다. 접기·펴기는 `MiinimapUI.ToggleMinimap` | `MinimapMovement`(꺼짐), `CameraSize`·`MinimapController`(씬에 없음)는 쓰이지 않는다 |
 | 로그 | `Utility/Logger.cs`: 에디터와 Development 빌드에서만 호출된다 | `Debug.Log`와 함께 쓰인다 |
 | 스레드 | `Battlehub.Dispatcher`: SDK 콜백을 메인 스레드로 넘긴다 | |
 
