@@ -347,6 +347,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         if (isOwner)
         {
+            UpdateGrabAlign();
             StatusPolling();
             AutoGiveItem();
         }
@@ -650,6 +651,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             return;
         }
 
+
+        // 블록을 잡은 직후 위치와 방향을 맞추는 동안에는 입력으로 움직이지 않는다
+        if (isGrabAligning)
+        {
+            MoveMotionStop();
+            return;
+        }
 
         Vector3 Direction = new Vector3(Axis.x, 0, Axis.y);
         Direction = Vector3.Normalize(Direction);
@@ -1045,20 +1053,169 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     #region 블럭잡기
 
+    // 잡기 시작 판정: 캐릭터 정면과 블록 면을 마주보는 방향의 차이가 이 각도 이내여야 잡는다
+    const float grabFacingAngle = 45.0f;
+    // 잡기 시작 판정: 캐릭터 중심에서 블록 면까지 이 거리 이내여야 잡는다 (GrabPoint 감지 구의 앞쪽 끝)
+    const float grabReach = 0.8f;
+    // 잡은 뒤 블록 면과 캐릭터 콜라이더 사이에 두는 간격
+    const float grabGap = 0.02f;
+    // 잡은 뒤 블록 면 앞으로 위치를 맞추는 시간(초). 방향은 CharacterCamera가 같은 시간 안에 돌려 맞춘다
+    const float grabAlignDuration = 0.1f;
+
+    bool isGrabAligning = false;
+    float grabAlignTimer = 0.0f;
+    Vector3 grabAlignStart;
+    Vector3 grabAlignTarget;
+    bool hasGrabYaw = false;
+    float grabYaw = 0.0f;
+
+    /// <summary>
+    /// 블록을 잡고 있어 몸 방향이 잡은 면에 고정되어 있는지. CharacterCamera가 마우스 좌우 회전 대신 GrabYaw로 돌린다
+    /// </summary>
+    public bool HasGrabYaw => isGrab && hasGrabYaw;
+    public float GrabYaw => grabYaw;
+
     public void Grab()
     {
-        if(grabPoint.GrabableBlock != null)
-        {
-            BlockGrab(grabPoint.GrabableBlock.transform);
-        }
+        if (isGrab) return;
+
+        // 정면으로 마주본 블록 면이 없으면 잡지 않는다 (측면, 비스듬한 접근, 모서리)
+        if (!FindGrabTarget(out BlockObject block, out Vector3 faceNormal)) return;
+
+        block.Grab(this, faceNormal);
+
+        // 블럭교환 중이거나 거미줄로 고정된 블록이면 잡히지 않는다
+        if (!isGrab || grabPoint.curGrabBlock != block) return;
+
+        StartGrabAlign(block, faceNormal);
     }
     public void DeGrab()
     {
+        isGrabAligning = false;
         if (grabPoint.curGrabBlock != null)
         {
             isGrab = false;
             grabPoint.curGrabBlock.DeGrab(this);
         }
+    }
+
+    float GetBodyRadius()
+    {
+        CapsuleCollider body = GetComponent<CapsuleCollider>();
+        if (body == null) return 0.2f;
+        Vector3 scale = transform.lossyScale;
+        return body.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+    }
+
+    /// <summary>
+    /// GrabPoint 감지 구 안의 블록 중, 캐릭터가 정면으로 마주보고 면 폭 안에 서 있는 면을 고르는 함수.
+    /// 블록은 0°/90°로만 배치되므로 면 방향은 월드 ±x, ±z 중 하나다
+    /// </summary>
+    bool FindGrabTarget(out BlockObject target, out Vector3 faceNormal)
+    {
+        target = null;
+        faceNormal = Vector3.zero;
+
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 1e-6f) return false;
+        forward.Normalize();
+
+        // 후보: 감지 구와 겹친 블록 + GrabPoint가 마지막으로 감지한 블록
+        List<BlockObject> candidates = new List<BlockObject>();
+        SphereCollider sensor = grabPoint.GetComponent<SphereCollider>();
+        Vector3 sensorCenter = sensor != null ? sensor.transform.TransformPoint(sensor.center) : grabPoint.transform.position;
+        float sensorRadius = 0.3f;
+        if (sensor != null)
+        {
+            Vector3 s = sensor.transform.lossyScale;
+            sensorRadius = sensor.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+        }
+        foreach (Collider col in Physics.OverlapSphere(sensorCenter, sensorRadius, ~0, QueryTriggerInteraction.Collide))
+        {
+            BlockObject block = col.GetComponentInParent<BlockObject>();
+            if (block != null && !candidates.Contains(block)) candidates.Add(block);
+        }
+        if (grabPoint.GrabableBlock != null && !candidates.Contains(grabPoint.GrabableBlock))
+        {
+            candidates.Add(grabPoint.GrabableBlock);
+        }
+
+        float minFacing = Mathf.Cos(grabFacingAngle * Mathf.Deg2Rad);
+        float bodyRadius = GetBodyRadius();
+        Vector3 pos = transform.position;
+        float bestDist = float.MaxValue;
+        Vector3[] normals = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+
+        foreach (BlockObject block in candidates)
+        {
+            Bounds b = block.GetGrabBounds();
+            foreach (Vector3 n in normals)
+            {
+                // 캐릭터가 이 면을 마주보는지 (정면이 면 안쪽 방향 -n과 45° 이내)
+                if (Vector3.Dot(forward, -n) < minFacing) continue;
+
+                // 면에서 캐릭터 중심까지 거리. 블록 안쪽으로 몸 반지름 이상 들어가 있거나 손이 닿지 않으면 제외
+                float halfDepth = Mathf.Abs(Vector3.Dot(b.extents, n));
+                float dist = Vector3.Dot(pos - b.center, n) - halfDepth;
+                if (dist < -bodyRadius || dist > grabReach) continue;
+
+                // 캐릭터 중심이 면 폭 안에 있어야 한다 (모서리, 옆면 끝에서는 잡지 않는다)
+                Vector3 side = Vector3.Cross(Vector3.up, n);
+                float halfWidth = Mathf.Abs(Vector3.Dot(b.extents, side));
+                if (Mathf.Abs(Vector3.Dot(pos - b.center, side)) > halfWidth) continue;
+
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    target = block;
+                    faceNormal = n;
+                }
+            }
+        }
+
+        return target != null;
+    }
+
+    /// <summary>
+    /// 잡은 면 앞(면 + 몸 반지름 + 간격)으로 위치를, 면을 마주보는 방향으로 몸을 맞추기 시작한다. 좌우 위치와 높이는 그대로 둔다
+    /// </summary>
+    void StartGrabAlign(BlockObject block, Vector3 faceNormal)
+    {
+        Bounds b = block.GetGrabBounds();
+        float halfDepth = Mathf.Abs(Vector3.Dot(b.extents, faceNormal));
+        float targetDist = halfDepth + GetBodyRadius() + grabGap;
+        float curDist = Vector3.Dot(transform.position - b.center, faceNormal);
+
+        grabAlignStart = transform.position;
+        grabAlignTarget = transform.position + faceNormal * (targetDist - curDist);
+        grabAlignTimer = 0.0f;
+        isGrabAligning = true;
+
+        grabYaw = Quaternion.LookRotation(-faceNormal, Vector3.up).eulerAngles.y;
+        hasGrabYaw = true;
+    }
+
+    /// <summary>
+    /// 잡기 정렬 위치 이동. Update에서 실행되므로 같은 프레임의 BlockMove 코루틴보다 먼저 반영되고,
+    /// 입력 이동이 아니므로(ConsumeInputMove false) 블록은 따라 움직이지 않는다
+    /// </summary>
+    void UpdateGrabAlign()
+    {
+        if (!isGrabAligning) return;
+        if (!isGrab)
+        {
+            isGrabAligning = false;
+            return;
+        }
+
+        grabAlignTimer += Time.deltaTime;
+        float t = Mathf.Clamp01(grabAlignTimer / grabAlignDuration);
+        Vector3 next = Vector3.Lerp(grabAlignStart, grabAlignTarget, t);
+        // 높이는 중력과 바닥 충돌에 맡긴다
+        next.y = transform.position.y;
+        transform.position = next;
+
+        if (t >= 1.0f) isGrabAligning = false;
     }
 
     public void BlockGrab(Transform targat)

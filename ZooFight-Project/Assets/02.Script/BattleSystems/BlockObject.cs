@@ -52,6 +52,40 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         return Mathf.Abs(toPlayer.x) >= Mathf.Abs(toPlayer.z) ? Vector3.right : Vector3.forward;
     }
 
+    /// <summary>
+    /// 잡기 판정과 위치 정렬에 쓰는 블록 범위 (이동 충돌 검사와 같은 BoxCollider 기준)
+    /// </summary>
+    public Bounds GetGrabBounds()
+    {
+        BoxCollider col = GetMoveCollider();
+        if (col != null) return col.bounds;
+
+        Collider any = GetComponentInChildren<Collider>();
+        return any != null ? any.bounds : new Bounds(transform.position, Vector3.one);
+    }
+
+    /// <summary>
+    /// 잡은 동안 잡은 플레이어와 이 블록 사이의 충돌만 끄고, 놓으면 되돌리는 함수.
+    /// 블록과 플레이어 간격은 코드로 유지하므로, 몸이 블록에 닿아 물리 겹침 해소로 옆이나 뒤로 튕기지 않게 한다.
+    /// 벽, 다른 블록, 다른 플레이어와의 충돌은 그대로다
+    /// </summary>
+    void SetGrabberCollision(PlayerController player, bool ignore)
+    {
+        if (player == null) return;
+
+        Collider[] blockCols = GetComponentsInChildren<Collider>();
+        Collider[] playerCols = player.GetComponentsInChildren<Collider>();
+        foreach (Collider b in blockCols)
+        {
+            if (b == null || b.isTrigger) continue;
+            foreach (Collider c in playerCols)
+            {
+                if (c == null || c.isTrigger) continue;
+                Physics.IgnoreCollision(b, c, ignore);
+            }
+        }
+    }
+
     // 이동 전 충돌 검사용. 블록은 transform.position으로 옮기므로 물리 엔진이 막아 주지 않는다
     // 검사 상자를 콜라이더보다 이만큼 작게 잡아, 바닥에 닿아 있는 면을 충돌로 보지 않고 벽 앞에서는 이만큼 띄워 멈춘다
     const float castSkin = 0.01f;
@@ -261,6 +295,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
 
     public void Grab(PlayerController player)
     {
+        Grab(player, Vector3.zero);
+    }
+
+    /// <summary>
+    /// faceNormal: 플레이어가 바라보고 잡은 블록 면의 바깥 방향(월드 축). zero이면 플레이어 위치로 축을 정한다
+    /// </summary>
+    public void Grab(PlayerController player, Vector3 faceNormal)
+    {
         // 블럭교환 동작 중 잡기 불가능
         if(isChangeActive)
         {
@@ -281,7 +323,10 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         }
 
         myPlayer = player;
-        grabAxis = SelectGrabAxis(player);
+        grabAxis = faceNormal != Vector3.zero
+            ? (Mathf.Abs(faceNormal.x) >= Mathf.Abs(faceNormal.z) ? Vector3.right : Vector3.forward)
+            : SelectGrabAxis(player);
+        SetGrabberCollision(myPlayer, true);
 
         myPlayer.grabPoint.curGrabBlock = this;
         myPlayer.isGrab = true;
@@ -304,6 +349,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         myPlayer.isGrab = false;
 
         myPlayer.grabPoint.curGrabBlock = null;
+        SetGrabberCollision(myPlayer, false);
 
 
         StopBlockMove();
@@ -386,6 +432,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         {
             myPlayer.isGrab = false;
             myPlayer.grabPoint.curGrabBlock = null;
+            SetGrabberCollision(myPlayer, false);
 
             StopBlockMove();
 

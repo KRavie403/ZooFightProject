@@ -59,6 +59,11 @@ public class CharacterCamera : BasicCamera
     public Vector2 VertiaclAngle = new Vector2(-60.0f, 60.0f); // 상하시야각도 (하향,상향) 최대각도
 
 
+    // 이 카메라가 붙은 캐릭터. 블록을 잡은 동안 몸 방향 고정에 쓴다
+    PlayerController owner = null;
+    // 블록을 잡을 때 몸을 돌리는 속도(도/초). 최대 45°를 약 0.1초에 돌린다
+    const float GrabTurnSpeed = 450.0f;
+
     private void Awake()
     {
 
@@ -74,6 +79,7 @@ public class CharacterCamera : BasicCamera
     void Start()
     {
         myCam = GetComponentInChildren<Camera>();
+        owner = GetComponentInParent<PlayerController>();
         CamTranform = myCam.transform;
         curRot = transform.localRotation.eulerAngles;
         myZoomData.desireDist = myZoomData.curDist = myCam.transform.localPosition.magnitude;
@@ -99,7 +105,15 @@ public class CharacterCamera : BasicCamera
         curRot.x = Mathf.Clamp(curRot.x - 
             (AxisY * CamVerticalRotSpeed * Time.deltaTime)
             , VertiaclAngle.x, VertiaclAngle.y);
-        curRot.y += AxisX * RotSpeed * Time.deltaTime;
+        // 블록을 잡은 동안에는 마우스 좌우로 몸(부모)이 돌지 않고, 잡은 면을 마주보는 방향으로 돌려 맞춘다
+        if (owner != null && owner.HasGrabYaw)
+        {
+            curRot.y = Mathf.MoveTowardsAngle(curRot.y, owner.GrabYaw, GrabTurnSpeed * Time.deltaTime);
+        }
+        else
+        {
+            curRot.y += AxisX * RotSpeed * Time.deltaTime;
+        }
         transform.localRotation = Quaternion.Euler(curRot.x, 0, 0);
 
 
