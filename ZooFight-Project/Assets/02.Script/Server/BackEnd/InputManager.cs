@@ -37,13 +37,11 @@ public class InputManager : MonoBehaviour
 
         // 이동 방향 벡터 생성 (평면에서의 이동)
         Vector3 moveVector = new Vector3(horizontal, 0, vertical).normalized;
-        Debug.Log($"moveVector: {moveVector}");
 
         int keyCode = KeyEventCode.MOVE;  // 이동 키 코드
 
         // 이동 처리 메시지 생성
         KeyMessage moveMsg = new KeyMessage(keyCode, moveVector);
-        Debug.Log($"moveMsg: {moveMsg}");
 
         // 메시지를 네트워크로 전송
         SendKeyMessage(moveMsg);

@@ -81,7 +81,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 1. `OnMatchInGameStart` → `GameSetup` → `OnGameReady`: `SetHostSession()`(SuperGamer가 호스트), `LeaveMatchServer`
 2. 호스트가 `Invoke("ReadyToLoadRoom", 0.5f)`로 `LoadRoomScene` 메시지를 보낸다. 모든 클라이언트가 `ChangeState(Ready)`가 된다.
 3. 호스트가 `Invoke("SendChangeGameScene", 5f)`로 `LoadGameScene` 메시지를 보낸다. → `ChangeState(Start)` → `Gamemanager.ChangeScene("GameScene")`
-4. `WorldManager.Start` → `InitializeGame` → `SetPlayerInfo`: 세션마다 `playerPrefeb[modelNum]`을 생성한다. 상대 모델은 아직 모르므로 우선 내 모델(`BackendGameData...character`)로 생성하고, 각 클라이언트는 **자기 세션의** `PlayerModelIdMessage`만 보낸다(생성 직후와 `GameStart` 수신 시 2회). 받은 쪽은 송신자와 세션이 같은지, 모델 번호가 범위 안인지 확인한 뒤 상대 캐릭터를 그 모델로 다시 생성해 `players[session]`을 바꾸고(`ReplaceRemotePlayerModel`) 프로필 UI를 갱신한다.
+4. `WorldManager.Start` → `InitializeGame` → `SetPlayerInfo`: 세션마다 `playerPrefeb[modelNum]`을 생성한다. 상대 모델은 아직 모르므로 우선 내 모델(`BackendGameData...character`)로 생성하고(플레이에 필요한 구성이 없는 프리팹이면 `GetPlayableModelNum`이 0번 `BasicPlayer`로 바꾸고, 보내는 모델 번호도 0이 된다), 각 클라이언트는 **자기 세션의** `PlayerModelIdMessage`만 보낸다(생성 직후와 `GameStart` 수신 시 2회). 받은 쪽은 송신자와 세션이 같은지, 모델 번호가 범위 안인지 확인하고, 구성이 없는 프리팹이면 0번으로 바꾼 뒤 상대 캐릭터를 그 모델로 다시 생성해 `players[session]`을 바꾸고(`ReplaceRemotePlayerModel`) 프로필 UI를 갱신한다.
 5. 호스트가 `mapId`를 정해 `MapIdMessage`를 보낸다(현재 5로 고정). → `BlockManager.ProcessMapData` → `PlaceBlocks`
 6. `GameSceneManager`가 10초 후 호스트에서 `StartCount()`를 시작한다. → `GameStart` 메시지 → `ChangeState(InGame)`
 7. 호스트의 `GameTimer` 코루틴(90초)이 진행된다. 끝나면 `GameTimeOverMessage`를 보내고, 호스트가 받아 `SendGameEndOrder`를 호출한다. 승리 팀이 없으므로(`VictoryTeam = NotSetting`) 팀전 결과는 무승부다.
@@ -172,7 +172,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 6-5. 퍼즐과 맵 (`PuzzleSystem/`, `BattleSystems/`)
 - `MapManager.LoadMapData(i)`: `Resources/MapData/Map{i}.json`을 `JsonUtility`로 읽는다. 형식은 `{"blocks":[{blockNum,type,x,y,z}]}`이고, type 0은 Red 팀 블록, 1은 Blue 팀 블록이다. `PlaceBlocks`는 팀 블록도 `redBlock`/`blueBlock`(`Gift_Box_R`/`Gift_Box_B`, `BlockObject.myTeam` 설정됨)으로 생성한다. 일반 블록 프리팹의 `myTeam`은 `AllTarget`이다.
 - `BlockManager`: `MapIdMessage`를 받아 블록 프리팹을 배치한다. 블록은 `Instantiate`로 생성한다. 생성은 코루틴(`PlaceBlocks`)으로 프레임당 시간 예산(`placeBudgetMs`, 기본 4ms) 안에서 나눠 하고, 끝나면 `IsMapReady`를 true로 바꾸고 `OnMapReady`를 호출한다. 지금은 이 이벤트를 기다리는 곳이 없다(시작 카운트가 매칭 대기 10초 뒤에 시작되어 그 전에 생성이 끝난다고 본다). 측정용 `ProfilerMarker`(`BlockManager.ProcessMapData`/`LoadMapData`/`PlaceBlocks`/`PlaceBlocks.Instantiate`)가 있다.
-- `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다.
+- `BlockObject` / `TeamBlock`: 잡기와 이동이 가능한 블록. `GrabPoint`가 감지한다. 잡은 동안 `BlockMove` 코루틴이 매 프레임, 그 프레임에 입력 이동(`PlayerController.BasicMove`, `ConsumeInputMove`)이 있었을 때만 플레이어의 실제 위치 변화 중 블록 진행 방향(`DistSelect`의 월드 4방향) 성분만큼 블록을 옮긴다. 이동은 `transform.position`을 직접 바꾼다.
 - `VictoryDecision`: 팀 블록이 골대에 들어오면 승리로 판정한다.
 - 맵 크기 60x40과 팀 블록 좌표 (20.5, 10.5) / (40.5, 10.5)가 `CharacterPlacement`, `SpawnItem`, JSON에 중복으로 하드코딩되어 있다.
 
