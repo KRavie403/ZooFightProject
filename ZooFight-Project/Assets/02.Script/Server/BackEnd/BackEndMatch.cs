@@ -242,9 +242,18 @@ public partial class BackEndMatchManager : MonoBehaviour
 
         if (!Backend.Match.JoinGameServer(args.RoomInfo.m_inGameServerEndPoint.m_address, args.RoomInfo.m_inGameServerEndPoint.m_port, false, out errorInfo))
         {
-            isServerConnected = true;
+            // 접속에 실패했으므로 연결되지 않은 상태로 둔다
+            isServerConnected = false;
             var debugLog = string.Format(FAIL_ACCESS_INGAME, errorInfo.ToString(), string.Empty);
             Debug.Log(debugLog);
+
+            // 인게임 접속 상태와 룸 토큰을 설정하지 않고, 매칭 화면을 처음 상태로 되돌려 다시 매칭할 수 있게 한다
+            MainMenuManager mainMenu = MainMenuManager.GetInstance();
+            if (mainMenu != null)
+            {
+                mainMenu.MatchFailCallback();
+            }
+            return;
         }
         // 인자값에서 인게임 룸토큰을 저장해두어야 한다.
         // 인게임 서버에서 룸에 접속할 때 필요
