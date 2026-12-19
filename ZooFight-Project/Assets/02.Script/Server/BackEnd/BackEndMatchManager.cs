@@ -97,9 +97,17 @@ public partial class BackEndMatchManager : MonoBehaviour
         Gamemanager.OnGameReconnect += OnGameReconnect;
         // 핸들러 설정
         Debug.Log("BackEndMatchManager 스크립트");
-        MatchMakingHandler();
-        GameHandler();
-        ExceptionHandler();
+        if (IsOfflineMode)
+        {
+            // 싱글 테스트 모드: 서버를 초기화하지 않아 Backend.Match가 없으므로 서버 핸들러를 등록하지 않는다
+            Debug.Log("싱글 테스트 모드: 서버 핸들러 등록 생략");
+        }
+        else
+        {
+            MatchMakingHandler();
+            GameHandler();
+            ExceptionHandler();
+        }
 
         if (pollRoutine == null)
             pollRoutine = StartCoroutine(PollingCoroutine());
@@ -109,9 +117,17 @@ public partial class BackEndMatchManager : MonoBehaviour
     {
         while (true)
         {
-            if (isConnectInGameServer || isConnectMatchServer)
+            if (isConnectInGameServer || isConnectMatchServer || IsOfflineMode)
             {
-                Backend.Match.Poll();
+                if (IsOfflineMode)
+                {
+                    // 싱글 테스트 모드: 서버 대신 되돌려 둔 인게임 메시지를 처리한다
+                    FlushOfflineRelay();
+                }
+                else
+                {
+                    Backend.Match.Poll();
+                }
 
                 if (localQueue != null)
                 {
@@ -134,7 +150,7 @@ public partial class BackEndMatchManager : MonoBehaviour
 
     public bool IsMySessionId(SessionId session)
     {
-        return Backend.Match.GetMySessionId() == session;
+        return GetMySessionId() == session;
     }
 
     public string GetNickNameBySessionId(SessionId session)
@@ -459,32 +475,7 @@ public partial class BackEndMatchManager : MonoBehaviour
 
         Backend.Match.OnMatchRelay += (args) =>
         {
-            // 각 클라이언트들이 서버를 통해 주고받은 패킷들
-            // 서버는 단순 브로드캐스팅만 지원 (서버에서 어떠한 연산도 수행하지 않음)
-
-            // 게임 사전 설정
-            if (PrevGameMessage(args.BinaryUserData) == true)
-            {
-                // 게임 사전 설정을 진행하였으면 바로 리턴
-                return;
-            }
-
-            if (WorldManager.Inst == null)
-            {
-                // 월드 매니저가 존재하지 않으면 바로 리턴
-                Logger.Log($"!!Worldmanager 존재 x");
-                return;
-            }
-
-            if (BlockManager.instance == null)
-            {
-                Logger.Log($"!!BlockManager 존재 x");
-                // 블록 매니저가 존재하지 않으면 바로 리턴
-                return;
-            }
-
-            WorldManager.Inst.OnRecieve(args);
-            BlockManager.instance.OnRecieve(args);
+            HandleMatchRelay(args);
         };
 
         Backend.Match.OnMatchChat += (args) =>
@@ -815,6 +806,36 @@ public partial class BackEndMatchManager : MonoBehaviour
             Debug.Log("매칭카드 리스트 불러오기 성공 : " + matchInfos.Count);
             func(true, string.Empty);
         });
+    }
+
+    // 각 클라이언트들이 서버를 통해 주고받은 패킷들
+    // 서버는 단순 브로드캐스팅만 지원 (서버에서 어떠한 연산도 수행하지 않음)
+    // 싱글 테스트 모드에서는 FlushOfflineRelay가 같은 경로로 호출한다
+    private void HandleMatchRelay(MatchRelayEventArgs args)
+    {
+        // 게임 사전 설정
+        if (PrevGameMessage(args.BinaryUserData) == true)
+        {
+            // 게임 사전 설정을 진행하였으면 바로 리턴
+            return;
+        }
+
+        if (WorldManager.Inst == null)
+        {
+            // 월드 매니저가 존재하지 않으면 바로 리턴
+            Logger.Log($"!!Worldmanager 존재 x");
+            return;
+        }
+
+        if (BlockManager.instance == null)
+        {
+            Logger.Log($"!!BlockManager 존재 x");
+            // 블록 매니저가 존재하지 않으면 바로 리턴
+            return;
+        }
+
+        WorldManager.Inst.OnRecieve(args);
+        BlockManager.instance.OnRecieve(args);
     }
 
     public void AddMsgToLocalQueue(KeyMessage message)

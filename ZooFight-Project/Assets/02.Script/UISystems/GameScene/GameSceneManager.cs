@@ -194,6 +194,12 @@ public class GameSceneManager : MonoBehaviour
 
     private async UniTask ToggleImagesAsync()
     {
+        if (BackEndMatchManager.GetInstance().IsOfflineMode)
+        {
+            StartOfflineGameImmediately();
+            return;
+        }
+
         matchingImage.SetActive(true);
 
         await UniTask.Delay(TimeSpan.FromSeconds(10), DelayType.Realtime);
@@ -205,6 +211,18 @@ public class GameSceneManager : MonoBehaviour
             Logger.Log("host 뭐가 문제지");
             StartCoroutine(WorldManager.Inst.StartCount());
         }
+    }
+
+    // 개발용 싱글 테스트: 매칭 대기 이미지(10초)와 시작 카운트다운(10초)을 건너뛴다
+    // WorldManager.StartCount의 마지막 단계(카운트 0, 게임 시작 메시지, 타이머)만 같은 순서로 보낸다
+    private void StartOfflineGameImmediately()
+    {
+        matchingImage.SetActive(false);
+
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        match.SendDataToInGame<StartCountMessage>(new StartCountMessage(0));
+        match.SendDataToInGame<GameStartMessage>(new GameStartMessage());
+        StartCoroutine(WorldManager.Inst.GameTimer());
     }
 
     public void SetStartCount(int time, bool isEnable = true)

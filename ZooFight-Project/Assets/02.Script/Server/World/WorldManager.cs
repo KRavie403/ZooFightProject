@@ -748,7 +748,7 @@ public class WorldManager : MonoBehaviour
 
     private void ProcessPlayerData(C_MovementData data)
     {
-        if (data.playerId == Backend.Match.GetMySessionId())
+        if (data.playerId == BackEndMatchManager.GetInstance().GetMySessionId())
             return;
 
         PlayerController controller = GetRemoteController(data.playerId);
@@ -819,7 +819,7 @@ public class WorldManager : MonoBehaviour
     private void ProcessBlockPosition(SessionId from, int blockId, Vector3 pos, bool isStop)
     {
         // 자기 자신이 보낸 메시지는 무시 (호스트는 자기 메시지도 받는다)
-        if (from == Backend.Match.GetMySessionId()) return;
+        if (from == BackEndMatchManager.GetInstance().GetMySessionId()) return;
 
         // 다른 클라이언트가 보낸 값이므로 블록 존재 여부를 확인한 뒤 사용
         if (BlockManager.instance == null) return;
@@ -868,7 +868,7 @@ public class WorldManager : MonoBehaviour
     private void ProcessPlayerData(PlayerModelIdMessage data)
     {
         // 내 캐릭터는 이미 내 모델로 생성했다 (호스트는 자기 메시지도 받는다)
-        if (data.playerSession == Backend.Match.GetMySessionId()) return;
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId()) return;
 
         // 다른 클라이언트가 보낸 값이므로 세션과 모델 번호를 확인한다
         if (playerSessionId == null || !playerSessionId.TryGetValue(data.playerSession, out int index)) return;
@@ -977,8 +977,8 @@ public class WorldManager : MonoBehaviour
     // 플레이어 아이템 생성
     private void ProcessPlayerData(GetItem data)
     {
-        Logger.Log($"Item Test (생성) / dataPlayerID: {data.playerSession}, thisPlayerId:{Backend.Match.GetMySessionId()}");
-        if (data.playerSession == Backend.Match.GetMySessionId())
+        Logger.Log($"Item Test (생성) / dataPlayerID: {data.playerSession}, thisPlayerId:{BackEndMatchManager.GetInstance().GetMySessionId()}");
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
             return;
 
         Logger.Log($"Item Test / 여기?");
@@ -995,8 +995,8 @@ public class WorldManager : MonoBehaviour
     // 플레이어 아이템 준비
     private void ProcessPlayerData(ItemReady data)
     {
-        Logger.Log($"Item Test (준비) / dataPlayerID: {data.playerSession}, thisPlayerId:{Backend.Match.GetMySessionId()}");
-        if (data.playerSession == Backend.Match.GetMySessionId())
+        Logger.Log($"Item Test (준비) / dataPlayerID: {data.playerSession}, thisPlayerId:{BackEndMatchManager.GetInstance().GetMySessionId()}");
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
             return;
         PlayerController controller = GetRemoteController(data.playerSession);
         if (controller == null)
@@ -1010,8 +1010,8 @@ public class WorldManager : MonoBehaviour
     // 플레이어 아이템 사용
     private void ProcessPlayerData(ImmediateUseItem data)
     {
-        Logger.Log($"Item Test (사용) / dataPlayerID: {data.playerSession}, thisPlayerId:{Backend.Match.GetMySessionId()}");
-        if (data.playerSession == Backend.Match.GetMySessionId())
+        Logger.Log($"Item Test (사용) / dataPlayerID: {data.playerSession}, thisPlayerId:{BackEndMatchManager.GetInstance().GetMySessionId()}");
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
             return;
         PlayerController controller = GetRemoteController(data.playerSession);
         if (controller == null)

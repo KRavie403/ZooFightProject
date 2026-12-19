@@ -126,12 +126,24 @@ public partial class BackEndMatchManager : MonoBehaviour
     public void LeaveInGameRoom()
     {
         isConnectInGameServer = false;
+        if (IsOfflineMode)
+        {
+            // 싱글 테스트 모드: 접속한 인게임 서버가 없다
+            Logger.Log("싱글 테스트 모드: LeaveGameServer 생략");
+            return;
+        }
         Backend.Match.LeaveGameServer();
     }
 
     public async UniTask MatchEnd()
     {
         Logger.Log("게임 종료 중");
+        if (IsOfflineMode)
+        {
+            // 싱글 테스트 모드: 결과를 서버에 올리지 않는다 (성공으로 처리하지 않고 여기서 멈춘다)
+            Logger.LogWarning("싱글 테스트 모드: 서버 결과 업로드(MatchEnd)를 하지 않습니다.");
+            return;
+        }
         Backend.Match.MatchEnd(matchGameResult);
 
         // 바로 씬 전환하지 말고, 서버에서 게임 종료 반영됐는지 확인
@@ -353,6 +365,12 @@ public partial class BackEndMatchManager : MonoBehaviour
     public void SendDataToInGame<T>(T msg)
     {
         var byteArray = DataParser.DataToJsonData<T>(msg);
+        if (IsOfflineMode)
+        {
+            // 싱글 테스트 모드: 서버로 보내지 않고, 서버가 보낸 사람에게도 되돌려 주는 것처럼 로컬 수신 경로로 넣는다
+            EnqueueOfflineRelay(byteArray);
+            return;
+        }
         Backend.Match.SendDataToInGameRoom(byteArray);
     }
 

@@ -390,14 +390,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     void SendBlockMove(Vector3 dir)
     {
         Protocol.BlockMoveMessage msg = new Protocol.BlockMoveMessage(
-            BackEnd.Backend.Match.GetMySessionId(), BlockId, transform.position, dir);
+            BackEndMatchManager.GetInstance().GetMySessionId(), BlockId, transform.position, dir);
         BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockMoveMessage>(msg);
     }
 
     void SendBlockStop()
     {
         Protocol.BlockNoMove msg = new Protocol.BlockNoMove(
-            BackEnd.Backend.Match.GetMySessionId(), BlockId, transform.position);
+            BackEndMatchManager.GetInstance().GetMySessionId(), BlockId, transform.position);
         BackEndMatchManager.GetInstance().SendDataToInGame<Protocol.BlockNoMove>(msg);
     }
 

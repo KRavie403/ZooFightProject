@@ -8,11 +8,18 @@ public class CameraMovement : MonoBehaviour
     public float moveSpeed = 10f;
     private float boundary = 20f;
 
-    // 정사각형의 테두리 정보
+    // 정사각형의 테두리 정보 (직교 카메라가 아니면 이 값으로 카메라 위치를 제한한다)
     public float boundaryXMin = 13.7f;
     public float boundaryXMax = 46.3f;
     public float boundaryZMin = 6.0f;
     public float boundaryZMax = 33.2f;
+
+    Camera cam;
+
+    private void Awake()
+    {
+        cam = GetComponent<Camera>();
+    }
 
     private void Update()
     {
@@ -37,11 +44,7 @@ public class CameraMovement : MonoBehaviour
             transform.Translate(Vector3.up * moveSpeed * 0.8f * Time.deltaTime);
 
         // 경계값을 넘어가지 않도록 제한
-        transform.position = new Vector3(
-            Mathf.Clamp(transform.position.x, boundaryXMin, boundaryXMax),
-            transform.position.y,
-            Mathf.Clamp(transform.position.z, boundaryZMin, boundaryZMax)
-        );
+        ClampPosition();
     }
 
     private void HandleKeyboardInput()
@@ -50,43 +53,46 @@ public class CameraMovement : MonoBehaviour
         float horizontal = 0;
         float vertical = 0;
 
-        // 화살표 키 입력
-        if (Input.GetKey(KeyCode.LeftArrow))
+        // 방향키 또는 W/A/S/D 입력
+        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A))
             horizontal -= 1;
-        if (Input.GetKey(KeyCode.RightArrow))
+        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D))
             horizontal += 1;
-        if (Input.GetKey(KeyCode.UpArrow))
+        if (Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W))
             vertical += 1;
-        if (Input.GetKey(KeyCode.DownArrow))
+        if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S))
             vertical -= 1;
-
-        // WASD 키 입력
-        //if (Input.GetKey(KeyCode.A))
-        //{
-        //    horizontal -= 1;
-        //}
-        //if (Input.GetKey(KeyCode.D))
-        //{
-        //    horizontal += 1;
-        //}
-
-        //if (Input.GetKey(KeyCode.W))
-        //{
-        //    vertical += 1;
-        //}
-        //if (Input.GetKey(KeyCode.S))
-        //{
-        //    vertical -= 1;
-        //}
 
         Vector3 moveDirection = new Vector3(horizontal, vertical, 0).normalized;
         transform.Translate(moveDirection * moveSpeed * Time.deltaTime);
 
         // 경계값을 넘어가지 않도록 제한
-        transform.position = new Vector3(
-            Mathf.Clamp(transform.position.x, boundaryXMin, boundaryXMax),
-            transform.position.y,
-            Mathf.Clamp(transform.position.z, boundaryZMin, boundaryZMax)
-        );
+        ClampPosition();
+    }
+
+    // 직교 카메라는 화면 가장자리가 MapArea(테두리 바깥 끝)에 닿는 곳까지만 움직인다 (화면 비율이 바뀌어도 같다)
+    void ClampPosition()
+    {
+        Vector3 pos = transform.position;
+        if (cam != null && cam.orthographic)
+        {
+            float halfZ = cam.orthographicSize;
+            float halfX = halfZ * cam.aspect;
+            pos.x = ClampCenter(pos.x, MapArea.Min.x + halfX, MapArea.Max.x - halfX);
+            pos.z = ClampCenter(pos.z, MapArea.Min.y + halfZ, MapArea.Max.y - halfZ);
+        }
+        else
+        {
+            pos.x = Mathf.Clamp(pos.x, boundaryXMin, boundaryXMax);
+            pos.z = Mathf.Clamp(pos.z, boundaryZMin, boundaryZMax);
+        }
+        transform.position = pos;
+    }
+
+    // 화면이 영역보다 크면 영역 가운데에 둔다
+    static float ClampCenter(float value, float min, float max)
+    {
+        if (min > max) return (min + max) * 0.5f;
+        return Mathf.Clamp(value, min, max);
     }
 }

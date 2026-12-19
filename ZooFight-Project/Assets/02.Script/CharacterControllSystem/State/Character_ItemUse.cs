@@ -43,7 +43,7 @@ public class Character_ItemUse : BaseState
         
         if (item != null)
         {
-            var sessionId = Backend.Match.GetMySessionId();
+            var sessionId = BackEndMatchManager.GetInstance().GetMySessionId();
             var teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
 
             ItemData message = new ItemData(item.myObjectId);

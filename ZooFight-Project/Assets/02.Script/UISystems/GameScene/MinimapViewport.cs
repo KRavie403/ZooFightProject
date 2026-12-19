@@ -3,6 +3,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 고정형 미니맵. 맵 전체를 위에서 내려다본 이미지 위에 내 캐릭터의 위치·방향과 게임 카메라의 시야 범위를 표시한다.
+/// - 시야 안은 원래 밝기, 시야 밖은 어둡게 그린다
 /// - minimapCamera는 맵 영역(mapMin~mapMax)에 맞춰 한 번 배치하고 이후 움직이지 않는다
 /// - 렌더 텍스처는 미니맵 이미지의 실제 픽셀 크기에 맞춰 만들고, 크기가 바뀔 때만 다시 만든다
 /// - 마커와 시야는 월드 좌표 → 맵 영역 기준 0~1 → 미니맵 이미지 로컬 좌표 한 경로로만 변환한다
@@ -16,15 +17,17 @@ public class MinimapViewport : MonoBehaviour
     public RectTransform minimapRect;  // 미니맵 표시 영역(Mask) RectTransform
 
     [Header("Map Area (World XZ)")]
-    // 플레이 가능 영역. 기본값은 맵 데이터(Resources/MapData/Map1~5) 블록 범위 x 0.5~60, z 0.5~40에 블록 반 칸을 더한 값
-    [SerializeField] private Vector2 mapMin = new Vector2(0.0f, 0.0f);
-    [SerializeField] private Vector2 mapMax = new Vector2(60.5f, 40.5f);
+    // 미니맵에 담을 영역. 기본값은 지시자 시점 카메라가 갈 수 있는 영역(MapArea: 플레이 영역과 둘레 테두리)과 같다
+    [SerializeField] private Vector2 mapMin = MapArea.Min;
+    [SerializeField] private Vector2 mapMax = MapArea.Max;
 
     [Header("Display")]
     [SerializeField] private RawImage mapImage;     // 비어 있으면 minimapCamera의 텍스처를 표시하는 RawImage를 찾는다
     [SerializeField] private Color markerColor = new Color(1.0f, 0.85f, 0.2f, 1.0f);
     [SerializeField] private Color viewColor = new Color(1.0f, 1.0f, 1.0f, 0.25f);
     [SerializeField] private float markerSize = 14.0f;  // 미니맵 이미지 기준 크기
+    // 시야 밖 맵의 밝기. 예전 오버레이(검정 72%)와 같은 정도로 어둡게 한다
+    [SerializeField] private Color outsideViewTint = new Color(0.28f, 0.28f, 0.28f, 1.0f);
 
     RectTransform mapImageRect;
     RenderTexture minimapTexture;
@@ -35,6 +38,8 @@ public class MinimapViewport : MonoBehaviour
 
     MinimapShape viewShape;
     MinimapShape markerShape;
+    RawImage viewBrightImage;   // 시야 모양(Mask) 안에만 원래 밝기로 그리는 맵 이미지
+    Color mapImageColor;        // 맵 이미지의 원래 색 (시야가 없을 때 되돌린다)
     readonly Vector2[] viewPoints = new Vector2[4];
     readonly Vector2[] markerPoints = new Vector2[3];
     static readonly Vector2[] viewportCorners =
@@ -46,7 +51,21 @@ public class MinimapViewport : MonoBehaviour
     PlayerController trackedPlayer;
     Camera trackedCamera;
 
+    // 시야를 대신 그릴 카메라 (null이면 내 캐릭터 카메라). 개발용 싱글 테스트의 지시자 시점에서 Main Camera를 넣는다
+    Camera viewCameraOverride;
+
+    public void SetViewCamera(Camera viewCamera)
+    {
+        viewCameraOverride = viewCamera;
+    }
+
     bool isReady = false;
+
+    // MiinimapUI.Start가 접기·펴기 위치를 저장하기 전에 창 너비를 맵 비율에 맞춘다
+    private void Awake()
+    {
+        FitPanelToMap();
+    }
 
     private void Start()
     {
@@ -63,6 +82,7 @@ public class MinimapViewport : MonoBehaviour
             return;
         }
         mapImageRect = mapImage.rectTransform;
+        mapImageColor = mapImage.color;
         rootCanvas = mapImage.canvas != null ? mapImage.canvas.rootCanvas : null;
 
         DisableLegacyViewport();
@@ -183,6 +203,7 @@ public class MinimapViewport : MonoBehaviour
 
         minimapCamera.targetTexture = minimapTexture;
         mapImage.texture = minimapTexture;
+        if (viewBrightImage != null) viewBrightImage.texture = minimapTexture;
     }
 
     void ReleaseTexture()
@@ -198,6 +219,37 @@ public class MinimapViewport : MonoBehaviour
         minimapTexture = null;
     }
 
+    // 미니맵 창(Mask와 그 부모 패널)의 너비를 맵 비율에 맞춰, 맵 이미지 양옆에 빈 공간이 생기지 않게 한다
+    // 높이와 왼쪽 끝은 그대로 두고, 패널과 너비가 고정된 자식(Mask, 접기 바)을 같은 양만큼 줄이거나 늘린다
+    void FitPanelToMap()
+    {
+        if (minimapRect == null) return;
+        RectTransform panel = minimapRect.parent as RectTransform;
+        if (panel == null) return;
+
+        Vector2 size = MapSize;
+        float targetWidth = minimapRect.rect.height * (size.x / size.y);
+        float delta = targetWidth - minimapRect.rect.width;
+        if (Mathf.Abs(delta) < 0.5f) return;
+
+        // 패널의 부모 크기는 그대로이므로 피벗 기준으로만 옮긴다
+        ResizeWidthKeepLeft(panel, delta, 0.0f);
+        foreach (Transform child in panel)
+        {
+            RectTransform childRt = child as RectTransform;
+            // 가로로 늘어나는(stretch) 자식은 패널을 따라가므로 건드리지 않는다
+            if (childRt == null || !Mathf.Approximately(childRt.anchorMin.x, childRt.anchorMax.x)) continue;
+            // 자식은 부모(패널)도 같이 줄었으므로 앵커 위치 이동분을 빼 준다
+            ResizeWidthKeepLeft(childRt, delta, childRt.anchorMin.x);
+        }
+    }
+
+    static void ResizeWidthKeepLeft(RectTransform rt, float delta, float parentAnchorShift)
+    {
+        rt.sizeDelta = new Vector2(rt.sizeDelta.x + delta, rt.sizeDelta.y);
+        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x + delta * (rt.pivot.x - parentAnchorShift), rt.anchoredPosition.y);
+    }
+
     Vector2 MapSize => new Vector2(Mathf.Max(0.01f, mapMax.x - mapMin.x), Mathf.Max(0.01f, mapMax.y - mapMin.y));
 
     #endregion
@@ -210,6 +262,24 @@ public class MinimapViewport : MonoBehaviour
         viewShape = CreateShape("MinimapView", viewColor);
         markerShape = CreateShape("MinimapPlayerMarker", markerColor);
 
+        // 시야 모양을 Mask로 써서, 그 안에만 같은 맵 텍스처를 원래 밝기로 한 번 더 그린다 (시야 밖은 mapImage를 어둡게 한다)
+        Mask viewMask = viewShape.gameObject.AddComponent<Mask>();
+        viewMask.showMaskGraphic = false;
+        GameObject brightGo = new GameObject("MinimapViewBright", typeof(RectTransform), typeof(CanvasRenderer));
+        brightGo.layer = mapImage.gameObject.layer;
+        RectTransform brightRt = (RectTransform)brightGo.transform;
+        brightRt.SetParent(viewShape.rectTransform, false);
+        brightRt.anchorMin = new Vector2(0.0f, 0.0f);
+        brightRt.anchorMax = new Vector2(1.0f, 1.0f);
+        brightRt.pivot = new Vector2(0.5f, 0.5f);
+        brightRt.anchoredPosition = Vector2.zero;
+        brightRt.sizeDelta = Vector2.zero;
+        viewBrightImage = brightGo.AddComponent<RawImage>();
+        viewBrightImage.texture = mapImage.texture;
+        viewBrightImage.uvRect = mapImage.uvRect;
+        viewBrightImage.color = mapImageColor;
+        viewBrightImage.raycastTarget = false;
+
         // 마커는 위쪽(+y)을 향한 삼각형. 회전은 RectTransform으로 준다
         float h = markerSize * 0.5f;
         markerPoints[0] = new Vector2(0.0f, h);
@@ -220,7 +290,7 @@ public class MinimapViewport : MonoBehaviour
 
     MinimapShape CreateShape(string objName, Color shapeColor)
     {
-        GameObject go = new GameObject(objName, typeof(RectTransform));
+        GameObject go = new GameObject(objName, typeof(RectTransform), typeof(CanvasRenderer));
         go.layer = mapImage.gameObject.layer;
         RectTransform rt = (RectTransform)go.transform;
         rt.SetParent(mapImageRect, false);
@@ -270,12 +340,14 @@ public class MinimapViewport : MonoBehaviour
     // 게임 카메라 화면 네 모서리의 광선을 캐릭터 발 높이 평면과 교차시켜, 실제 화면에 담기는 바닥 영역을 그린다
     void UpdateViewShape(float groundY)
     {
-        if (trackedCamera == null || !trackedCamera.isActiveAndEnabled)
+        // 시야를 그릴 카메라: 지정한 카메라가 있으면 그 카메라, 없으면 내 캐릭터 카메라
+        Camera viewCamera = viewCameraOverride != null ? viewCameraOverride : trackedCamera;
+        if (viewCamera == null || !viewCamera.isActiveAndEnabled)
         {
-            viewShape.gameObject.SetActive(false);
+            SetViewActive(false);
             return;
         }
-        viewShape.gameObject.SetActive(true);
+        SetViewActive(true);
 
         Vector2 size = MapSize;
         // 지평선 위를 보는 모서리는 바닥과 만나지 않으므로 맵 대각선 거리에서 자른다 (밖으로 나간 부분은 Mask가 자른다)
@@ -283,7 +355,7 @@ public class MinimapViewport : MonoBehaviour
 
         for (int i = 0; i < 4; i++)
         {
-            Ray ray = trackedCamera.ViewportPointToRay(new Vector3(viewportCorners[i].x, viewportCorners[i].y, 0.0f));
+            Ray ray = viewCamera.ViewportPointToRay(new Vector3(viewportCorners[i].x, viewportCorners[i].y, 0.0f));
             Vector3 hitPoint;
             float t = ray.direction.y < -0.0001f ? (groundY - ray.origin.y) / ray.direction.y : -1.0f;
             if (t > 0.0f && t < maxDist)
@@ -295,7 +367,7 @@ public class MinimapViewport : MonoBehaviour
                 Vector3 flat = new Vector3(ray.direction.x, 0.0f, ray.direction.z);
                 if (flat.sqrMagnitude < 0.0001f)
                 {
-                    flat = new Vector3(trackedCamera.transform.forward.x, 0.0f, trackedCamera.transform.forward.z);
+                    flat = new Vector3(viewCamera.transform.forward.x, 0.0f, viewCamera.transform.forward.z);
                 }
                 hitPoint = ray.origin + flat.normalized * maxDist;
             }
@@ -308,7 +380,15 @@ public class MinimapViewport : MonoBehaviour
     void SetOverlayActive(bool active)
     {
         if (markerShape.gameObject.activeSelf != active) markerShape.gameObject.SetActive(active);
-        if (!active && viewShape.gameObject.activeSelf) viewShape.gameObject.SetActive(false);
+        if (!active) SetViewActive(false);
+    }
+
+    // 시야가 보일 때만 맵을 어둡게 한다. 시야가 없으면(캐릭터 생성 전 등) 맵 전체를 원래 밝기로 둔다
+    void SetViewActive(bool active)
+    {
+        if (viewShape.gameObject.activeSelf != active) viewShape.gameObject.SetActive(active);
+        Color tint = active ? mapImageColor * outsideViewTint : mapImageColor;
+        if (mapImage.color != tint) mapImage.color = tint;
     }
 
     /// <summary>
