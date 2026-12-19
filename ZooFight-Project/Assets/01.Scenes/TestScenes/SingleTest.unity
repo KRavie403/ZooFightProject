@@ -153,6 +153,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   gameSceneName: GameScene
+  skillIcons:
+  - {fileID: 11400000, guid: 5448a90227efee148bbe77f076e2a320, type: 2}
+  - {fileID: 11400000, guid: 01e389564b7d24148981da2b6dcd5be9, type: 2}
+  - {fileID: 11400000, guid: 1f86c14a68004ed4ca264b928947c5b3, type: 2}
+  - {fileID: 11400000, guid: 51f0fc98c5841e84482dde0eff769a22, type: 2}
+  - {fileID: 11400000, guid: 796a245a9ff0e504e8625d1fed608af1, type: 2}
+  - {fileID: 11400000, guid: aa99c3cb2f9e1284280f376977848a90, type: 2}
+  - {fileID: 11400000, guid: f6f5830481708aa4a93860547b795ed1, type: 2}
+  - {fileID: 11400000, guid: 01091472cb07480428e4cb7c5f5eea81, type: 2}
+  - {fileID: 11400000, guid: a86ddec3ce1a10e44adea89a0da7dc27, type: 2}
+  - {fileID: 11400000, guid: 91d58a44f7d78ea4aa8d0d92ee45ecb5, type: 2}
+  - {fileID: 11400000, guid: db2c3c19884bfff49bcf0644befef9dd, type: 2}
+  - {fileID: 11400000, guid: 594ac34adf53c6a40a771c91ba7d9615, type: 2}
 --- !u!4 &2034950845
 Transform:
   m_ObjectHideFlags: 0

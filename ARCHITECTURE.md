@@ -215,7 +215,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 싱글 테스트 (`SingleTest`)
 
 - 사용법: 에디터에서 `01.Scenes/TestScenes/SingleTest`를 열고 Play. LoginScene과 서버 초기화, 로그인, 매치메이킹을 거치지 않는다.
-- `SingleTestLauncher`가 `Gamemanager`(LoginScene과 같은 값)와 `BackEndMatchManager`(+ `SingleTestRoleSwitcher`)를 만들고 `StartOfflineMatch()`를 호출한 뒤 `GameScene`을 연다.
+- `SingleTestLauncher`가 `Gamemanager`(LoginScene과 같은 값)와 `BackEndMatchManager`(+ `SingleTestRoleSwitcher`, `SingleTestSkillPanel`)를 만들고 `StartOfflineMatch()`를 호출한 뒤 `GameScene`을 연다.
 - 오프라인 매치(`BackEndOfflineMatch.cs`, `BackEndMatchManager` partial):
   - 1인 매치 정보: 세션 `SessionId.None`(`SessionInfo.Local`), 호스트, 팀 0, 닉네임 `SingleTest`, `TeamOnTeam`
   - `SendDataToInGame`은 서버로 보내지 않고 `HandleMatchRelay`로 되돌린다(서버의 에코 브로드캐스트를 대신함). `PollingCoroutine`이 처리한다.
@@ -227,5 +227,10 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - 역할 전환(`SingleTestRoleSwitcher`): **F1** 지시자 시점, **F2** 수행자 시점(기본).
   - 지시자: 내 캐릭터 카메라, `ClientInputManager`, `InputManager`를 끈다. 미니맵은 그대로 보이고, 시야 표시는 `MinimapViewport.SetViewCamera`로 `Main Camera`가 보는 영역을 그린다(마커는 캐릭터 위치). 씬의 `Main Camera`(직교, `CameraMovement`: 방향키, W/A/S/D, 화면 끝 마우스)가 보인다. `CameraMovement`는 지시자일 때만 켠다. 직교 카메라는 화면 가장자리가 `MapArea` 밖으로 나가지 않게 움직인다(비율과 무관).
   - 시점과 조작만 바꾼다. 캐릭터는 맵에 남고, 역할 정보나 네트워크 메시지는 바뀌지 않는다. 정식 매치의 지시자 역할(`WorldManager`의 `#if 지시자보유`)은 구현되어 있지 않다.
+- 스킬(아이템) 테스트 창(`SingleTestSkillPanel`): **T**로 열고 닫는 IMGUI 창. 게임 UI(Canvas)와 분리되어 있다.
+  - 목록은 `ItemCode` 순서와 `SingleTestLauncher.skillIcons`(`10.ScriptableObject/SkillIconObjects`의 `ItemInfo`)로 만든다. `ItemSystem.GetItemByCode`가 null이면 `[미등록]`(GuardDrink), `ItemCode`가 없으면 `[미구현]`(MinimalRazer, StaminaDrink, WhippingMachine)으로 표시하고 고를 수 없다.
+  - 발동은 게임 경로를 그대로 쓴다: `PlayerController.GetItem(code)` + `GetItem` 메시지 → `ItemReady()` → 다음 프레임 `ItemUse()`. 준비·사용 조건(기절, 상태)과 사용 중인 아이템(지속 효과가 끝나 반납될 때까지 새 아이템 불가)은 기존 판정을 따른다.
+  - 테스트용 우회는 무작위 지급 대신 고른 아이템을 지급하는 것과, 쓰지 않은 보유 아이템을 풀로 돌려보내고 교체하는 것뿐이다.
+  - 창이 열린 동안 `ClientInputManager`, `InputManager`, 내 캐릭터의 `CharacterCamera`를 끄고 이동 축을 0으로 둔다(마우스 카메라 회전, 공격·잡기, 이동이 들어가지 않는다). 닫으면 열기 전 상태로 되돌린다(F1 지시자 상태도 유지).
 
 자동화 테스트는 없다. 멀티플레이는 ParrelSync로 에디터를 복제해 확인한다.
