@@ -120,8 +120,11 @@ public class Route_Arc : Route , IRoute
 
         float WholeTime = Dist / Speed;
         float StartHeight = Target.position.y;
+
+        // 종료 판정은 던질 때마다 새로 시작한다 (Route_Arc 하나를 모든 던지기가 함께 쓰므로 필드 isEnd를 쓰면 첫 던지기 뒤로는 바로 끝난다)
+        bool isRouteEnd = false;
         
-        while (!isEnd)
+        while (!isRouteEnd)
         {
             duringTime += Time.deltaTime;
 
@@ -135,7 +138,7 @@ public class Route_Arc : Route , IRoute
             // 지면보다 낮아지면 멈추게하기
             if(Target.position.y < StartHeight)
             {
-                isEnd = true;
+                isRouteEnd = true;
             }
 
             yield return null;  

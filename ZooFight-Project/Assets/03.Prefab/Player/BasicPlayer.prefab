@@ -282,8 +282,8 @@ MonoBehaviour:
   grabPoint: {fileID: 6249896357872678427}
   AttackPoint: {fileID: 0}
   ItemPoint: {fileID: 9135813334959304785}
-  StunEffectPoint: {fileID: 0}
-  BuffEffectPoint: {fileID: 0}
+  StunEffectPoint: {fileID: 2725611362514092048}
+  BuffEffectPoint: {fileID: 7315186472817994860}
   SlowEffectPoint: {fileID: 0}
   ReverseEffectPoint: {fileID: 0}
   curItems: {fileID: 0}
