@@ -54,7 +54,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     // 슈퍼아머 상태 목록
     public Dictionary<pState, BaseState> S_States = new Dictionary<pState, BaseState>();
 
-    public bool IsDown => PlayerSM.CurrentState != p_States[pState.Down];
+    // 쓰러진(Down) 상태일 때 true
+    public bool IsDown => PlayerSM.CurrentState == p_States[pState.Down];
 
     [Header("Controlls")]
     public LayerMask groundMask;
@@ -152,6 +153,21 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     // 기절이 끝나는 시각. 기절 중에는 아이템을 준비/사용할 수 없다 (속박은 이동만 막는다)
     float stunEndTime = 0.0f;
     bool IsStunned => Time.time < stunEndTime;
+
+    // 쓰러짐(Down) 유지 시간과 일어나는(Recovery) 시간. 방어막이 깨질 때 쓰러진다 (임시값)
+    [SerializeField] float downTime = 2.0f;
+    [SerializeField] float wakeUpTime = 0.5f;
+    public float DownTime => downTime;
+    public float WakeUpTime => wakeUpTime;
+
+    /// <summary>
+    /// time초 동안 이동·점프·아이템 준비/사용을 막는다 (기절과 같은 잠금). 쓰러짐·일어남 상태에서 쓴다
+    /// </summary>
+    public void LockActions(float time)
+    {
+        moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
+        stunEndTime = Mathf.Max(stunEndTime, Time.time + time);
+    }
 
     [SerializeField]
     bool isForceMoving = false;
@@ -359,6 +375,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         base.LateUpdate();
         //PlayerSM.CurrentState.PhysicsUpdate();
 
+        // 애니메이션이 적용된 뒤 손 위치를 읽어야 하므로 LateUpdate에서 한다
+        HoldDrinkItem();
+
     }
 
     protected override void FixedUpdate()
@@ -487,6 +506,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         isRunning = IsRunning;
     }
+
+    // 실제로 달리는지. 달리기 키를 누르고 있어도 마시는 동안은 걷는다
+    bool IsRunActive => isRunning && !isDrinking;
     public bool GetIsRunning()
     {
         return isRunning;
@@ -542,7 +564,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     //}
     public void Move()
     {
-        float Speed = isRunning ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
 
         if (isForceMoving)
             return;
@@ -675,9 +697,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         myAnim.SetBool("IsMoving", true);
-        if (myAnim.GetBool("IsRunning") != isRunning)
-            CrossFadeRunKeepingPhase(isRunning);
-        myAnim.SetBool("IsRunning", isRunning);
+        if (myAnim.GetBool("IsRunning") != IsRunActive)
+            CrossFadeRunKeepingPhase(IsRunActive);
+        myAnim.SetBool("IsRunning", IsRunActive);
         lastMoveAnimTime = Time.time;
     }
 
@@ -827,7 +849,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
      
     public void BasicMove()
     {
-        float Speed = isRunning ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
         
         BasicMove(curNetAxis, curNetRot, Time.deltaTime * Speed);
 
@@ -880,7 +902,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         Vector3 Direction = Vector3.Normalize(new Vector3 (AxisX,0,AxisY));
 
-        float Speed = isRunning ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
 
         // 프로토콜 전송용 벡터
         Vector3 Dir = MakeDir(AxisX, AxisY);
@@ -900,7 +922,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         myAnim.SetFloat("MoveAxisY", Mathf.Clamp(AxisY * MotionSpeed, -1.0f, 1.0f));
 
         myAnim.SetBool("IsMoving", true);
-        if(isRunning)
+        if(IsRunActive)
         {
             myAnim.SetBool("IsRunning", true);
         }
@@ -940,6 +962,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// <param name="e"></param>
     public void Slide(Vector3 dir, float dist, float Speed, UnityAction e = null)
     {
+        // 밀려나는 중(폭탄)에는 미끄러지지 않는다. 밀려남이 미끄러짐보다 우선이다
+        if (isPushing) return;
+
         if (!isSliding)
         {
             if (ForceMovement != null)
@@ -990,6 +1015,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         myAnim.SetBool("IsSlide", false);
 
         e?.Invoke();
+        // 미끄러짐이 끝나면 해제한다 (PushOut의 isPushing과 같음)
+        isSliding = false;
     }
 
 
@@ -1003,6 +1030,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// <param name="e"></param>
     public void PushedOut(Vector3 Pos, float Dist, float Speed, UnityAction e = null)
     {
+        // 미끄러지는 중이면 미끄러짐을 끊고 밀려난다. 끊긴 미끄러짐 코루틴은 끝 처리를 못 하므로 여기서 해제한다
+        if (isSliding)
+        {
+            isSliding = false;
+            myAnim.SetBool("IsSlide", false);
+        }
 
         if(!isPushing)
         {
@@ -1188,6 +1221,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void Grab()
     {
         if (isGrab) return;
+        // 쓰러졌거나 일어나는 중에는 잡지 않는다
+        if (PlayerSM.CurrentState == p_States[pState.Down] || PlayerSM.CurrentState == p_States[pState.Recovery]) return;
 
         // 정면으로 마주본 블록 면이 없으면 잡지 않는다 (측면, 비스듬한 접근, 모서리)
         if (!FindGrabTarget(out BlockObject block, out Vector3 faceNormal)) return;
@@ -1326,6 +1361,262 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float lastPushContactTime = -1.0f;
     int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
 
+    // 아이템 사용 모션: 상체 레이어의 상태를 한 번 재생하고, 하체는 기본 레이어의 Idle/걷기를 따른다.
+    // 비슷한 아이템끼리 같은 모션을 쓴다 (마시는 아이템: Drink, 던지는 아이템: Throw, 두루마리: Cast)
+    const string upperDrinkState = "Drink";
+    const string upperThrowState = "Throw";
+    const string upperCastState = "Cast";
+    const string upperSmashState = "Smash";
+    const float upperActionFadeOutTime = 0.25f;
+    // Throw(Goalie Throw)는 앞부분이 준비 자세라, 아이템이 손을 떠나는 순간에 맞춰 팔을 젖힌 지점부터 재생한다
+    const float throwStartTime = 0.4f;
+    // 던지기·주문은 동작이 끝나고 서 있는 뒷부분을 자른다
+    const float throwEndTime = 0.8f;
+    const float castEndTime = 0.8f;
+    // Smash(Standing 2H Magic Area Attack 02, 3.27초, 상태 속도 2배)는 25% 지점(망치를 뒤로 드는 중)부터 재생하고,
+    // 45% 지점에서 망치가 앞 바닥을 내리찍는다. 망치가 반납된 뒤 빈손으로 팔을 벌리는 마무리 동작은 보이지 않게
+    // 내리찍은 직후인 50% 지점에서 끝내고 상체 Idle로 섞는다
+    const float smashStartTime = 0.25f;
+    const float smashEndTime = 0.5f;
+    /// <summary>
+    /// PlaySmash 후 망치가 바닥을 내리찍기까지의 시간(초): (0.45 - 0.25) × 3.27초 ÷ 2배속
+    /// </summary>
+    public const float SmashImpactDelay = 0.33f;
+    string upperAction = null;          // 재생 중인 상체 모션 상태 이름 (없으면 null)
+    float upperActionEndTime = 1.0f;    // 이 normalizedTime에 이르면 끝낸다
+    float upperActionStartTime = 0.0f;
+    bool isDrinking => upperAction == upperDrinkState;
+    public bool IsDrinking => isDrinking;
+
+    /// <summary>
+    /// 상체 모션을 재생한다. Animator의 상체 레이어에 그 상태가 없으면 false
+    /// </summary>
+    bool PlayUpperAction(string state, float startTime, float endTime)
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return false;
+        if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
+
+        int hash = Animator.StringToHash(state);
+        if (upperBodyLayer < 0 || !anim.HasState(upperBodyLayer, hash)) return false;
+
+        // 마시던 중 다른 모션으로 바뀌면 병을 제자리로 돌린다
+        EndDrinkHold();
+        anim.Play(hash, upperBodyLayer, startTime);
+        anim.SetLayerWeight(upperBodyLayer, 1.0f);
+        upperAction = state;
+        upperActionEndTime = endTime;
+        upperActionStartTime = Time.time;
+        return true;
+    }
+
+    // 재생 중인 상체 모션을 멈춘다 (쓰러질 때)
+    void StopUpperAction()
+    {
+        if (upperAction == null) return;
+        upperAction = null;
+        EndDrinkHold();
+        if (myAnim != null && upperBodyLayer >= 0)
+            myAnim.CrossFadeInFixedTime("Idle", upperActionFadeOutTime, upperBodyLayer);
+    }
+
+    /// <summary>
+    /// 마시는 모션을 재생한다. 끝날 때까지 상체만 마시고, 이동은 걷기만 된다(달리기 키를 눌러도 걷는다)
+    /// </summary>
+    public void PlayDrink()
+    {
+        if (!PlayUpperAction(upperDrinkState, 0.0f, 1.0f))
+        {
+            // 상체 레이어에 Drink가 없는 Animator는 기존처럼 전신으로 마신다
+            if (myAnim != null && myAnim.runtimeAnimatorController != null) myAnim.SetTrigger("Drinking");
+            return;
+        }
+
+        BeginDrinkHold();
+    }
+
+    /// <summary>
+    /// 던지는 모션을 재생한다 (Bomb, BananaTrap, SpiderBomb, InkBomb)
+    /// </summary>
+    public void PlayThrow()
+    {
+        PlayUpperAction(upperThrowState, throwStartTime, throwEndTime);
+    }
+
+    /// <summary>
+    /// 주문 모션을 재생한다 (BlockChangeScroll, CurseScroll)
+    /// </summary>
+    public void PlayCast()
+    {
+        PlayUpperAction(upperCastState, 0.0f, castEndTime);
+    }
+
+    /// <summary>
+    /// 망치를 내리찍는 모션을 재생한다 (ToyHammer)
+    /// </summary>
+    public void PlaySmash()
+    {
+        PlayUpperAction(upperSmashState, smashStartTime, smashEndTime);
+    }
+
+    // 쓰러짐·일어나기: 기본 레이어의 Stun(Rifle Hit To Back, 뒤로 넘어져 누움)과 WakeUp(Hit On Legs의 일어나는 구간)
+    const float downMotionFadeTime = 0.1f;
+    // Hit On Legs는 넘어졌다 일어나는 클립이라, 누운 자세가 끝나는 60% 지점부터 재생한다
+    // (Slide→WakeUp 전이의 Offset 0.6과 같은 지점)
+    const float wakeUpStartTime = 0.6f;
+
+    /// <summary>
+    /// 쓰러지는 모션을 재생한다 (Character_Down)
+    /// </summary>
+    public void PlayDownMotion()
+    {
+        StopUpperAction();
+        CrossFadeBaseState("Stun", 0.0f);
+    }
+
+    /// <summary>
+    /// 일어나는 모션을 재생한다 (Character_Recovery). 끝나면 Animator 전이로 Idle에 돌아간다
+    /// </summary>
+    public void PlayWakeUpMotion()
+    {
+        CrossFadeBaseState("WakeUp", wakeUpStartTime);
+    }
+
+    // startTime: 상태 클립의 어느 지점(0~1)부터 재생할지
+    void CrossFadeBaseState(string state, float startTime)
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        if (!anim.HasState(0, Animator.StringToHash(state))) return;
+        // CrossFade의 전환 시간은 지금 상태 길이에 대한 비율이라 초를 비율로 바꾼다
+        float curLength = anim.GetCurrentAnimatorStateInfo(0).length;
+        float fade = curLength > 0.01f ? downMotionFadeTime / curLength : 0.0f;
+        anim.CrossFade(state, fade, 0, startTime);
+    }
+
+    // 마시는 동안 병을 왼손 쪽(입 앞)으로 옮긴다. Drinking 클립은 왼손으로 마시는데 아이템은 오른손(ItemPoint)에 붙어 있기 때문이다.
+    // 이 캐릭터는 머리가 커서 왼손이 입에 닿지 않고 턱 아래에 들어가므로, 손이 아니라 입에 병 입구를 맞춘다
+    const string headBoneName = "mixamorig:Head";
+    // 입 위치 (머리 뼈 회전 기준 오프셋, 미터)
+    [SerializeField] Vector3 drinkMouthOffset = new Vector3(0.0f, 0.07f, 0.16f);
+    // 병 몸통이 입에서 뻗는 방향 (머리 뼈 회전 기준). 기본은 얼굴 정면에서 조금 위
+    [SerializeField] Vector3 drinkBottleDir = new Vector3(0.0f, 0.5f, 1.0f);
+    // 병 몸통이 수평에서 최소 이만큼은 들려 있게 한다(도). 클립 중간에 고개를 숙여도 병 바닥이 땅을 향하지 않게
+    [SerializeField, Range(-30.0f, 60.0f)] float drinkMinRaiseAngle = 30.0f;
+    // Drink 클립의 처음·끝에서 손(ItemPoint) 자리와 입 앞 자리 사이를 옮겨 가는 구간 (클립 길이 비율)
+    [SerializeField, Range(0.01f, 0.5f)] float drinkMoveRange = 0.1f;
+    Transform headBone;
+    bool drinkBonesSearched = false;
+    Transform drinkItem;
+    Transform drinkItemParent;
+    Vector3 drinkItemLocalPos;
+    Quaternion drinkItemLocalRot;
+    Vector3 drinkItemCenter;    // 병 루트 기준 메시 중심
+    float drinkItemHeight;      // 병 루트 기준 높이(+Y가 입구)
+
+    void BeginDrinkHold()
+    {
+        EndDrinkHold();
+        if (curItems == null) return;
+
+        if (!drinkBonesSearched)
+        {
+            drinkBonesSearched = true;
+            // 캐릭터 모델이 여러 개 들어 있을 수 있으므로, 지금 쓰는 Animator 아래에서 찾는다
+            Transform root = myAnim != null ? myAnim.transform : transform;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == headBoneName) { headBone = t; break; }
+            }
+        }
+        if (headBone == null) return;
+
+        drinkItem = curItems.transform;
+        drinkItemParent = drinkItem.parent;
+        drinkItemLocalPos = drinkItem.localPosition;
+        drinkItemLocalRot = drinkItem.localRotation;
+
+        // 병 메시 범위(병 루트 기준)
+        bool any = false;
+        Vector3 min = Vector3.zero, max = Vector3.zero;
+        foreach (MeshFilter mf in drinkItem.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds b = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 p = drinkItem.InverseTransformPoint(mf.transform.TransformPoint(c));
+                if (!any) { min = max = p; any = true; }
+                else { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+            }
+        }
+        drinkItemCenter = any ? (min + max) * 0.5f : Vector3.zero;
+        drinkItemHeight = any ? max.y - min.y : 0.0f;
+    }
+
+    void HoldDrinkItem()
+    {
+        if (drinkItem == null) return;
+        if (!isDrinking) { EndDrinkHold(); return; }
+        // 마시는 중에 아이템이 반납되면(부모가 바뀜) 더 건드리지 않는다
+        if (drinkItem.parent != drinkItemParent || !drinkItem.gameObject.activeInHierarchy) { drinkItem = null; return; }
+
+        // 원래 자리(ItemPoint 기준)
+        Vector3 basePos = drinkItemParent.TransformPoint(drinkItemLocalPos);
+        Quaternion baseRot = drinkItemParent.rotation * drinkItemLocalRot;
+
+        // 클립 처음과 끝에서는 원래 자리와 입 앞 사이를 옮겨 간다
+        float weight = 1.0f;
+        if (upperBodyLayer >= 0)
+        {
+            AnimatorStateInfo st = myAnim.GetCurrentAnimatorStateInfo(upperBodyLayer);
+            if (st.IsName(upperDrinkState))
+            {
+                float nt = Mathf.Clamp01(st.normalizedTime);
+                weight = Mathf.SmoothStep(0.0f, 1.0f, Mathf.Min(nt, 1.0f - nt) / drinkMoveRange);
+            }
+        }
+
+        Vector3 mouth = headBone.position + headBone.rotation * drinkMouthOffset;
+        Vector3 outDir = headBone.rotation * drinkBottleDir;
+        if (outDir.sqrMagnitude < 1e-6f) outDir = transform.forward;
+        outDir.Normalize();
+        float raise = 90.0f - Vector3.Angle(transform.up, outDir);
+        if (raise < drinkMinRaiseAngle)
+        {
+            Vector3 axis = Vector3.Cross(outDir, transform.up);
+            if (axis.sqrMagnitude > 1e-6f) outDir = Quaternion.AngleAxis(drinkMinRaiseAngle - raise, axis.normalized) * outDir;
+        }
+        // 병 +Y(입구)는 입 쪽, 몸통은 얼굴 앞쪽
+        Vector3 aim = -outDir.normalized;
+
+        Vector3 forward = Vector3.ProjectOnPlane(headBone.rotation * Vector3.up, aim);
+        if (forward.sqrMagnitude < 1e-6f) forward = Vector3.ProjectOnPlane(transform.up, aim);
+        drinkItem.rotation = Quaternion.LookRotation(forward.normalized, aim);
+
+        // 병 입구 끝이 입에 오게 한다
+        Vector3 tipLocal = drinkItemCenter + Vector3.up * drinkItemHeight * 0.5f;
+        drinkItem.position += mouth - drinkItem.TransformPoint(tipLocal);
+
+        if (weight < 1.0f)
+        {
+            drinkItem.SetPositionAndRotation(
+                Vector3.Lerp(basePos, drinkItem.position, weight),
+                Quaternion.Slerp(baseRot, drinkItem.rotation, weight));
+        }
+    }
+
+    void EndDrinkHold()
+    {
+        if (drinkItem != null && drinkItem.parent == drinkItemParent)
+        {
+            drinkItem.localPosition = drinkItemLocalPos;
+            drinkItem.localRotation = drinkItemLocalRot;
+        }
+        drinkItem = null;
+    }
+
     bool IsPushingBlock()
     {
         if (isOwner)
@@ -1349,6 +1640,23 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (anim == null || anim.runtimeAnimatorController == null) return;
         if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
         if (upperBodyLayer < 0) return;
+
+        if (upperAction != null)
+        {
+            // 상체 모션이 끝나면 상체를 Idle로 되돌리고, 아래 일반 처리로 가중치를 푼다
+            AnimatorStateInfo upperState = anim.GetCurrentAnimatorStateInfo(upperBodyLayer);
+            bool started = Time.time - upperActionStartTime > 0.1f;
+            if (started && (!upperState.IsName(upperAction) || upperState.normalizedTime >= upperActionEndTime))
+            {
+                upperAction = null;
+                anim.CrossFadeInFixedTime("Idle", upperActionFadeOutTime, upperBodyLayer);
+            }
+            else
+            {
+                anim.SetLayerWeight(upperBodyLayer, 1.0f);
+                return;
+            }
+        }
 
         bool pushing = IsPushingBlock();
         AnimatorStateInfo baseState = anim.GetCurrentAnimatorStateInfo(0);
@@ -1809,6 +2117,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if(isShield)
         {
             CurShield -= Damage;
+            // 방어량이 0이 되면 방어막이 깨지고 쓰러진다 (남은 피해는 HP로 넘기지 않는다)
+            if (CurShield <= 0.0f)
+            {
+                ShieldCrashed();
+            }
         }
         else
         {
@@ -1846,7 +2159,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         while(true)
         {
             // 스테 감소
-            if (isRunning)
+            if (IsRunActive)
             {
                 CurSP -= Time.deltaTime * SPRecovery;
             }
@@ -2016,10 +2329,31 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         isKeyReverse = false;
     }
 
+    /// <summary>
+    /// 쓰러진다. 쓰러짐은 맞은 플레이어 본인의 클라이언트에서만 생기므로(아이템 효과는 본인 클라이언트에서만 적용),
+    /// 본인 캐릭터면 다른 클라이언트에 알려 그쪽 화면에서도 같이 쓰러지게 한다(PlayerDownedMessage)
+    /// </summary>
     public void DownAction()
+    {
+        ExecuteDownAction();
+
+        if (Gamemanager.Inst.currentPlayer != this) return;
+        PlayerDownedMessage msg = new PlayerDownedMessage(
+            BackEndMatchManager.GetInstance().GetMySessionId(),
+            transform.position.x, transform.position.y, transform.position.z);
+        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerDownedMessage>(msg);
+    }
+
+    /// <summary>
+    /// 쓰러짐 상태로 바꾼다. 다른 클라이언트의 쓰러짐 알림(WorldManager)에서는 이것만 실행한다
+    /// </summary>
+    public void ExecuteDownAction()
     {
         // 아이템 준비 중에 쓰러지면 준비가 풀리므로 손에 든 아이템을 숨긴다
         bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];
+
+        // 쓰러지면 잡고 있던 블록을 놓는다
+        if (isGrab || isGrabAligning) DeGrab();
 
         PlayerSM.ChangeState(p_States[pState.Down]);
 

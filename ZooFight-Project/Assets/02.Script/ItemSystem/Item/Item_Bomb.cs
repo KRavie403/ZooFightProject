@@ -243,4 +243,9 @@ public class Item_Bomb : Items ,IHitScanner
 
 
 
+    // 던지는 아이템은 같은 던지기 모션을 쓴다
+    protected override void PlayUseMotion()
+    {
+        myPlayer.PlayThrow();
+    }
 }

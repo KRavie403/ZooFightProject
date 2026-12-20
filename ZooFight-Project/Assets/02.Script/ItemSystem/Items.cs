@@ -130,7 +130,16 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             ItemAction = ItemActions();
         }
         isItemUse = true;
+        if (myPlayer != null) PlayUseMotion();
         Debug.Log($"{gameObject.name} ItemUse");
+    }
+
+    /// <summary>
+    /// 사용할 때 캐릭터의 모션. 비슷한 아이템끼리 같은 모션을 쓴다 (던지는 아이템은 PlayThrow, 두루마리는 PlayCast)
+    /// </summary>
+    protected virtual void PlayUseMotion()
+    {
+
     }
 
     public virtual void ItemHitAction()

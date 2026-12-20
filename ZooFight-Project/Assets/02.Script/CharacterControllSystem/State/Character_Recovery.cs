@@ -28,8 +28,14 @@ public class Character_Recovery : BaseState
 
         }
         player.SetState(PlayerController.pState.Recovery);
+        endTime = Time.time + player.WakeUpTime;
 
+        // 일어나는 모션
+        player.PlayWakeUpMotion();
     }
+
+    // 다시 움직일 수 있게 되는 시각
+    float endTime;
 
     public override void Exit()
     {
@@ -40,6 +46,11 @@ public class Character_Recovery : BaseState
     public override void LogicUpdate()
     {
         base.LogicUpdate();
+        // 다 일어나면 입력에 따라 Idle/Move로 돌아간다
+        if (Time.time >= endTime)
+        {
+            player.MoveStateCheck();
+        }
     }
 
     public override void PhysicsUpdate()

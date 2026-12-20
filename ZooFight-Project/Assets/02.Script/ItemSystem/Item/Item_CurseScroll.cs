@@ -121,4 +121,9 @@ public class Item_CurseScroll : Items
     }
 
 
+    // 두루마리는 같은 주문 모션을 쓴다
+    protected override void PlayUseMotion()
+    {
+        myPlayer.PlayCast();
+    }
 }

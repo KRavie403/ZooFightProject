@@ -4363,6 +4363,67 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 434932010}
   m_CullTransparentMesh: 0
+--- !u!1 &435835302
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 435835304}
+  - component: {fileID: 435835303}
+  m_Layer: 0
+  m_Name: Item_GuardDrink
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &435835303
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 435835302}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3be50616b2e287c42921e41ea760ed04, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
+  Value1: 50
+  Value2: 10
+  Value3: 0
+  Value4: 0
+  Value5: 0
+  myCode: 100
+  effectCode: 100
+  soundCode: 0
+  myPrefab: {fileID: 0}
+  Targets: []
+  isTarget: 0
+  myPlayer: {fileID: 0}
+  InputCount: 0
+  dir: {x: 0, y: 0, z: 0}
+  ItemEffect: 0
+--- !u!4 &435835304
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 435835302}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 453286821}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &453286819
 GameObject:
   m_ObjectHideFlags: 0
@@ -4405,6 +4466,7 @@ MonoBehaviour:
   - {fileID: 1999392725}
   - {fileID: 1157260517}
   - {fileID: 423077506}
+  - {fileID: 435835303}
   ItemOrignin:
     m_PersistentCalls:
       m_Calls: []
@@ -4436,6 +4498,7 @@ Transform:
   - {fileID: 1999392726}
   - {fileID: 1157260518}
   - {fileID: 423077507}
+  - {fileID: 435835304}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &472197412
@@ -6163,6 +6226,9 @@ MonoBehaviour:
   - prefab: {fileID: 5165083796546160346, guid: d62ff3c8918aa404ea833bfc783365f7, type: 3}
     poolCount: 6
     explan: "\uAC70\uBBF8\uC904 \uD3ED\uD0C4 \uC544\uC774\uD15C"
+  - prefab: {fileID: 5165083796546160346, guid: dc720d5a735a3aa47bc73bf94cbc9e70, type: 3}
+    poolCount: 6
+    explan: "\uBC29\uC5B4 \uD3EC\uC158 \uC544\uC774\uD15C"
   ObjectPoolList: []
   npcList: []
   EffectPools:

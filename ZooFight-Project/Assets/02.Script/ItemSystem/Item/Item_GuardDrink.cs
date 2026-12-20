@@ -67,27 +67,58 @@ public class Item_GuardDrink : Items
         // 캐릭터 실드 주입
         myPlayer.GetShield(Value1);
 
-        // 실드 이펙트 생성
-        myEffect.EffectPlayAll(myPlayer.transform);
+        // 마시는 모션 출력 (PowerDrink와 같음)
+        myPlayer.PlayDrink();
+
+        // 마시는 동작이 끝나면 다시 움직일 수 있게 사용 상태를 끝낸다 (PowerDrink와 같음)
+        myPlayer.ItemUseEnd();
+
+        // 실드 이펙트 생성. 이펙트가 풀에 없으면 이펙트 없이 진행한다
+        GameObject myEffectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(effectCode)
+            : null;
+        myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
+        if (myEffect != null)
+        {
+            myEffect.EffectPlayAll(myPlayer.transform);
+        }
 
         // 실드 사운드 출력
 
+        bool isCrashed = false;
         while (duringTime < Value2)
         {
             duringTime += Time.deltaTime;
 
 
 
-            // 실드가 중간에 파괴되면 종료
+            // 실드가 중간에 파괴되면 종료 (쓰러짐은 PlayerController.ShieldCrashed가 처리한다)
             if(!myPlayer.isShield)
             {
+                isCrashed = true;
                 duringTime += Value2;
-                myPlayer.DownAction();
             }
 
 
             yield return null;
         }
+
+        // 지속시간이 끝나면 실드를 조용히 해제한다 (쓰러지지 않음)
+        if (!isCrashed)
+        {
+            myPlayer.CurShield = 0.0f;
+            myPlayer.isShield = false;
+        }
+
+        if (myEffect != null)
+        {
+            myEffect.EffectEndAll();
+        }
+        if (myEffectObj != null)
+        {
+            EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
+        }
+        myEffect = null;
 
         ReturnItem();
 

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Protocol;
 
 /// <summary>
 /// 아이템명 : 뿅망치
@@ -75,7 +76,27 @@ public class Item_ToyHammer : Items , IHitScanner
     }
     public override void ItemUse()
     {
+        impactConfirmed = false;
         base.ItemUse();
+    }
+
+    // 다른 플레이어의 망치: 휘두른 플레이어 클라이언트의 내리찍기 확인(HammerImpactMessage)을 받았는지
+    bool impactConfirmed = false;
+    // 확인을 이 시간(초)까지 기다린다. 휘두른 플레이어의 연결이 끊긴 경우 등에 대비한다
+    const float impactConfirmTimeout = 2.0f;
+
+    /// <summary>
+    /// 휘두른 플레이어가 쓰러지지 않고 내리찍었다는 확인 (WorldManager가 HammerImpactMessage를 받으면 부른다)
+    /// </summary>
+    public void ConfirmImpact()
+    {
+        impactConfirmed = true;
+    }
+
+    // 망치를 내리찍는 모션
+    protected override void PlayUseMotion()
+    {
+        myPlayer.PlaySmash();
     }
     public override void Initate(List<float> Values, PlayerController player)
     {
@@ -92,7 +113,35 @@ public class Item_ToyHammer : Items , IHitScanner
         // 사용 입력까지 대기 (대기 중 dir은 캐릭터 전방으로 갱신된다)
         yield return base.ItemActions();
 
-        if (myPlayer != null)
+        // 휘두르는 모션(PlayUseMotion)에서 망치가 바닥을 내리찍을 때까지 손에 든 채 기다린다
+        yield return new WaitForSeconds(PlayerController.SmashImpactDelay);
+
+        // 내리찍기 전에 쓰러지면 타격하지 않는다.
+        // 쓰러짐은 휘두른 플레이어 본인의 클라이언트가 가장 먼저 알므로, 그 클라이언트가 판정 여부를 정한다:
+        // 본인 망치면 쓰러지지 않았을 때 HammerImpactMessage를 보내고, 다른 플레이어의 망치면 그 확인을 받았을 때만 타격한다
+        // (쓰러짐 알림이 늦게 와도 맞지 않는다). 피해는 지금처럼 맞은 플레이어 본인의 클라이언트에서 적용된다
+        bool strike = false;
+        if (myPlayer != null && Gamemanager.Inst.currentPlayer == myPlayer)
+        {
+            strike = !myPlayer.IsDown;
+            if (strike)
+            {
+                HammerImpactMessage msg = new HammerImpactMessage(BackEndMatchManager.GetInstance().GetMySessionId());
+                BackEndMatchManager.GetInstance().SendDataToInGame<HammerImpactMessage>(msg);
+            }
+        }
+        else if (myPlayer != null)
+        {
+            float waitTime = 0.0f;
+            while (!impactConfirmed && myPlayer != null && !myPlayer.IsDown && waitTime < impactConfirmTimeout)
+            {
+                waitTime += Time.deltaTime;
+                yield return null;
+            }
+            strike = impactConfirmed && myPlayer != null;
+        }
+
+        if (strike)
         {
             Vector3 forward = dir.sqrMagnitude > 0.0f ? dir : myPlayer.transform.forward;
             forward.y = 0.0f;
