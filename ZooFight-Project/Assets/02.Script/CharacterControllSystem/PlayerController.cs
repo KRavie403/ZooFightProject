@@ -153,6 +153,21 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float stunEndTime = 0.0f;
     bool IsStunned => Time.time < stunEndTime;
 
+    // 쓰러짐(Down) 유지 시간과 일어나는(Recovery) 시간. 방어막이 깨질 때 쓰러진다 (임시값)
+    [SerializeField] float downTime = 2.0f;
+    [SerializeField] float wakeUpTime = 0.5f;
+    public float DownTime => downTime;
+    public float WakeUpTime => wakeUpTime;
+
+    /// <summary>
+    /// time초 동안 이동·점프·아이템 준비/사용을 막는다 (기절과 같은 잠금). 쓰러짐·일어남 상태에서 쓴다
+    /// </summary>
+    public void LockActions(float time)
+    {
+        moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
+        stunEndTime = Mathf.Max(stunEndTime, Time.time + time);
+    }
+
     [SerializeField]
     bool isForceMoving = false;
     
@@ -1199,6 +1214,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void Grab()
     {
         if (isGrab) return;
+        // 쓰러졌거나 일어나는 중에는 잡지 않는다
+        if (PlayerSM.CurrentState == p_States[pState.Down] || PlayerSM.CurrentState == p_States[pState.Recovery]) return;
 
         // 정면으로 마주본 블록 면이 없으면 잡지 않는다 (측면, 비스듬한 접근, 모서리)
         if (!FindGrabTarget(out BlockObject block, out Vector3 faceNormal)) return;
@@ -1820,6 +1837,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if(isShield)
         {
             CurShield -= Damage;
+            // 방어량이 0이 되면 방어막이 깨지고 쓰러진다 (남은 피해는 HP로 넘기지 않는다)
+            if (CurShield <= 0.0f)
+            {
+                ShieldCrashed();
+            }
         }
         else
         {
@@ -2031,6 +2053,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         // 아이템 준비 중에 쓰러지면 준비가 풀리므로 손에 든 아이템을 숨긴다
         bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];
+
+        // 쓰러지면 잡고 있던 블록을 놓는다
+        if (isGrab || isGrabAligning) DeGrab();
 
         PlayerSM.ChangeState(p_States[pState.Down]);
 

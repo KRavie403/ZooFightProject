@@ -139,6 +139,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - `PlayerController`는 `IHitScanTarget`, `IHitScanner`, `IObjectId`를 구현하며 다음을 모두 담당한다: 상태 머신, 이동, 점프, 아이템, 상태이상(슬로우, 넉백, 도트, 바인드), 잡기, 승패 처리, 네트워크 송신.
 - **상태 머신:** `StateMachine` + 추상 `BaseState`(POCO)
   - 상태: `Character_Create/Idle/Move/Jump/Down/Recovery/ItemUse`, `Characater_ItemReady`. `Character_GameEnd` 클래스는 있지만 등록되지 않았다.
+  - 쓰러짐: `DownAction()` → `Character_Down`(`downTime`, 기본 2초) → `Character_Recovery`(`wakeUpTime`, 기본 0.5초) → `MoveStateCheck`로 Idle/Move. 쓰러질 때 잡고 있던 블록을 놓고(`DeGrab`), 두 상태 동안 `LockActions`로 이동·점프·아이템 준비/사용을 막으며 잡기도 하지 않는다. 지금은 방어막이 깨질 때(`GetDamaged`에서 방어량 0 → `ShieldCrashed`)만 쓰러진다. 전용 애니메이션은 없다.
   - 등록 위치는 `PlayerController.Start`의 `p_States[pState]`다. 상태마다 `Dictionary<pFunc, ableFunc>`로 허용 동작을 정한다.
   - 전환은 `PlayerController` 메서드와 `OnCollisionEnter`(착지)에서 `PlayerSM.ChangeState`로 한다.
   - `Update`에서 `LogicUpdate`를 호출한다. `PhysicsUpdate` 호출은 주석 처리되어 있다.

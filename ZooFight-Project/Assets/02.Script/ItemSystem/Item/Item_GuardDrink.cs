@@ -89,12 +89,11 @@ public class Item_GuardDrink : Items
 
 
 
-            // 실드가 중간에 파괴되면 종료
+            // 실드가 중간에 파괴되면 종료 (쓰러짐은 PlayerController.ShieldCrashed가 처리한다)
             if(!myPlayer.isShield)
             {
                 isCrashed = true;
                 duringTime += Value2;
-                myPlayer.DownAction();
             }
 
 
