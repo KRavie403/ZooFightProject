@@ -77,6 +77,12 @@ public class Item_ToyHammer : Items , IHitScanner
     {
         base.ItemUse();
     }
+
+    // 망치를 내리찍는 모션
+    protected override void PlayUseMotion()
+    {
+        myPlayer.PlaySmash();
+    }
     public override void Initate(List<float> Values, PlayerController player)
     {
         base.Initate(Values, player);
@@ -91,6 +97,9 @@ public class Item_ToyHammer : Items , IHitScanner
     {
         // 사용 입력까지 대기 (대기 중 dir은 캐릭터 전방으로 갱신된다)
         yield return base.ItemActions();
+
+        // 휘두르는 모션(PlayUseMotion)에서 망치가 바닥을 내리찍을 때까지 손에 든 채 기다린다
+        yield return new WaitForSeconds(PlayerController.SmashImpactDelay);
 
         if (myPlayer != null)
         {

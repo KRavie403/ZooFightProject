@@ -33,6 +33,9 @@ public class Character_Down : BaseState
         player.myAnim.SetBool("IsRunning", false);
         player.LockActions(player.DownTime + player.WakeUpTime);
         endTime = Time.time + player.DownTime;
+
+        // 뒤로 넘어져 누운 모션
+        player.PlayDownMotion();
     }
 
     public override void Exit()

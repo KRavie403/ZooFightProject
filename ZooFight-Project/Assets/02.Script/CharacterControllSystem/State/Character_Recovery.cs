@@ -29,6 +29,9 @@ public class Character_Recovery : BaseState
         }
         player.SetState(PlayerController.pState.Recovery);
         endTime = Time.time + player.WakeUpTime;
+
+        // 일어나는 모션
+        player.PlayWakeUpMotion();
     }
 
     // 다시 움직일 수 있게 되는 시각

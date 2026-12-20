@@ -1361,36 +1361,137 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float lastPushContactTime = -1.0f;
     int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
 
-    // 마시기: 상체 레이어의 Drink 상태로 상체만 마시고, 하체는 기본 레이어의 Idle/걷기를 따른다
+    // 아이템 사용 모션: 상체 레이어의 상태를 한 번 재생하고, 하체는 기본 레이어의 Idle/걷기를 따른다.
+    // 비슷한 아이템끼리 같은 모션을 쓴다 (마시는 아이템: Drink, 던지는 아이템: Throw, 두루마리: Cast)
     const string upperDrinkState = "Drink";
-    const float drinkFadeOutTime = 0.25f;
-    bool isDrinking = false;
-    float drinkStartTime = 0.0f;
+    const string upperThrowState = "Throw";
+    const string upperCastState = "Cast";
+    const string upperSmashState = "Smash";
+    const float upperActionFadeOutTime = 0.25f;
+    // Throw(Goalie Throw)는 앞부분이 준비 자세라, 아이템이 손을 떠나는 순간에 맞춰 팔을 젖힌 지점부터 재생한다
+    const float throwStartTime = 0.4f;
+    // 던지기·주문은 동작이 끝나고 서 있는 뒷부분을 자른다
+    const float throwEndTime = 0.8f;
+    const float castEndTime = 0.8f;
+    // Smash(Standing 2H Magic Area Attack 02, 3.27초, 상태 속도 2배)는 25% 지점(망치를 뒤로 드는 중)부터 재생하고,
+    // 45% 지점에서 망치가 앞 바닥을 내리찍는다. 망치가 반납된 뒤 빈손으로 팔을 벌리는 마무리 동작은 보이지 않게
+    // 내리찍은 직후인 50% 지점에서 끝내고 상체 Idle로 섞는다
+    const float smashStartTime = 0.25f;
+    const float smashEndTime = 0.5f;
+    /// <summary>
+    /// PlaySmash 후 망치가 바닥을 내리찍기까지의 시간(초): (0.45 - 0.25) × 3.27초 ÷ 2배속
+    /// </summary>
+    public const float SmashImpactDelay = 0.33f;
+    string upperAction = null;          // 재생 중인 상체 모션 상태 이름 (없으면 null)
+    float upperActionEndTime = 1.0f;    // 이 normalizedTime에 이르면 끝낸다
+    float upperActionStartTime = 0.0f;
+    bool isDrinking => upperAction == upperDrinkState;
     public bool IsDrinking => isDrinking;
+
+    /// <summary>
+    /// 상체 모션을 재생한다. Animator의 상체 레이어에 그 상태가 없으면 false
+    /// </summary>
+    bool PlayUpperAction(string state, float startTime, float endTime)
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return false;
+        if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
+
+        int hash = Animator.StringToHash(state);
+        if (upperBodyLayer < 0 || !anim.HasState(upperBodyLayer, hash)) return false;
+
+        // 마시던 중 다른 모션으로 바뀌면 병을 제자리로 돌린다
+        EndDrinkHold();
+        anim.Play(hash, upperBodyLayer, startTime);
+        anim.SetLayerWeight(upperBodyLayer, 1.0f);
+        upperAction = state;
+        upperActionEndTime = endTime;
+        upperActionStartTime = Time.time;
+        return true;
+    }
+
+    // 재생 중인 상체 모션을 멈춘다 (쓰러질 때)
+    void StopUpperAction()
+    {
+        if (upperAction == null) return;
+        upperAction = null;
+        EndDrinkHold();
+        if (myAnim != null && upperBodyLayer >= 0)
+            myAnim.CrossFadeInFixedTime("Idle", upperActionFadeOutTime, upperBodyLayer);
+    }
 
     /// <summary>
     /// 마시는 모션을 재생한다. 끝날 때까지 상체만 마시고, 이동은 걷기만 된다(달리기 키를 눌러도 걷는다)
     /// </summary>
     public void PlayDrink()
     {
-        Animator anim = myAnim;
-        if (anim == null || anim.runtimeAnimatorController == null) return;
-        if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
-
-        int drinkHash = Animator.StringToHash(upperDrinkState);
-        if (upperBodyLayer < 0 || !anim.HasState(upperBodyLayer, drinkHash))
+        if (!PlayUpperAction(upperDrinkState, 0.0f, 1.0f))
         {
             // 상체 레이어에 Drink가 없는 Animator는 기존처럼 전신으로 마신다
-            anim.SetTrigger("Drinking");
+            if (myAnim != null && myAnim.runtimeAnimatorController != null) myAnim.SetTrigger("Drinking");
             return;
         }
 
-        anim.Play(drinkHash, upperBodyLayer, 0.0f);
-        anim.SetLayerWeight(upperBodyLayer, 1.0f);
-        isDrinking = true;
-        drinkStartTime = Time.time;
-
         BeginDrinkHold();
+    }
+
+    /// <summary>
+    /// 던지는 모션을 재생한다 (Bomb, BananaTrap, SpiderBomb, InkBomb)
+    /// </summary>
+    public void PlayThrow()
+    {
+        PlayUpperAction(upperThrowState, throwStartTime, throwEndTime);
+    }
+
+    /// <summary>
+    /// 주문 모션을 재생한다 (BlockChangeScroll, CurseScroll)
+    /// </summary>
+    public void PlayCast()
+    {
+        PlayUpperAction(upperCastState, 0.0f, castEndTime);
+    }
+
+    /// <summary>
+    /// 망치를 내리찍는 모션을 재생한다 (ToyHammer)
+    /// </summary>
+    public void PlaySmash()
+    {
+        PlayUpperAction(upperSmashState, smashStartTime, smashEndTime);
+    }
+
+    // 쓰러짐·일어나기: 기본 레이어의 Stun(Rifle Hit To Back, 뒤로 넘어져 누움)과 WakeUp(Hit On Legs의 일어나는 구간)
+    const float downMotionFadeTime = 0.1f;
+    // Hit On Legs는 넘어졌다 일어나는 클립이라, 누운 자세가 끝나는 60% 지점부터 재생한다
+    // (Slide→WakeUp 전이의 Offset 0.6과 같은 지점)
+    const float wakeUpStartTime = 0.6f;
+
+    /// <summary>
+    /// 쓰러지는 모션을 재생한다 (Character_Down)
+    /// </summary>
+    public void PlayDownMotion()
+    {
+        StopUpperAction();
+        CrossFadeBaseState("Stun", 0.0f);
+    }
+
+    /// <summary>
+    /// 일어나는 모션을 재생한다 (Character_Recovery). 끝나면 Animator 전이로 Idle에 돌아간다
+    /// </summary>
+    public void PlayWakeUpMotion()
+    {
+        CrossFadeBaseState("WakeUp", wakeUpStartTime);
+    }
+
+    // startTime: 상태 클립의 어느 지점(0~1)부터 재생할지
+    void CrossFadeBaseState(string state, float startTime)
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        if (!anim.HasState(0, Animator.StringToHash(state))) return;
+        // CrossFade의 전환 시간은 지금 상태 길이에 대한 비율이라 초를 비율로 바꾼다
+        float curLength = anim.GetCurrentAnimatorStateInfo(0).length;
+        float fade = curLength > 0.01f ? downMotionFadeTime / curLength : 0.0f;
+        anim.CrossFade(state, fade, 0, startTime);
     }
 
     // 마시는 동안 병을 왼손 쪽(입 앞)으로 옮긴다. Drinking 클립은 왼손으로 마시는데 아이템은 오른손(ItemPoint)에 붙어 있기 때문이다.
@@ -1540,15 +1641,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
         if (upperBodyLayer < 0) return;
 
-        if (isDrinking)
+        if (upperAction != null)
         {
-            // Drink 클립이 끝나면 상체를 Idle로 되돌리고, 아래 일반 처리로 가중치를 푼다
+            // 상체 모션이 끝나면 상체를 Idle로 되돌리고, 아래 일반 처리로 가중치를 푼다
             AnimatorStateInfo upperState = anim.GetCurrentAnimatorStateInfo(upperBodyLayer);
-            bool started = Time.time - drinkStartTime > 0.1f;
-            if (started && (!upperState.IsName(upperDrinkState) || upperState.normalizedTime >= 1.0f))
+            bool started = Time.time - upperActionStartTime > 0.1f;
+            if (started && (!upperState.IsName(upperAction) || upperState.normalizedTime >= upperActionEndTime))
             {
-                isDrinking = false;
-                anim.CrossFadeInFixedTime("Idle", drinkFadeOutTime, upperBodyLayer);
+                upperAction = null;
+                anim.CrossFadeInFixedTime("Idle", upperActionFadeOutTime, upperBodyLayer);
             }
             else
             {
