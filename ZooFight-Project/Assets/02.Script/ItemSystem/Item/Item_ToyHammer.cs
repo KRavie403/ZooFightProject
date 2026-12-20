@@ -11,7 +11,7 @@ using UnityEngine;
 /// Value 5 사거리 - 휘두를수 있는 범위
 /// </summary>
 
-public class Item_ToyHammer : Items
+public class Item_ToyHammer : Items , IHitScanner
 {
     public Item_ToyHammer(PlayerController player) : base(player)
     {
@@ -28,6 +28,31 @@ public class Item_ToyHammer : Items
     {
         Smash = 0, hit , disappear
     }
+
+    #region 히트스캔 코드
+
+    // HitScan.ScanSphere는 플레이어를 찾으면 스캔 주체의 IHitScanner.AddTarget을 호출한다
+    // 구현이 없으면 그 자리에서 NRE가 나서 타격과 반납이 모두 멈추므로, 다른 아이템(InkBomb 등)과 같이 결과만 받아 둔다
+    // 실제 타격 대상은 ScanHitTarget의 반환값으로 정한다
+    Component[] myTarget;
+
+    Component IHitScanner.myComp => this as Component;
+
+    Component[] IHitScanner.myTargets
+    {
+        get => myTarget;
+    }
+
+    void IHitScanner.AddTarget(Component[] target)
+    {
+        myTarget = target;
+    }
+
+    void IHitScanner.Hit()
+    {
+    }
+
+    #endregion
     
 
     protected override void Awake()
