@@ -61,6 +61,18 @@ public class SingleTestSkillPanel : MonoBehaviour
         icons = itemIcons ?? new ItemInfo[0];
     }
 
+    // 고른 사용 가능 아이템 (SingleTestDummy가 F4로 쓸 아이템)
+    public bool TryGetSelectedCode(out ItemCode code)
+    {
+        code = default;
+        if (selected < 0 || selected >= entries.Count || entries[selected].state != EntryState.Available)
+        {
+            return false;
+        }
+        code = entries[selected].code;
+        return true;
+    }
+
     private static bool IsSingleTest()
     {
         BackEndMatchManager match = BackEndMatchManager.GetInstance();
@@ -231,6 +243,15 @@ public class SingleTestSkillPanel : MonoBehaviour
             ? $"선택: {entries[selected].name}   Q 지급 · E 준비 · F 사용"
             : "아이템을 고른 뒤 Q 지급 · E 준비 · F 사용");
         GUILayout.Label("테스트 우회: Q가 고른 아이템을 지급, 쓰지 않은 보유 아이템은 교체\n창을 연 채로 이동·Q·E·F 사용 가능 (마우스만 창 조작)");
+        SingleTestDummy dummy = GetComponent<SingleTestDummy>();
+        if (dummy != null)
+        {
+            GUILayout.Label($"상대 팀 더미: F3 {(dummy.HasDummy ? "제거" : "생성")} · F4 고른 아이템을 나에게 사용");
+            if (string.IsNullOrEmpty(dummy.Status) == false)
+            {
+                GUILayout.Label(dummy.Status);
+            }
+        }
         if (string.IsNullOrEmpty(status) == false)
         {
             GUILayout.Label(status);

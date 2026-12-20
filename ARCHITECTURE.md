@@ -233,5 +233,9 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
   - 테스트용 우회는 무작위 지급 대신 고른 아이템을 지급하는 것과, 쓰지 않은 보유 아이템을 풀로 돌려보내고 교체하는 것뿐이다.
   - **Q**는 고른 아이템을 지급까지만 한다(손 위치에 꺼진 상태로 붙는다). E(준비, 이때 손에 보인다) → F(사용)로 직접 쓴다. 아이템을 골라 둔 동안 Q는 무작위 대신 고른 아이템을 지급한다(창을 닫아도 유지, 고른 항목을 다시 누르면 해제). 패널이 `DefaultExecutionOrder(-100)`으로 `ClientInputManager`보다 먼저 지급하므로 그쪽 무작위 지급은 `GiveItem`의 보유 검사로 무시된다.
   - 창이 열린 동안에는 마우스 입력만 막는다: 내 캐릭터의 `CharacterCamera`를 끄고(회전·줌 정지), `KeySetting.keys`의 Attack·Grab을 `KeyCode.None`으로 비운다. 키보드(이동, Q/E/F 등)는 그대로 동작한다. 닫으면 열기 전 상태로 되돌린다.
+- 상대 팀 더미(`SingleTestDummy`): 아이템 효과는 맞은 캐릭터 본인의 클라이언트(`currentPlayer`)에서만 적용되므로, 1인 테스트에서는 상대가 나에게 써야 효과를 볼 수 있다.
+  - **F3**: 내 정면에 상대 팀 더미 생성/제거. `WorldManager.playerPrefeb[0]`을 카메라를 끈 채로 만들고 `myTeam`을 내 상대 팀으로 둔다. `Player.Initialize`는 매치 세션 정보가 필요해 호출하지 않는다.
+  - **F4**: 더미가 테스트 창에서 고른 아이템을 나에게 쓴다. 다른 플레이어의 메시지를 받았을 때와 같은 `GetItem(code)` → `ExecuteItemReady(true)` → `ExecuteItemUse()`를 쓰고, 사용 직전에 아이템 사거리(`Value5`, 없으면 3m)만큼 떨어진 내 정면으로 옮긴다(원격 캐릭터처럼 `curNetPos`/`curNetRot`을 따라간다).
+  - 메시지를 보내지 않고 `WorldManager`의 플레이어 목록과 매치 세션에 넣지 않는다(동기화, 점수, UI 영향 없음).
 
 자동화 테스트는 없다. 멀티플레이는 ParrelSync로 에디터를 복제해 확인한다.

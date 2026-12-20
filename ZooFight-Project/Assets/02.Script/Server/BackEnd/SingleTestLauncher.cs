@@ -39,6 +39,8 @@ public class SingleTestLauncher : MonoBehaviour
         matchObject.AddComponent<SingleTestRoleSwitcher>();
         // T 스킬(아이템) 테스트 창
         matchObject.AddComponent<SingleTestSkillPanel>().SetIcons(skillIcons);
+        // F3 상대 팀 더미 생성·제거, F4 더미가 고른 아이템을 나에게 사용
+        matchObject.AddComponent<SingleTestDummy>();
 
         if (match.IsOfflineMode == false)
         {
