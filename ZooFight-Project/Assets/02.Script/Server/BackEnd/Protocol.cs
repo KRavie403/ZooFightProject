@@ -45,6 +45,7 @@ namespace Protocol
         GameStart,      // 게임 시작
         GameEnd,        // 게임 종료
         GameSync,       // 플레이어 재접속 시 게임 현재 상황 싱크
+        HammerImpact,   // 뿅망치가 바닥을 내리찍음 (휘두른 플레이어 본인이 보낸다)
         Max
     }
 
@@ -241,6 +242,20 @@ namespace Protocol
     {
         public SessionId playerSession;
         public ImmediateUseItem(SessionId session) : base(Type.ImmediateUseItem)
+        {
+            this.playerSession = session;
+        }
+    }
+
+    /// <summary>
+    /// 뿅망치(ToyHammer)를 휘두른 플레이어가 쓰러지지 않고 내리찍었음을 알린다.
+    /// 다른 클라이언트는 이 메시지를 받았을 때 타격 판정을 한다 (내리찍기 전에 쓰러지면 보내지 않는다)
+    /// </summary>
+    public class HammerImpactMessage : Message
+    {
+        public SessionId playerSession;
+
+        public HammerImpactMessage(SessionId session) : base(Type.HammerImpact)
         {
             this.playerSession = session;
         }

@@ -2329,7 +2329,25 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         isKeyReverse = false;
     }
 
+    /// <summary>
+    /// 쓰러진다. 쓰러짐은 맞은 플레이어 본인의 클라이언트에서만 생기므로(아이템 효과는 본인 클라이언트에서만 적용),
+    /// 본인 캐릭터면 다른 클라이언트에 알려 그쪽 화면에서도 같이 쓰러지게 한다(PlayerDownedMessage)
+    /// </summary>
     public void DownAction()
+    {
+        ExecuteDownAction();
+
+        if (Gamemanager.Inst.currentPlayer != this) return;
+        PlayerDownedMessage msg = new PlayerDownedMessage(
+            BackEndMatchManager.GetInstance().GetMySessionId(),
+            transform.position.x, transform.position.y, transform.position.z);
+        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerDownedMessage>(msg);
+    }
+
+    /// <summary>
+    /// 쓰러짐 상태로 바꾼다. 다른 클라이언트의 쓰러짐 알림(WorldManager)에서는 이것만 실행한다
+    /// </summary>
+    public void ExecuteDownAction()
     {
         // 아이템 준비 중에 쓰러지면 준비가 풀리므로 손에 든 아이템을 숨긴다
         bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];

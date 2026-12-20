@@ -621,6 +621,18 @@ public class WorldManager : MonoBehaviour
                 if (immediateUseItem.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(immediateUseItem);
                 break;
+            case Protocol.Type.HammerImpact:
+                HammerImpactMessage hammerImpactMessage = DataParser.ReadJsonData<HammerImpactMessage>(args.BinaryUserData);
+                // 자기 세션의 망치만 알릴 수 있다
+                if (hammerImpactMessage.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(hammerImpactMessage);
+                break;
+            case Protocol.Type.PlayerDowned:
+                PlayerDownedMessage downedMessage = DataParser.ReadJsonData<PlayerDownedMessage>(args.BinaryUserData);
+                // 자기 세션의 쓰러짐만 알릴 수 있다
+                if (downedMessage.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(downedMessage);
+                break;
             //case DataScripts.Type.BlockData:
             //    BlockData blockDataMessage = DataParser.ReadJsonData<BlockData>(args.BinaryUserData);
             //    break;
@@ -1020,6 +1032,43 @@ public class WorldManager : MonoBehaviour
         controller.ExecuteItemUse();
 
         Logger.Log($"Item Test / {playerSessionId[data.playerSession]} player - ID: {data.playerSession} / 아이템 사용중");
+    }
+
+
+    // 뿅망치 내리찍기 확인 (휘두른 플레이어 본인의 클라이언트가 보낸다)
+    private void ProcessPlayerData(HammerImpactMessage data)
+    {
+        // 서버는 보낸 클라이언트에게도 다시 보내므로, 자기 망치는 이미 판정했다
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
+            return;
+        PlayerController controller = GetRemoteController(data.playerSession);
+        if (controller == null)
+            return;
+
+        // 휘두르는 중인 망치가 없으면 무시한다
+        Item_ToyHammer hammer = controller.curItems as Item_ToyHammer;
+        if (hammer == null)
+            return;
+
+        hammer.ConfirmImpact();
+    }
+
+    // 플레이어 쓰러짐 (방어막이 깨진 플레이어 본인의 클라이언트가 보낸다)
+    private void ProcessPlayerData(PlayerDownedMessage data)
+    {
+        // 서버는 보낸 클라이언트에게도 다시 보내므로, 자기 쓰러짐은 이미 처리했다
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
+            return;
+        PlayerController controller = GetRemoteController(data.playerSession);
+        if (controller == null)
+            return;
+
+        // 쓰러진 위치를 원격 캐릭터의 목표 위치로 두고 따라가게 한다 (이동 동기화와 같은 방식).
+        // 쓰러진 동안은 움직이지 않으므로 이동 입력도 0으로 둔다
+        controller.curNetPos = new Vector3(data.down_x, data.down_y, data.down_z);
+        controller.curNetAxis = Vector2.zero;
+
+        controller.ExecuteDownAction();
     }
 
 

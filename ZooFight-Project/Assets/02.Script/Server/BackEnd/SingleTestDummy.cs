@@ -191,6 +191,15 @@ public class SingleTestDummy : MonoBehaviour
         dummy.ExecuteItemUse();
 
         SetStatus($"더미가 {code} 사용 (거리 {distance:F1}m)");
+
+        // 뿅망치는 휘두른 플레이어의 클라이언트가 내리찍을 때 보내는 확인(HammerImpactMessage)을 받아야 타격한다.
+        // 더미에는 그 클라이언트가 없으므로, 더미가 쓰러지지 않았으면 같은 시점에 확인을 대신 넣는다
+        if (dummy.curItems is Item_ToyHammer hammer)
+        {
+            yield return new WaitForSeconds(PlayerController.SmashImpactDelay);
+            if (dummy != null && !dummy.IsDown && dummy.curItems == hammer)
+                hammer.ConfirmImpact();
+        }
         isUsing = false;
     }
 
