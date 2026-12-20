@@ -46,6 +46,8 @@ namespace Protocol
         GameEnd,        // 게임 종료
         GameSync,       // 플레이어 재접속 시 게임 현재 상황 싱크
         HammerImpact,   // 뿅망치가 바닥을 내리찍음 (휘두른 플레이어 본인이 보낸다)
+        RoleAssign,     // 지시자 역할 배정 (호스트가 게임 씬 전환 직전에 보낸다)
+        BlockOrder,     // 지시자의 블록 지시 (지시자 본인이 보낸다)
         Max
     }
 
@@ -258,6 +260,43 @@ namespace Protocol
         public HammerImpactMessage(SessionId session) : base(Type.HammerImpact)
         {
             this.playerSession = session;
+        }
+    }
+
+    /// <summary>
+    /// 지시자 역할 배정. 호스트가 팀마다 한 명(팀원이 2명 이상인 팀만)을 랜덤으로 골라 게임 씬 전환 직전에 보낸다.
+    /// 지시자는 캐릭터 없이 위에서 내려다보는 시점으로 같은 팀 수행자에게 블록 지시를 내린다
+    /// </summary>
+    public class RoleAssignMessage : Message
+    {
+        public int[] commanderSessions;
+
+        public RoleAssignMessage(List<SessionId> commanders) : base(Type.RoleAssign)
+        {
+            commanderSessions = new int[commanders.Count];
+            for (int i = 0; i < commanders.Count; ++i)
+            {
+                commanderSessions[i] = (int)commanders[i];
+            }
+        }
+    }
+
+    /// <summary>
+    /// 지시자의 블록 지시. 움직일 블록(맵 데이터의 blockNum)과 방향(x, z 중 하나가 -1 또는 1)을 같은 팀 수행자에게 알린다
+    /// </summary>
+    public class BlockOrderMessage : Message
+    {
+        public SessionId playerSession;
+        public int blockId;
+        public int dirX;
+        public int dirZ;
+
+        public BlockOrderMessage(SessionId session, int blockId, int dirX, int dirZ) : base(Type.BlockOrder)
+        {
+            this.playerSession = session;
+            this.blockId = blockId;
+            this.dirX = dirX;
+            this.dirZ = dirZ;
         }
     }
 

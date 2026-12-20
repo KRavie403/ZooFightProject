@@ -814,7 +814,7 @@ public partial class BackEndMatchManager : MonoBehaviour
     private void HandleMatchRelay(MatchRelayEventArgs args)
     {
         // 게임 사전 설정
-        if (PrevGameMessage(args.BinaryUserData) == true)
+        if (PrevGameMessage(args.BinaryUserData, args.From.SessionId) == true)
         {
             // 게임 사전 설정을 진행하였으면 바로 리턴
             return;
