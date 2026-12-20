@@ -229,8 +229,9 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
   - 시점과 조작만 바꾼다. 캐릭터는 맵에 남고, 역할 정보나 네트워크 메시지는 바뀌지 않는다. 정식 매치의 지시자 역할(`WorldManager`의 `#if 지시자보유`)은 구현되어 있지 않다.
 - 스킬(아이템) 테스트 창(`SingleTestSkillPanel`): **T**로 열고 닫는 IMGUI 창. 게임 UI(Canvas)와 분리되어 있다.
   - 목록은 `ItemCode` 순서와 `SingleTestLauncher.skillIcons`(`10.ScriptableObject/SkillIconObjects`의 `ItemInfo`)로 만든다. `ItemSystem.GetItemByCode`가 null이면 `[미등록]`(GuardDrink), `ItemCode`가 없으면 `[미구현]`(MinimalRazer, StaminaDrink, WhippingMachine)으로 표시하고 고를 수 없다.
-  - 발동은 게임 경로를 그대로 쓴다: `PlayerController.GetItem(code)` + `GetItem` 메시지 → `ItemReady()` → 다음 프레임 `ItemUse()`. 준비·사용 조건(기절, 상태)과 사용 중인 아이템(지속 효과가 끝나 반납될 때까지 새 아이템 불가)은 기존 판정을 따른다.
+  - 사용법: 목록에서 아이템을 고르고 **Q**(지급) → **E**(준비) → **F**(사용). 창에 버튼은 없다. 지급은 `PlayerController.GetItem(code)` + `GetItem` 메시지, 준비·사용은 게임의 E/F 입력 그대로다. 준비·사용 조건(기절, 상태)과 사용 중인 아이템(지속 효과가 끝나 반납될 때까지 새 아이템 불가)은 기존 판정을 따른다.
   - 테스트용 우회는 무작위 지급 대신 고른 아이템을 지급하는 것과, 쓰지 않은 보유 아이템을 풀로 돌려보내고 교체하는 것뿐이다.
-  - 창이 열린 동안 `ClientInputManager`, `InputManager`, 내 캐릭터의 `CharacterCamera`를 끄고 이동 축을 0으로 둔다(마우스 카메라 회전, 공격·잡기, 이동이 들어가지 않는다). 닫으면 열기 전 상태로 되돌린다(F1 지시자 상태도 유지).
+  - **Q**는 고른 아이템을 지급까지만 한다(손 위치에 꺼진 상태로 붙는다). E(준비, 이때 손에 보인다) → F(사용)로 직접 쓴다. 아이템을 골라 둔 동안 Q는 무작위 대신 고른 아이템을 지급한다(창을 닫아도 유지, 고른 항목을 다시 누르면 해제). 패널이 `DefaultExecutionOrder(-100)`으로 `ClientInputManager`보다 먼저 지급하므로 그쪽 무작위 지급은 `GiveItem`의 보유 검사로 무시된다.
+  - 창이 열린 동안에는 마우스 입력만 막는다: 내 캐릭터의 `CharacterCamera`를 끄고(회전·줌 정지), `KeySetting.keys`의 Attack·Grab을 `KeyCode.None`으로 비운다. 키보드(이동, Q/E/F 등)는 그대로 동작한다. 닫으면 열기 전 상태로 되돌린다.
 
 자동화 테스트는 없다. 멀티플레이는 ParrelSync로 에디터를 복제해 확인한다.

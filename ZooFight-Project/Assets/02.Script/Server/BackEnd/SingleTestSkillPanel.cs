@@ -6,17 +6,21 @@ using UnityEngine;
 
 /*
  * 개발용 싱글 테스트 스킬(아이템) 테스트 창 (SingleTestLauncher가 붙인다)
- * T: 창 열기/닫기. 열린 동안에는 캐릭터 입력(이동, 마우스 카메라 회전, 공격·잡기)을 멈추고 마우스로 창을 조작한다
+ * T: 창 열기/닫기. 열린 동안에는 마우스 입력(카메라 회전·줌, 공격·잡기)만 멈추고 마우스로 창을 조작한다
+ *    키보드(이동, Q/E/F 등)는 창을 연 채로 그대로 쓸 수 있다
  * 목록: 아이콘 에셋(ItemInfo) 이름과 ItemCode로 만든다
  *   - 사용 가능: GameScene의 ItemSystem.ItemBase에 등록된 아이템
  *   - 미등록: ItemCode는 있지만 ItemBase에 없음 (GetItemByCode가 null)
  *   - 미구현: ItemCode 값이 없음
- * 발동: 실제 게임 경로를 그대로 쓴다
- *   지급 PlayerController.GetItem(code) + GetItem 메시지 → 준비 PlayerController.ItemReady() → 다음 프레임 사용 PlayerController.ItemUse()
+ * 사용: 목록에서 아이템을 고르고 Q(지급) → E(준비) → F(사용)
+ *   아이템을 골라 둔 동안 Q는 무작위 대신 고른 아이템을 지급한다 (창을 닫아도 유지, 고른 항목을 다시 누르면 선택 해제)
+ *   지급은 PlayerController.GetItem(code) + GetItem 메시지, 준비·사용은 게임의 E/F 입력 그대로다
  *   준비·사용 조건(기절, 상태, 사용 중인 아이템)은 기존 판정을 따른다
  *   테스트용 우회는 "무작위 지급 대신 고른 아이템 지급"과 "쓰지 않은 보유 아이템 교체" 두 가지뿐이다
+ *   ClientInputManager의 Q(무작위 지급)보다 먼저 실행되어, 지급된 뒤에는 그쪽 지급이 무시된다 (ItemSystem.GiveItem은 보유 중이면 지급하지 않음)
  * 에디터와 Development Build의 싱글 테스트 모드에서만 동작한다
  */
+[DefaultExecutionOrder(-100)]
 public class SingleTestSkillPanel : MonoBehaviour
 {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -46,13 +50,11 @@ public class SingleTestSkillPanel : MonoBehaviour
     private string status = "";
     private bool isFiring = false;
 
-    // 창을 연 동안 끈 입력과, 열기 전 켜져 있던 상태 (닫을 때 그대로 되돌린다)
-    private ClientInputManager clientInput;
-    private InputManager keyInput;
+    // 창을 연 동안 끈 마우스 입력과, 열기 전 상태 (닫을 때 그대로 되돌린다)
     private CharacterCamera playerCamera;
-    private bool clientInputWasEnabled;
-    private bool keyInputWasEnabled;
     private bool playerCameraWasEnabled;
+    private KeyCode attackKey;
+    private KeyCode grabKey;
 
     public void SetIcons(ItemInfo[] itemIcons)
     {
@@ -83,14 +85,14 @@ public class SingleTestSkillPanel : MonoBehaviour
             else Open();
         }
 
-        if (isOpen)
+        // 고른 아이템이 있으면 Q로 그 아이템을 지급한다 (캐릭터 입력이 켜져 있을 때만, F1 지시자 시점에서는 무시)
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.ItemCreate])
+            && selected >= 0 && entries[selected].state == EntryState.Available && isFiring == false)
         {
-            // 창을 연 동안에는 이동과 카메라 회전 입력을 계속 0으로 둔다
-            PlayerController player = GetPlayer();
-            if (player != null)
+            ClientInputManager clientInput = FindObjectOfType<ClientInputManager>();
+            if (clientInput != null && clientInput.enabled && GetPlayer() != null)
             {
-                player.AxisX = 0;
-                player.AxisY = 0;
+                StartCoroutine(GiveSelected(entries[selected].code));
             }
         }
     }
@@ -106,27 +108,22 @@ public class SingleTestSkillPanel : MonoBehaviour
 
         BuildEntries();
 
-        clientInput = FindObjectOfType<ClientInputManager>();
-        keyInput = FindObjectOfType<InputManager>();
         playerCamera = player.TargetCamera;
-
-        clientInputWasEnabled = clientInput != null && clientInput.enabled;
-        keyInputWasEnabled = keyInput != null && keyInput.enabled;
         playerCameraWasEnabled = playerCamera != null && playerCamera.enabled;
 
-        if (clientInput != null) clientInput.enabled = false;
-        if (keyInput != null) keyInput.enabled = false;
-        // 마우스 이동·휠로 카메라가 돌거나 줌되지 않게 캐릭터 카메라 갱신을 멈춘다
+        // 창을 누르는 마우스 클릭이 공격·잡기로 들어가지 않게 두 키를 잠시 비운다
+        attackKey = KeySetting.keys[KeyAction.Attack];
+        grabKey = KeySetting.keys[KeyAction.Grab];
+        KeySetting.keys[KeyAction.Attack] = KeyCode.None;
+        KeySetting.keys[KeyAction.Grab] = KeyCode.None;
+
+        // 마우스 이동·휠로 카메라가 돌거나 줌되지 않게 캐릭터 카메라 갱신을 멈춘다 (카메라는 캐릭터 자식이라 따라가기는 유지된다)
         if (playerCamera != null)
         {
             playerCamera.AxisX = 0;
             playerCamera.AxisY = 0;
             playerCamera.enabled = false;
         }
-
-        player.AxisX = 0;
-        player.AxisY = 0;
-        player.SetRunning(false);
 
         isOpen = true;
         status = "";
@@ -135,8 +132,8 @@ public class SingleTestSkillPanel : MonoBehaviour
 
     private void Close()
     {
-        if (clientInput != null) clientInput.enabled = clientInputWasEnabled;
-        if (keyInput != null) keyInput.enabled = keyInputWasEnabled;
+        KeySetting.keys[KeyAction.Attack] = attackKey;
+        KeySetting.keys[KeyAction.Grab] = grabKey;
         if (playerCamera != null) playerCamera.enabled = playerCameraWasEnabled;
 
         isOpen = false;
@@ -193,8 +190,18 @@ public class SingleTestSkillPanel : MonoBehaviour
 
     private void OnGUI()
     {
-        if (isOpen == false || IsSingleTest() == false)
+        if (IsSingleTest() == false)
         {
+            return;
+        }
+
+        if (isOpen == false)
+        {
+            // 창을 닫아도 고른 아이템은 Q로 지급되므로 화면 아래에 표시한다
+            if (selected >= 0 && selected < entries.Count)
+            {
+                GUI.Label(new Rect(10, Screen.height - 54, 600, 24), $"스킬 테스트 선택: {entries[selected].name}  (Q 지급 · E 준비 · F 사용 · T 창)");
+            }
             return;
         }
 
@@ -220,15 +227,10 @@ public class SingleTestSkillPanel : MonoBehaviour
         }
         GUILayout.EndScrollView();
 
-        bool canFire = selected >= 0 && entries[selected].state == EntryState.Available && isFiring == false;
-        GUI.enabled = canFire;
-        if (GUILayout.Button(selected >= 0 ? $"발동: {entries[selected].name}" : "발동 (아이템을 고르세요)", GUILayout.Height(32)))
-        {
-            StartCoroutine(Fire(entries[selected].code));
-        }
-        GUI.enabled = true;
-
-        GUILayout.Label("테스트 우회: 고른 아이템을 바로 지급, 쓰지 않은 보유 아이템은 교체");
+        GUILayout.Label(selected >= 0
+            ? $"선택: {entries[selected].name}   Q 지급 · E 준비 · F 사용"
+            : "아이템을 고른 뒤 Q 지급 · E 준비 · F 사용");
+        GUILayout.Label("테스트 우회: Q가 고른 아이템을 지급, 쓰지 않은 보유 아이템은 교체\n창을 연 채로 이동·Q·E·F 사용 가능 (마우스만 창 조작)");
         if (string.IsNullOrEmpty(status) == false)
         {
             GUILayout.Label(status);
@@ -265,7 +267,8 @@ public class SingleTestSkillPanel : MonoBehaviour
 
         if (GUILayout.Button(label, GUILayout.Height(36)) && isAvailable)
         {
-            selected = index;
+            // 고른 항목을 다시 누르면 선택을 풀어 Q가 원래대로 무작위 지급을 하게 한다
+            selected = isSelected ? -1 : index;
             status = "";
         }
         GUILayout.EndHorizontal();
@@ -275,9 +278,9 @@ public class SingleTestSkillPanel : MonoBehaviour
     }
 
     /// <summary>
-    /// 고른 아이템을 실제 게임과 같은 경로로 지급 → 준비 → 사용한다
+    /// 고른 아이템을 게임과 같은 경로로 지급한다 (준비·사용은 E, F로 직접 한다)
     /// </summary>
-    private IEnumerator Fire(ItemCode code)
+    private IEnumerator GiveSelected(ItemCode code)
     {
         isFiring = true;
         PlayerController player = GetPlayer();
@@ -294,6 +297,14 @@ public class SingleTestSkillPanel : MonoBehaviour
             if (player.curItems.IsItemUsed)
             {
                 status = $"{player.curItems.myCode} 사용 중 (효과가 끝난 뒤 다시 시도)";
+                isFiring = false;
+                yield break;
+            }
+
+            // 같은 아이템을 이미 들고 있으면 그대로 둔다 (준비 상태도 유지)
+            if (player.curItems.myCode == code)
+            {
+                status = $"{code} 이미 보유 (E 준비 → F 사용)";
                 isFiring = false;
                 yield break;
             }
@@ -329,19 +340,7 @@ public class SingleTestSkillPanel : MonoBehaviour
                 new GetItem(BackEndMatchManager.GetInstance().GetMySessionId(), code));
         }
 
-        // 준비 → 다음 프레임 사용 (E, F를 누른 것과 같은 호출)
-        player.ItemReady();
-        if (player.GetState() != PlayerController.pState.ItemReady)
-        {
-            status = $"{code} 준비 불가 (상태: {player.GetState()})";
-            isFiring = false;
-            yield break;
-        }
-        yield return null;
-
-        player.ItemUse();
-        bool used = player.curItems != null && player.curItems.IsItemUsed;
-        status = used ? $"{code} 발동" : $"{code} 사용 불가 (상태: {player.GetState()})";
+        status = $"{code} 지급 (E 준비 → F 사용)";
         Debug.Log($"스킬 테스트: {status}");
         isFiring = false;
     }
