@@ -124,7 +124,8 @@ public class SettingsController : Singleton<SettingsController>
         {
             _isESC = true;
             Logger.Log($"check 뭐지 _isESC 닫 : {_isESC}");
-            Settings.SetActive(false);
+            if (Settings != null)
+                Settings.SetActive(false);
             CanvasGroupOff(SettingGroup);
         }
     }
@@ -146,12 +147,22 @@ public class SettingsController : Singleton<SettingsController>
 
     private void CanvasGroupOn(CanvasGroup cg)
     {
+        // 씬에 배치된 인스턴스(LoginScene) 없이 Inst로 자동 생성되면 CanvasGroup 필드가 비어 있다
+        // (예: GameScene에서 바로 시작하는 싱글 테스트). 이때는 바꿀 UI가 없으므로 건너뛴다
+        if (cg == null)
+            return;
+
         cg.alpha = 1;
         cg.interactable = true;
         cg.blocksRaycasts = true;
     }
     public void CanvasGroupOff(CanvasGroup cg)
     {
+        // 씬에 배치된 인스턴스(LoginScene) 없이 Inst로 자동 생성되면 CanvasGroup 필드가 비어 있다
+        // (예: GameScene에서 바로 시작하는 싱글 테스트). 이때는 바꿀 UI가 없으므로 건너뛴다
+        if (cg == null)
+            return;
+
         cg.alpha = 0;
         cg.interactable = false;
         cg.blocksRaycasts = false;
