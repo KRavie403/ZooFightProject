@@ -375,6 +375,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         base.LateUpdate();
         //PlayerSM.CurrentState.PhysicsUpdate();
 
+        // 애니메이션이 적용된 뒤 손 위치를 읽어야 하므로 LateUpdate에서 한다
+        HoldDrinkItem();
+
     }
 
     protected override void FixedUpdate()
@@ -503,6 +506,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         isRunning = IsRunning;
     }
+
+    // 실제로 달리는지. 달리기 키를 누르고 있어도 마시는 동안은 걷는다
+    bool IsRunActive => isRunning && !isDrinking;
     public bool GetIsRunning()
     {
         return isRunning;
@@ -558,7 +564,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     //}
     public void Move()
     {
-        float Speed = isRunning ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
 
         if (isForceMoving)
             return;
@@ -691,9 +697,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         myAnim.SetBool("IsMoving", true);
-        if (myAnim.GetBool("IsRunning") != isRunning)
-            CrossFadeRunKeepingPhase(isRunning);
-        myAnim.SetBool("IsRunning", isRunning);
+        if (myAnim.GetBool("IsRunning") != IsRunActive)
+            CrossFadeRunKeepingPhase(IsRunActive);
+        myAnim.SetBool("IsRunning", IsRunActive);
         lastMoveAnimTime = Time.time;
     }
 
@@ -843,7 +849,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
      
     public void BasicMove()
     {
-        float Speed = isRunning ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
         
         BasicMove(curNetAxis, curNetRot, Time.deltaTime * Speed);
 
@@ -896,7 +902,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         Vector3 Direction = Vector3.Normalize(new Vector3 (AxisX,0,AxisY));
 
-        float Speed = isRunning ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
 
         // 프로토콜 전송용 벡터
         Vector3 Dir = MakeDir(AxisX, AxisY);
@@ -916,7 +922,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         myAnim.SetFloat("MoveAxisY", Mathf.Clamp(AxisY * MotionSpeed, -1.0f, 1.0f));
 
         myAnim.SetBool("IsMoving", true);
-        if(isRunning)
+        if(IsRunActive)
         {
             myAnim.SetBool("IsRunning", true);
         }
@@ -1355,6 +1361,161 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float lastPushContactTime = -1.0f;
     int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
 
+    // 마시기: 상체 레이어의 Drink 상태로 상체만 마시고, 하체는 기본 레이어의 Idle/걷기를 따른다
+    const string upperDrinkState = "Drink";
+    const float drinkFadeOutTime = 0.25f;
+    bool isDrinking = false;
+    float drinkStartTime = 0.0f;
+    public bool IsDrinking => isDrinking;
+
+    /// <summary>
+    /// 마시는 모션을 재생한다. 끝날 때까지 상체만 마시고, 이동은 걷기만 된다(달리기 키를 눌러도 걷는다)
+    /// </summary>
+    public void PlayDrink()
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
+
+        int drinkHash = Animator.StringToHash(upperDrinkState);
+        if (upperBodyLayer < 0 || !anim.HasState(upperBodyLayer, drinkHash))
+        {
+            // 상체 레이어에 Drink가 없는 Animator는 기존처럼 전신으로 마신다
+            anim.SetTrigger("Drinking");
+            return;
+        }
+
+        anim.Play(drinkHash, upperBodyLayer, 0.0f);
+        anim.SetLayerWeight(upperBodyLayer, 1.0f);
+        isDrinking = true;
+        drinkStartTime = Time.time;
+
+        BeginDrinkHold();
+    }
+
+    // 마시는 동안 병을 왼손 쪽(입 앞)으로 옮긴다. Drinking 클립은 왼손으로 마시는데 아이템은 오른손(ItemPoint)에 붙어 있기 때문이다.
+    // 이 캐릭터는 머리가 커서 왼손이 입에 닿지 않고 턱 아래에 들어가므로, 손이 아니라 입에 병 입구를 맞춘다
+    const string headBoneName = "mixamorig:Head";
+    // 입 위치 (머리 뼈 회전 기준 오프셋, 미터)
+    [SerializeField] Vector3 drinkMouthOffset = new Vector3(0.0f, 0.07f, 0.16f);
+    // 병 몸통이 입에서 뻗는 방향 (머리 뼈 회전 기준). 기본은 얼굴 정면에서 조금 위
+    [SerializeField] Vector3 drinkBottleDir = new Vector3(0.0f, 0.5f, 1.0f);
+    // 병 몸통이 수평에서 최소 이만큼은 들려 있게 한다(도). 클립 중간에 고개를 숙여도 병 바닥이 땅을 향하지 않게
+    [SerializeField, Range(-30.0f, 60.0f)] float drinkMinRaiseAngle = 30.0f;
+    // Drink 클립의 처음·끝에서 손(ItemPoint) 자리와 입 앞 자리 사이를 옮겨 가는 구간 (클립 길이 비율)
+    [SerializeField, Range(0.01f, 0.5f)] float drinkMoveRange = 0.1f;
+    Transform headBone;
+    bool drinkBonesSearched = false;
+    Transform drinkItem;
+    Transform drinkItemParent;
+    Vector3 drinkItemLocalPos;
+    Quaternion drinkItemLocalRot;
+    Vector3 drinkItemCenter;    // 병 루트 기준 메시 중심
+    float drinkItemHeight;      // 병 루트 기준 높이(+Y가 입구)
+
+    void BeginDrinkHold()
+    {
+        EndDrinkHold();
+        if (curItems == null) return;
+
+        if (!drinkBonesSearched)
+        {
+            drinkBonesSearched = true;
+            // 캐릭터 모델이 여러 개 들어 있을 수 있으므로, 지금 쓰는 Animator 아래에서 찾는다
+            Transform root = myAnim != null ? myAnim.transform : transform;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == headBoneName) { headBone = t; break; }
+            }
+        }
+        if (headBone == null) return;
+
+        drinkItem = curItems.transform;
+        drinkItemParent = drinkItem.parent;
+        drinkItemLocalPos = drinkItem.localPosition;
+        drinkItemLocalRot = drinkItem.localRotation;
+
+        // 병 메시 범위(병 루트 기준)
+        bool any = false;
+        Vector3 min = Vector3.zero, max = Vector3.zero;
+        foreach (MeshFilter mf in drinkItem.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds b = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 p = drinkItem.InverseTransformPoint(mf.transform.TransformPoint(c));
+                if (!any) { min = max = p; any = true; }
+                else { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+            }
+        }
+        drinkItemCenter = any ? (min + max) * 0.5f : Vector3.zero;
+        drinkItemHeight = any ? max.y - min.y : 0.0f;
+    }
+
+    void HoldDrinkItem()
+    {
+        if (drinkItem == null) return;
+        if (!isDrinking) { EndDrinkHold(); return; }
+        // 마시는 중에 아이템이 반납되면(부모가 바뀜) 더 건드리지 않는다
+        if (drinkItem.parent != drinkItemParent || !drinkItem.gameObject.activeInHierarchy) { drinkItem = null; return; }
+
+        // 원래 자리(ItemPoint 기준)
+        Vector3 basePos = drinkItemParent.TransformPoint(drinkItemLocalPos);
+        Quaternion baseRot = drinkItemParent.rotation * drinkItemLocalRot;
+
+        // 클립 처음과 끝에서는 원래 자리와 입 앞 사이를 옮겨 간다
+        float weight = 1.0f;
+        if (upperBodyLayer >= 0)
+        {
+            AnimatorStateInfo st = myAnim.GetCurrentAnimatorStateInfo(upperBodyLayer);
+            if (st.IsName(upperDrinkState))
+            {
+                float nt = Mathf.Clamp01(st.normalizedTime);
+                weight = Mathf.SmoothStep(0.0f, 1.0f, Mathf.Min(nt, 1.0f - nt) / drinkMoveRange);
+            }
+        }
+
+        Vector3 mouth = headBone.position + headBone.rotation * drinkMouthOffset;
+        Vector3 outDir = headBone.rotation * drinkBottleDir;
+        if (outDir.sqrMagnitude < 1e-6f) outDir = transform.forward;
+        outDir.Normalize();
+        float raise = 90.0f - Vector3.Angle(transform.up, outDir);
+        if (raise < drinkMinRaiseAngle)
+        {
+            Vector3 axis = Vector3.Cross(outDir, transform.up);
+            if (axis.sqrMagnitude > 1e-6f) outDir = Quaternion.AngleAxis(drinkMinRaiseAngle - raise, axis.normalized) * outDir;
+        }
+        // 병 +Y(입구)는 입 쪽, 몸통은 얼굴 앞쪽
+        Vector3 aim = -outDir.normalized;
+
+        Vector3 forward = Vector3.ProjectOnPlane(headBone.rotation * Vector3.up, aim);
+        if (forward.sqrMagnitude < 1e-6f) forward = Vector3.ProjectOnPlane(transform.up, aim);
+        drinkItem.rotation = Quaternion.LookRotation(forward.normalized, aim);
+
+        // 병 입구 끝이 입에 오게 한다
+        Vector3 tipLocal = drinkItemCenter + Vector3.up * drinkItemHeight * 0.5f;
+        drinkItem.position += mouth - drinkItem.TransformPoint(tipLocal);
+
+        if (weight < 1.0f)
+        {
+            drinkItem.SetPositionAndRotation(
+                Vector3.Lerp(basePos, drinkItem.position, weight),
+                Quaternion.Slerp(baseRot, drinkItem.rotation, weight));
+        }
+    }
+
+    void EndDrinkHold()
+    {
+        if (drinkItem != null && drinkItem.parent == drinkItemParent)
+        {
+            drinkItem.localPosition = drinkItemLocalPos;
+            drinkItem.localRotation = drinkItemLocalRot;
+        }
+        drinkItem = null;
+    }
+
     bool IsPushingBlock()
     {
         if (isOwner)
@@ -1378,6 +1539,23 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (anim == null || anim.runtimeAnimatorController == null) return;
         if (upperBodyLayer == -2) upperBodyLayer = anim.GetLayerIndex(upperBodyLayerName);
         if (upperBodyLayer < 0) return;
+
+        if (isDrinking)
+        {
+            // Drink 클립이 끝나면 상체를 Idle로 되돌리고, 아래 일반 처리로 가중치를 푼다
+            AnimatorStateInfo upperState = anim.GetCurrentAnimatorStateInfo(upperBodyLayer);
+            bool started = Time.time - drinkStartTime > 0.1f;
+            if (started && (!upperState.IsName(upperDrinkState) || upperState.normalizedTime >= 1.0f))
+            {
+                isDrinking = false;
+                anim.CrossFadeInFixedTime("Idle", drinkFadeOutTime, upperBodyLayer);
+            }
+            else
+            {
+                anim.SetLayerWeight(upperBodyLayer, 1.0f);
+                return;
+            }
+        }
 
         bool pushing = IsPushingBlock();
         AnimatorStateInfo baseState = anim.GetCurrentAnimatorStateInfo(0);
@@ -1880,7 +2058,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         while(true)
         {
             // 스테 감소
-            if (isRunning)
+            if (IsRunActive)
             {
                 CurSP -= Time.deltaTime * SPRecovery;
             }

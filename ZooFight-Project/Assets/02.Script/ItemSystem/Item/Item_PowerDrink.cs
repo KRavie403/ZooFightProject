@@ -57,9 +57,8 @@ public class Item_PowerDrink : Items
 
         // 이펙트 출력
 
-        // 마시는 모션 출력
-        myPlayer.myAnim.SetBool("isDrink", true);
-        myPlayer.myAnim.SetTrigger("Drinking");
+        // 마시는 모션 출력 (상체만 마시고 걸을 수 있다. 마시는 동안 달리기 불가)
+        myPlayer.PlayDrink();
 
         myPlayer.ItemUseEnd();
 

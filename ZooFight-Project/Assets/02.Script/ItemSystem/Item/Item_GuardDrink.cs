@@ -67,6 +67,9 @@ public class Item_GuardDrink : Items
         // 캐릭터 실드 주입
         myPlayer.GetShield(Value1);
 
+        // 마시는 모션 출력 (PowerDrink와 같음)
+        myPlayer.PlayDrink();
+
         // 마시는 동작이 끝나면 다시 움직일 수 있게 사용 상태를 끝낸다 (PowerDrink와 같음)
         myPlayer.ItemUseEnd();
 
