@@ -175,6 +175,8 @@ public partial class BackEndMatchManager : MonoBehaviour
         {
             isHost = false;
             isSetHost = false;
+            // 새 매치이므로 이전 매치의 역할을 지운다 (이번 매치 역할은 호스트가 게임 씬 전환 직전에 보낸다)
+            commanderSessions.Clear();
             OnGameReady();
         }
     }
@@ -209,9 +211,95 @@ public partial class BackEndMatchManager : MonoBehaviour
 
     private void SendChangeGameScene()
     {
+        // 역할은 게임 씬에서 캐릭터를 만들기 전에 모두가 알아야 하므로 씬 전환 메시지 바로 앞에 보낸다
+        // (같은 클라이언트가 보낸 메시지는 보낸 순서대로 도착한다)
+        SendRoleAssign();
+
         Debug.Log("게임 씬 전환 메시지 송신");
         SendDataToInGame(new Protocol.LoadGameSceneMessage());
     }
+
+    #region 지시자 역할
+    // 지시자 세션 (호스트가 RoleAssignMessage로 정해 보낸다. 싱글 테스트와 재접속 직후에는 비어 있다)
+    private readonly HashSet<SessionId> commanderSessions = new HashSet<SessionId>();
+
+    public bool IsCommander(SessionId session)
+    {
+        return commanderSessions.Contains(session);
+    }
+
+    public bool AmICommander()
+    {
+        return IsCommander(GetMySessionId());
+    }
+
+    /// <summary>
+    /// 호스트가 팀마다 지시자 한 명을 랜덤으로 정해 보내는 함수. 팀원이 1명뿐인 팀은 수행자가 없어지므로 지시자를 두지 않는다
+    /// (역할을 정하는 방식은 나중에 바꿀 수 있도록 이 함수에만 둔다)
+    /// </summary>
+    private void SendRoleAssign()
+    {
+        if (isHost == false || sessionIdList == null)
+        {
+            return;
+        }
+
+        Dictionary<int, List<SessionId>> teams = new Dictionary<int, List<SessionId>>();
+        foreach (SessionId session in sessionIdList)
+        {
+            if (gameRecords == null || gameRecords.ContainsKey(session) == false)
+            {
+                continue;
+            }
+            int team = GetTeamInfo(session);
+            if (teams.TryGetValue(team, out List<SessionId> members) == false)
+            {
+                members = new List<SessionId>();
+                teams.Add(team, members);
+            }
+            members.Add(session);
+        }
+
+        List<SessionId> commanders = new List<SessionId>();
+        foreach (var team in teams)
+        {
+            if (team.Value.Count < 2)
+            {
+                continue;
+            }
+            commanders.Add(team.Value[UnityEngine.Random.Range(0, team.Value.Count)]);
+        }
+
+        Debug.Log($"지시자 역할 배정 송신: {string.Join(", ", commanders)}");
+        SendDataToInGame(new Protocol.RoleAssignMessage(commanders));
+    }
+
+    private void ProcessRoleAssign(Protocol.RoleAssignMessage message, SessionId from)
+    {
+        // 역할은 호스트만 정할 수 있다
+        if (from != hostSession)
+        {
+            Debug.LogWarning($"호스트가 아닌 세션({from})이 보낸 역할 배정을 무시함");
+            return;
+        }
+
+        commanderSessions.Clear();
+        if (message.commanderSessions == null)
+        {
+            return;
+        }
+        foreach (int value in message.commanderSessions)
+        {
+            SessionId session = (SessionId)value;
+            // 이 매치에 없는 세션은 무시한다
+            if (sessionIdList != null && sessionIdList.Contains(session))
+            {
+                commanderSessions.Add(session);
+            }
+        }
+        Debug.Log($"지시자 역할 배정 수신: {string.Join(", ", commanderSessions)} (나는 {(AmICommander() ? "지시자" : "수행자")})");
+    }
+    #endregion
 
     // 서버로 게임 결과 전송
     // 서버에서 각 클라이언트가 보낸 결과를 종합
@@ -472,7 +560,7 @@ public partial class BackEndMatchManager : MonoBehaviour
         }
     }
 
-    public bool PrevGameMessage(byte[] BinaryUserData)
+    public bool PrevGameMessage(byte[] BinaryUserData, SessionId from)
     {
         Protocol.Message msg = DataParser.ReadJsonData<Protocol.Message>(BinaryUserData);
         if (msg == null)
@@ -497,6 +585,9 @@ public partial class BackEndMatchManager : MonoBehaviour
                 return true;
             case Protocol.Type.LoadGameScene:
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Start);
+                return true;
+            case Protocol.Type.RoleAssign:
+                ProcessRoleAssign(DataParser.ReadJsonData<Protocol.RoleAssignMessage>(BinaryUserData), from);
                 return true;
         }
         return false;

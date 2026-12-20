@@ -277,12 +277,23 @@ public class WorldManager : MonoBehaviour
 
             if (index >= MAXPLAYER) break;
 
-#if 지시자보유
-            //if (index == 0 || index == 3)
-            //{
-            //    commanderSessions.Add(sessionId);
-            //}
-#endif
+            // 지시자는 캐릭터 없이 위에서 내려다보는 시점으로 참여한다 (역할은 호스트가 RoleAssignMessage로 정해 보냈다)
+            // 플레이어 번호(UI 순서)와 시작 위치 번호는 세션 순서를 그대로 쓰므로 지시자도 번호 하나를 차지한다
+            if (BackEndMatchManager.GetInstance().IsCommander(sessionId))
+            {
+                commanderSessions.Add(sessionId);
+                if (BackEndMatchManager.GetInstance().IsMySessionId(sessionId))
+                {
+                    myPlayerIndex = sessionId;
+                }
+
+                index++;
+                playersList[index] = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
+                playerSessionId[sessionId] = index;
+                playersModelNum[index] = modelNum;
+                Logger.Log($"!!지시자 playerSessionId[{sessionId}]: index: {index} - nickname: {playersList[index]}");
+                continue;
+            }
 
             GameObject player = Instantiate(playerPrefeb[modelNum], new Vector3(statringPoints[index].x, statringPoints[index].y, statringPoints[index].z), Quaternion.identity, playerPool.transform);
             //players.Add(sessionId, player.GetComponent<PlayerController>());
@@ -337,8 +348,16 @@ public class WorldManager : MonoBehaviour
             UpdatePlayerModelUI(pair.Value, playersModelNum[pair.Value]);
         }
 
-        // 내 모델 번호만 다른 클라이언트에 알린다
-        SendMyModelId();
+        if (commanderSessions.Contains(myPlayerIndex))
+        {
+            // 내 캐릭터가 없으므로 위에서 내려다보는 카메라와 블록 지시 입력을 쓴다
+            Commander.GetOrCreate().SetCommanderView(true);
+        }
+        else
+        {
+            // 내 모델 번호만 다른 클라이언트에 알린다
+            SendMyModelId();
+        }
 
         // 필요없으면 지우기
 #region players 0,3/1,2,4,5 분리
@@ -627,6 +646,12 @@ public class WorldManager : MonoBehaviour
                 if (hammerImpactMessage.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(hammerImpactMessage);
                 break;
+            case Protocol.Type.BlockOrder:
+                BlockOrderMessage blockOrderMessage = DataParser.ReadJsonData<BlockOrderMessage>(args.BinaryUserData);
+                // 자기 세션의 지시만 보낼 수 있다
+                if (blockOrderMessage.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(blockOrderMessage);
+                break;
             case Protocol.Type.PlayerDowned:
                 PlayerDownedMessage downedMessage = DataParser.ReadJsonData<PlayerDownedMessage>(args.BinaryUserData);
                 // 자기 세션의 쓰러짐만 알릴 수 있다
@@ -884,6 +909,8 @@ public class WorldManager : MonoBehaviour
 
         // 다른 클라이언트가 보낸 값이므로 세션과 모델 번호를 확인한다
         if (playerSessionId == null || !playerSessionId.TryGetValue(data.playerSession, out int index)) return;
+        // 지시자는 캐릭터가 없다
+        if (commanderSessions != null && commanderSessions.Contains(data.playerSession)) return;
         if (data.modelId < 0 || data.modelId >= playerPrefeb.Length || playerPrefeb[data.modelId] == null) return;
 
         // 이 클라이언트에서 플레이할 수 없는 프리팹이면 기본 캐릭터로 대신 생성한다
@@ -1051,6 +1078,28 @@ public class WorldManager : MonoBehaviour
             return;
 
         hammer.ConfirmImpact();
+    }
+
+    // 지시자의 블록 지시 (지시자 본인의 클라이언트가 보낸다)
+    private void ProcessPlayerData(BlockOrderMessage data)
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        // 내 지시는 보낼 때 이미 표시했다 (호스트는 자기 메시지도 받는다)
+        if (data.playerSession == match.GetMySessionId())
+            return;
+        // 지시자만 지시할 수 있다
+        if (commanderSessions == null || !commanderSessions.Contains(data.playerSession))
+            return;
+        // 같은 팀의 지시만 표시한다
+        if (match.GetTeamInfo(data.playerSession) != match.GetTeamInfo(match.GetMySessionId()))
+            return;
+        // 방향은 x, z 중 한 축으로 한 칸
+        if (Mathf.Abs(data.dirX) + Mathf.Abs(data.dirZ) != 1 || Mathf.Abs(data.dirX) > 1 || Mathf.Abs(data.dirZ) > 1)
+            return;
+        if (BlockManager.instance == null || !BlockManager.instance.GetBlockDict().TryGetValue(data.blockId, out GameObject block) || block == null)
+            return;
+
+        Commander.GetOrCreate().ShowOrder(data.playerSession, block, new Vector3(data.dirX, 0, data.dirZ));
     }
 
     // 플레이어 쓰러짐 (방어막이 깨진 플레이어 본인의 클라이언트가 보낸다)
