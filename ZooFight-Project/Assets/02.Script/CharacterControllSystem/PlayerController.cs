@@ -54,7 +54,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     // 슈퍼아머 상태 목록
     public Dictionary<pState, BaseState> S_States = new Dictionary<pState, BaseState>();
 
-    public bool IsDown => PlayerSM.CurrentState != p_States[pState.Down];
+    // 쓰러진(Down) 상태일 때 true
+    public bool IsDown => PlayerSM.CurrentState == p_States[pState.Down];
 
     [Header("Controlls")]
     public LayerMask groundMask;
