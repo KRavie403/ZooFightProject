@@ -940,6 +940,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// <param name="e"></param>
     public void Slide(Vector3 dir, float dist, float Speed, UnityAction e = null)
     {
+        // 밀려나는 중(폭탄)에는 미끄러지지 않는다. 밀려남이 미끄러짐보다 우선이다
+        if (isPushing) return;
+
         if (!isSliding)
         {
             if (ForceMovement != null)
@@ -990,6 +993,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         myAnim.SetBool("IsSlide", false);
 
         e?.Invoke();
+        // 미끄러짐이 끝나면 해제한다 (PushOut의 isPushing과 같음)
+        isSliding = false;
     }
 
 
@@ -1003,6 +1008,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// <param name="e"></param>
     public void PushedOut(Vector3 Pos, float Dist, float Speed, UnityAction e = null)
     {
+        // 미끄러지는 중이면 미끄러짐을 끊고 밀려난다. 끊긴 미끄러짐 코루틴은 끝 처리를 못 하므로 여기서 해제한다
+        if (isSliding)
+        {
+            isSliding = false;
+            myAnim.SetBool("IsSlide", false);
+        }
 
         if(!isPushing)
         {
