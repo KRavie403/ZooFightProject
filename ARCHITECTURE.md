@@ -80,7 +80,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 4-3. 게임 준비 → 인게임
 1. `OnMatchInGameStart` → `GameSetup` → `OnGameReady`: `SetHostSession()`(SuperGamer가 호스트), `LeaveMatchServer`
 2. 호스트가 `Invoke("ReadyToLoadRoom", 0.5f)`로 `LoadRoomScene` 메시지를 보낸다. 모든 클라이언트가 `ChangeState(Ready)`가 된다.
-3. 호스트가 `Invoke("SendChangeGameScene", 5f)`로 `LoadGameScene` 메시지를 보낸다. → `ChangeState(Start)` → `Gamemanager.ChangeScene("GameScene")`
+3. 호스트가 `Invoke("SendChangeGameScene", 5f)`로 역할 배정(`RoleAssignMessage`, 6-7)과 `LoadGameScene` 메시지를 차례로 보낸다. → `ChangeState(Start)` → `Gamemanager.ChangeScene("GameScene")`
 4. `WorldManager.Start` → `InitializeGame` → `SetPlayerInfo`: 세션마다 `playerPrefeb[modelNum]`을 생성한다. 상대 모델은 아직 모르므로 우선 내 모델(`BackendGameData...character`)로 생성하고(플레이에 필요한 구성이 없는 프리팹이면 `GetPlayableModelNum`이 0번 `BasicPlayer`로 바꾸고, 보내는 모델 번호도 0이 된다), 각 클라이언트는 **자기 세션의** `PlayerModelIdMessage`만 보낸다(생성 직후와 `GameStart` 수신 시 2회). 받은 쪽은 송신자와 세션이 같은지, 모델 번호가 범위 안인지 확인하고, 구성이 없는 프리팹이면 0번으로 바꾼 뒤 상대 캐릭터를 그 모델로 다시 생성해 `players[session]`을 바꾸고(`ReplaceRemotePlayerModel`) 프로필 UI를 갱신한다.
 5. 호스트가 `mapId`를 정해 `MapIdMessage`를 보낸다(현재 5로 고정). → `BlockManager.ProcessMapData` → `PlaceBlocks`
 6. `GameSceneManager`가 10초 후 호스트에서 `StartCount()`를 시작한다. → `GameStart` 메시지 → `ChangeState(InGame)`
@@ -102,7 +102,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - **송신:** `BackEndMatchManager.SendDataToInGame<T>(msg)` → `DataParser.DataToJsonData`(JsonUtility + UTF-8) → `Backend.Match.SendDataToInGameRoom` (싱글 테스트에서는 로컬 수신 경로로 되돌린다, 8장)
 - **에코:** 서버는 보낸 클라이언트를 포함해 모든 클라이언트에게 메시지를 다시 보낸다.
 - **수신:** `OnMatchRelay`(`BackEndMatchManager.cs`)가 다음 순서로 넘긴다.
-  1. `PrevGameMessage`(`BackEndInGame.cs`): `AIPlayerInfo`, `LoadRoomScene`, `LoadGameScene`
+  1. `PrevGameMessage`(`BackEndInGame.cs`): `AIPlayerInfo`, `LoadRoomScene`, `LoadGameScene`, `RoleAssign`(송신자 세션도 받는다)
   2. `WorldManager.Inst.OnRecieve`
   3. `BlockManager.instance.OnRecieve`
 - **폴링:**
@@ -113,7 +113,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 5-2. 메시지 체계 (두 가지가 공존한다)
 | 체계 | 위치 | 판별 | 예 |
 |---|---|---|---|
-| `Protocol` | `Server/BackEnd/Protocol.cs` (namespace `Protocol`) | `Message.type`(`Protocol.Type` enum) | `KeyMessage`, `GameStartMessage`, `GameTimerMessage`, `MapIdMessage`, `ItemReady`, `GetItem`, `ImmediateUseItem`, `RunEffect`, `PlayerDownedMessage`, `HammerImpactMessage`, `LoadRoomScene`, `BlockMoveMessage`, `BlockNoMove` |
+| `Protocol` | `Server/BackEnd/Protocol.cs` (namespace `Protocol`) | `Message.type`(`Protocol.Type` enum) | `KeyMessage`, `GameStartMessage`, `GameTimerMessage`, `MapIdMessage`, `ItemReady`, `GetItem`, `ImmediateUseItem`, `RunEffect`, `PlayerDownedMessage`, `HammerImpactMessage`, `RoleAssignMessage`, `BlockOrderMessage`, `LoadRoomScene`, `BlockMoveMessage`, `BlockNoMove` |
 | `DataScripts` | `DataScripts.cs` (namespace `DataScripts`) | `BasicData`의 `DataTypes` | `C_MovementData`, `ItemData`, `BlockData`(송신하는 곳 없음) |
 
 `WorldManager.OnRecieve`는 모든 메시지를 두 형식으로 한 번씩, 총 두 번 역직렬화하고 각각 `switch`로 처리한다.
@@ -122,13 +122,13 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 5-3. 권한
 | 주체 | 담당 |
 |---|---|
-| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
+| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, 지시자 역할 배정, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
 | 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
 | 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
 | 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 중 0.05초 간격(`blockSendInterval`, 플레이어 상태 전송 간격과 같음)으로 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
 
 ### 5-4. 비어 있는 계층
-`NetworkIOSystem/`의 `NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`와 `Server/Commander.cs`는 빈 스텁이다. 참조하는 코드나 씬이 없다. 같은 폴더의 `DataParser`만 실제로 사용된다.
+`NetworkIOSystem/`의 `NetworkIOmanager`, `NetworkInputReciver`, `NetworkOutputSender`는 빈 스텁이다. 참조하는 코드나 씬이 없다. 같은 폴더의 `DataParser`만 실제로 사용된다. (`Server/Commander.cs`는 지시자 역할 구현으로 채워졌다, 6-7)
 
 ---
 
@@ -181,6 +181,15 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - `VictoryDecision`: 팀 블록이 골대에 들어오면 승리로 판정한다.
 - 맵 크기 60x40과 팀 블록 좌표 (20.5, 10.5) / (40.5, 10.5)가 `CharacterPlacement`, `SpawnItem`, JSON에 중복으로 하드코딩되어 있다.
 
+### 6-7. 지시자 역할 (`Server/Commander.cs`)
+- **배정:** 호스트가 게임 씬 전환 직전(`SendChangeGameScene`)에 `SendRoleAssign`으로 팀마다 한 명을 랜덤으로 골라 `RoleAssignMessage`(`commanderSessions`, int 배열)를 보낸다. 팀원이 1명인 팀은 지시자를 두지 않는다(1:1 매치는 지시자 없음). 받은 쪽은 `PrevGameMessage`에서 송신자가 `hostSession`일 때만, 매치에 있는 세션만 `BackEndMatchManager.commanderSessions`에 넣는다(`IsCommander`, `AmICommander`). 새 매치의 `GameSetup`에서 비운다. 배정 방식은 `SendRoleAssign` 한 곳에 있다.
+- **캐릭터 없음:** `WorldManager.SetPlayerInfo`는 지시자 세션의 캐릭터를 만들지 않는다. 플레이어 번호(UI 순서), 닉네임, 시작 위치 번호는 그대로 하나를 차지한다. 내가 지시자면 `myPlayerIndex`를 내 세션으로 두고(자기 에코 필터용), `PlayerModelIdMessage`를 보내지 않으며, `Commander.SetCommanderView(true)`로 시점을 바꾼다. 지시자 세션의 `PlayerModelIdMessage`는 무시한다. `Gamemanager.currentPlayer`는 null이다.
+- **지시자 시점(`SetCommanderView`):** 캐릭터 카메라(있으면), `ClientInputManager`, `InputManager`를 끄고, 씬의 `Main Camera`(`CameraMovement`)를 켜고, 미니맵 시야를 그 카메라로 바꾼다(`SetViewCamera`). 캐릭터가 없으면 미니맵은 마커 없이 시야만 그린다(바닥 높이는 마지막 캐릭터 높이, 기본 0). 승패 이펙트(`VictoryDecision`)는 캐릭터가 없는 지시자의 팀을 매치 팀 정보(`GetTeamInfo`)로 정한다.
+- **블록 지시:** 지시자 시점에서 블록을 누르고(카메라 광선 → `BlockObject`, UI 위는 무시) 끌었다 놓으면(0.5 이상) 동서남북 중 가까운 방향으로 `BlockOrderMessage`(`playerSession`, `blockId`=맵 `blockNum`, `dirX`/`dirZ`)를 보낸다. 인게임(`InGame`, 종료 전)에서만 동작한다.
+- **수신과 표시:** `WorldManager.OnRecieve`의 `BlockOrder` case가 송신자와 세션 일치를 확인하고, `ProcessPlayerData(BlockOrderMessage)`가 내 세션(보낼 때 이미 표시)·지시자가 아닌 세션·다른 팀·잘못된 방향·없는 블록을 무시한 뒤 `Commander.ShowOrder`를 부른다. 표시는 블록 윗면 위 흰색 테두리와 방향 화살표(`LineRenderer` 2개, `Sprites/Default` 셰이더, 새 에셋 없음)이며 블록을 따라 움직인다. 지시자마다 하나만 보이고(새 지시가 대신함) 10초 뒤 사라진다. 블록을 실제로 움직이는 것은 수행자다(지시는 표시만 한다).
+- `Commander`는 씬에 없고 `Commander.GetOrCreate()`가 처음 필요할 때 만든다(GameScene과 함께 사라진다).
+- 미구현: 탈주 시 역할 변경, 재접속(KI-080), 지시자 전용 UI(`GameSceneManager.UpdateCharacterUI`의 "지시자 O" 영역은 주석).
+
 ### 6-6. 오브젝트 ID
 `IObjectId`(`Gamemanager.cs`): 플레이어 100~999, 아이템 1000~9999, 블록 10000~99999.
 
@@ -229,8 +238,9 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - 유저 데이터는 서버에서 읽지 않고 `BackendGameData`의 기본값을 쓴다.
 - 매칭 대기 이미지(10초)와 시작 카운트다운(10초)은 건너뛴다. `GameSceneManager`가 카운트 0과 `GameStart` 메시지를 보내고 `GameTimer`를 시작한다.
 - 역할 전환(`SingleTestRoleSwitcher`): **F1** 지시자 시점, **F2** 수행자 시점(기본).
+  - 전환은 정식 지시자와 같은 `Commander.SetCommanderView`를 쓴다(6-7). F1 상태에서는 블록 지시 입력도 켜진다(1인 매치라 표시는 내 화면에만 보인다).
   - 지시자: 내 캐릭터 카메라, `ClientInputManager`, `InputManager`를 끈다. 미니맵은 그대로 보이고, 시야 표시는 `MinimapViewport.SetViewCamera`로 `Main Camera`가 보는 영역을 그린다(마커는 캐릭터 위치). 씬의 `Main Camera`(직교, `CameraMovement`: 방향키, W/A/S/D, 화면 끝 마우스)가 보인다. `CameraMovement`는 지시자일 때만 켠다. 직교 카메라는 화면 가장자리가 `MapArea` 밖으로 나가지 않게 움직인다(비율과 무관).
-  - 시점과 조작만 바꾼다. 캐릭터는 맵에 남고, 역할 정보나 네트워크 메시지는 바뀌지 않는다. 정식 매치의 지시자 역할(`WorldManager`의 `#if 지시자보유`)은 구현되어 있지 않다.
+  - 시점과 조작만 바꾼다. 캐릭터는 맵에 남고, 역할 정보는 바뀌지 않는다. 오프라인 매치는 역할 배정을 하지 않는다(`SendChangeGameScene`을 거치지 않음).
 - 스킬(아이템) 테스트 창(`SingleTestSkillPanel`): **T**로 열고 닫는 IMGUI 창. 게임 UI(Canvas)와 분리되어 있다.
   - 목록은 `ItemCode` 순서와 `SingleTestLauncher.skillIcons`(`10.ScriptableObject/SkillIconObjects`의 `ItemInfo`)로 만든다. `ItemSystem.GetItemByCode`가 null이면 `[미등록]`(현재 없음), `ItemCode`가 없으면 `[미구현]`(MinimalRazer, StaminaDrink, WhippingMachine)으로 표시하고 고를 수 없다.
   - 사용법: 목록에서 아이템을 고르고 **Q**(지급) → **E**(준비) → **F**(사용). 창에 버튼은 없다. 지급은 `PlayerController.GetItem(code)` + `GetItem` 메시지, 준비·사용은 게임의 E/F 입력 그대로다. 준비·사용 조건(기절, 상태)과 사용 중인 아이템(지속 효과가 끝나 반납될 때까지 새 아이템 불가)은 기존 판정을 따른다.
