@@ -265,7 +265,7 @@ MonoBehaviour:
   UpdateShield:
     m_PersistentCalls:
       m_Calls: []
-  MaxShield: 0
+  MaxShield: 50
   MotionSpeed: 1
   State: 0
   groundMask:
