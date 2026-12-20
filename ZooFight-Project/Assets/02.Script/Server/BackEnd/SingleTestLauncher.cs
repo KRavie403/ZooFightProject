@@ -9,6 +9,8 @@ using UnityEngine.SceneManagement;
 public class SingleTestLauncher : MonoBehaviour
 {
     [SerializeField] private string gameSceneName = "GameScene";
+    // 스킬 테스트 창(T)에 표시할 아이템 아이콘 (10.ScriptableObject/SkillIconObjects)
+    [SerializeField] private ItemInfo[] skillIcons;
 
     private void Start()
     {
@@ -35,6 +37,10 @@ public class SingleTestLauncher : MonoBehaviour
         match.StartOfflineMatch();
         // F1 지시자 / F2 수행자 시점 전환
         matchObject.AddComponent<SingleTestRoleSwitcher>();
+        // T 스킬(아이템) 테스트 창
+        matchObject.AddComponent<SingleTestSkillPanel>().SetIcons(skillIcons);
+        // F3 상대 팀 더미 생성·제거, F4 더미가 고른 아이템을 나에게 사용
+        matchObject.AddComponent<SingleTestDummy>();
 
         if (match.IsOfflineMode == false)
         {
