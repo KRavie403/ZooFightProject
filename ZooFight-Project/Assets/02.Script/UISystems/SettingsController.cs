@@ -124,7 +124,8 @@ public class SettingsController : Singleton<SettingsController>
         {
             _isESC = true;
             Logger.Log($"check 뭐지 _isESC 닫 : {_isESC}");
-            Settings.SetActive(false);
+            if (Settings != null)
+                Settings.SetActive(false);
             CanvasGroupOff(SettingGroup);
         }
     }
