@@ -21,6 +21,9 @@ public class InputManager : MonoBehaviour
     /// </summary>
     private void HandleMoveInput()
     {
+        // Gamemanager.InGame 이벤트로 불리므로 컴포넌트를 꺼도 호출된다. 꺼져 있으면(지시자 시점) 보내지 않는다
+        if (!enabled) return;
+
         // 이동 입력을 처리할 때는 키보드 입력을 받는다.
         isMove = false;
 
@@ -100,6 +103,9 @@ public class InputManager : MonoBehaviour
     /// </summary>
     private void SendNoMoveMessage()
     {
+        // 꺼져 있으면(지시자 시점) 보내지 않는다
+        if (!enabled) return;
+
         int keyCode = 0;
 
         // 이동하지 않고, 월드에서 플레이어가 움직였으면 NoMove 메시지 전송

@@ -133,6 +133,7 @@ public class GameSceneManager : MonoBehaviour
     {
         Logger.Log($"!! curUser: {curUser} ModelNum: {modelNum[curUser]}");
 
+        // 수행자 화면. 지시자 화면은 SetCommanderStatUI가 그린다
         #region 지시자 X
         switch (curUser % 3)
         {
@@ -156,40 +157,40 @@ public class GameSceneManager : MonoBehaviour
                 break;
         }
         #endregion
+    }
 
-        #region 지시자 O
-        /*
-        switch (curUser % 3)
+    /// <summary>
+    /// 지시자 화면의 상태 창. 지시자는 캐릭터가 없으므로 같은 팀 수행자들(최대 상태 창 수만큼)의 캐릭터를 보여 준다
+    /// 미니맵은 지시자도 쓴다
+    /// </summary>
+    public void SetCommanderStatUI(List<int> performerModelNums)
+    {
+        if (minimapUI != null) minimapUI.SetActive(true);
+        for (int i = 0; i < characterStats.Length; i++)
         {
-            case 0:     // 3번 유저
-                minimapUI.SetActive(true);
-                characterStats[0].SetActive(true);
-                characterStats[1].SetActive(false);
-                //_textSprite[0] = Resources.Load<Sprite>(_character);
-                characterStatImages[0].sprite = modelImages[modelNum[3]];
-                break;
-            case 1:     // 1번 유저
-                minimapUI.SetActive(false);
-                characterStats[0].SetActive(true);
-                characterStats[1].SetActive(true);
-                //_textSprite[0] = Resources.Load<Sprite>(_character);
-                //_textSprite[1] = Resources.Load<Sprite>(_character);
-                characterStatImages[0].sprite = modelImages[modelNum[2]];
-                characterStatImages[1].sprite = modelImages[modelNum[3]];
-                break;
-            case 2:     // 2번 유저
-                minimapUI.SetActive(true);
-                characterStats[0].SetActive(true);
-                characterStats[1].SetActive(false);
-                //_textSprite[1] = Resources.Load<Sprite>(_character);
-                characterStatImages[0].sprite = modelImages[modelNum[2]];
-                break;
-            default:
-                Debug.LogError("유저 번호가 할당되지 않았습니다.");
-                break;
+            if (characterStats[i] == null) continue;
+            bool show = performerModelNums != null && i < performerModelNums.Count;
+            characterStats[i].SetActive(show);
+            if (show && i < characterStatImages.Length && characterStatImages[i] != null)
+            {
+                int model = performerModelNums[i];
+                if (model >= 0 && model < modelImages.Length)
+                {
+                    characterStatImages[i].sprite = modelImages[model];
+                }
+            }
         }
-        */
-        #endregion
+    }
+
+    /// <summary>
+    /// 지시자에서 수행자로 바뀌었을 때 상태 창을 씬의 처음 상태(모두 보임)로 되돌린다. 이미지는 UpdateCharacterUI가 채운다
+    /// </summary>
+    public void ResetStatUI()
+    {
+        foreach (GameObject stat in characterStats)
+        {
+            if (stat != null) stat.SetActive(true);
+        }
     }
 
     private async UniTask ToggleImagesAsync()
