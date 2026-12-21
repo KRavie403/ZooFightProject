@@ -295,42 +295,7 @@ public class WorldManager : MonoBehaviour
                 continue;
             }
 
-            GameObject player = Instantiate(playerPrefeb[modelNum], new Vector3(statringPoints[index].x, statringPoints[index].y, statringPoints[index].z), Quaternion.identity, playerPool.transform);
-            //players.Add(sessionId, player.GetComponent<PlayerController>());
-            players.Add(sessionId, player.GetComponent<Player>());
-
-            CameraController cam = player.GetComponentInChildren<CameraController>();
-
-            if (BackEndMatchManager.GetInstance().IsMySessionId(sessionId))
-            {
-                Logger.Log($"!IsMySessionId: {sessionId}");
-
-                myPlayerIndex = sessionId;
-                int teamType = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-                Team playerTeam = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(teamType);
-
-                players[sessionId].Initialize(true, myPlayerIndex, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), statringPoints[index].w);
-                // 방금 생성한 내 캐릭터의 컨트롤러를 지정 (FindObjectOfType은 상대 캐릭터를 반환할 수 있다)
-                Gamemanager.Inst.currentPlayer = player.GetComponent<PlayerController>();
-
-                //cam.EnableListener();   // 내 캐릭터 → 카메라 ON
-
-                // 회의 이후 주석 해제
-                //PlayerController.Inst.CharacterInitalize(playerTeam, myPlayerIndex, index);
-
-
-                //var team = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-                //var teamType = BackEndMatchManager.GetInstance().ConvertTeamNumberToEnum(team);
-                //Gamemanager.Inst.currentPlayer.myTeam = teamType;
-                //Logger.Log($"myTeamType: {teamType}");
-            }
-            else
-            {
-                Logger.Log($"!JustSessionId: {sessionId}");
-                players[sessionId].Initialize(false, sessionId, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), statringPoints[index].w);
-               
-                //cam.DisableListener();  // 다른 캐릭터 → 카메라 OFF
-            }
+            SpawnPlayer(sessionId, index, modelNum);
 
             index++;
 
@@ -899,7 +864,32 @@ public class WorldManager : MonoBehaviour
     {
         GameSceneManager.GetInstance().SetPlayerProfile(index, playersList[index], modelId);
         GameSceneManager.GetInstance().GetUser(index, modelId);
-        GameSceneManager.GetInstance().UpdateCharacterUI(index, playersModelNum);
+        if (commanderSessions != null && commanderSessions.Contains(myPlayerIndex))
+        {
+            // 지시자 화면: 같은 팀 수행자들의 캐릭터 (플레이어 번호 순서)
+            GameSceneManager.GetInstance().SetCommanderStatUI(GetMyTeamPerformerModels());
+        }
+        else
+        {
+            GameSceneManager.GetInstance().UpdateCharacterUI(index, playersModelNum);
+        }
+    }
+
+    // 내 팀 수행자들의 모델 번호 (플레이어 번호 순서)
+    private List<int> GetMyTeamPerformerModels()
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        int myTeam = match.GetTeamInfo(myPlayerIndex);
+        List<KeyValuePair<SessionId, int>> members = new List<KeyValuePair<SessionId, int>>(playerSessionId);
+        members.Sort((x, y) => x.Value.CompareTo(y.Value));
+
+        List<int> models = new List<int>();
+        foreach (var member in members)
+        {
+            if (commanderSessions.Contains(member.Key) || match.GetTeamInfo(member.Key) != myTeam) continue;
+            models.Add(playersModelNum[member.Value]);
+        }
+        return models;
     }
 
     private void ProcessPlayerData(PlayerModelIdMessage data)
@@ -971,6 +961,109 @@ public class WorldManager : MonoBehaviour
     }
 
     // 상대 캐릭터를 받은 모델 번호의 프리팹으로 다시 생성한다. players 딕셔너리의 값만 바뀌므로 다른 처리는 그대로 동작한다
+    /// <summary>
+    /// 캐릭터를 시작 위치(pointIndex)에 생성하는 함수. 내 세션이면 내 캐릭터로 지정한다
+    /// </summary>
+    private void SpawnPlayer(SessionId sessionId, int pointIndex, int modelNum)
+    {
+        Vector4 point = statringPoints[pointIndex];
+        GameObject player = Instantiate(playerPrefeb[modelNum], new Vector3(point.x, point.y, point.z), Quaternion.identity, playerPool.transform);
+        players[sessionId] = player.GetComponent<Player>();
+        spawnedModelNum[sessionId] = modelNum;
+
+        if (BackEndMatchManager.GetInstance().IsMySessionId(sessionId))
+        {
+            Logger.Log($"!IsMySessionId: {sessionId}");
+
+            myPlayerIndex = sessionId;
+            players[sessionId].Initialize(true, myPlayerIndex, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), point.w);
+            // 방금 생성한 내 캐릭터의 컨트롤러를 지정 (FindObjectOfType은 상대 캐릭터를 반환할 수 있다)
+            Gamemanager.Inst.currentPlayer = player.GetComponent<PlayerController>();
+        }
+        else
+        {
+            Logger.Log($"!JustSessionId: {sessionId}");
+            players[sessionId].Initialize(false, sessionId, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), point.w);
+        }
+    }
+
+    /// <summary>
+    /// 게임 중에 호스트가 다시 보낸 역할(재접속, 탈주로 바뀜)을 반영하는 함수.
+    /// 지시자가 된 세션은 캐릭터를 지우고, 수행자가 된 세션은 그 세션의 시작 위치에 캐릭터를 만든다. 내 역할이 바뀌면 시점도 바꾼다
+    /// </summary>
+    public void ApplyCommanderRoles()
+    {
+        // 아직 캐릭터를 만들기 전이면 SetPlayerInfo가 받은 역할로 만든다
+        if (players == null || playerSessionId == null || commanderSessions == null)
+        {
+            return;
+        }
+        if (SyncCommanderSessions())
+        {
+            foreach (var pair in playerSessionId)
+            {
+                UpdatePlayerModelUI(pair.Value, playersModelNum[pair.Value]);
+            }
+        }
+    }
+
+    // 바뀐 역할이 있으면 true
+    private bool SyncCommanderSessions()
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        bool changed = false;
+        bool myRoleChanged = false;
+
+        foreach (SessionId session in new List<SessionId>(playerSessionId.Keys))
+        {
+            bool shouldCommand = match.IsCommander(session);
+            bool isCommanding = commanderSessions.Contains(session);
+            if (shouldCommand == isCommanding)
+            {
+                continue;
+            }
+            changed = true;
+            bool isMine = match.IsMySessionId(session);
+            if (isMine) myRoleChanged = true;
+
+            if (shouldCommand)
+            {
+                // 수행자 → 지시자: 캐릭터를 지운다
+                commanderSessions.Add(session);
+                if (players.TryGetValue(session, out Player player))
+                {
+                    players.Remove(session);
+                    spawnedModelNum.Remove(session);
+                    if (isMine) Gamemanager.Inst.currentPlayer = null;
+                    if (player != null) Destroy(player.gameObject);
+                }
+                Logger.Log($"역할 변경: {session} 수행자 → 지시자");
+            }
+            else
+            {
+                // 지시자 → 수행자: 그 세션의 시작 위치(번호는 SetPlayerInfo와 같다)에 캐릭터를 만든다
+                commanderSessions.Remove(session);
+                int index = playerSessionId[session];
+                int modelNum = isMine ? myModelNum : playersModelNum[index];
+                SpawnPlayer(session, index - 1, modelNum);
+                Logger.Log($"역할 변경: {session} 지시자 → 수행자");
+            }
+        }
+
+        if (myRoleChanged)
+        {
+            bool amICommander = commanderSessions.Contains(myPlayerIndex);
+            Commander.GetOrCreate().SetCommanderView(amICommander);
+            if (amICommander == false)
+            {
+                GameSceneManager.GetInstance().ResetStatUI();
+                // 새로 만든 내 캐릭터의 모델을 다른 클라이언트에 알린다
+                SendMyModelId();
+            }
+        }
+        return changed;
+    }
+
     private void ReplaceRemotePlayerModel(SessionId session, int modelId)
     {
         if (spawnedModelNum.TryGetValue(session, out int spawned) && spawned == modelId) return;
@@ -1130,24 +1223,34 @@ public class WorldManager : MonoBehaviour
             Debug.LogError("Player Poll is null!");
             return;
         }
-        foreach (var player in players)
+        // 보내는 쪽(GetNowGameState)과 같은 세션 순서로 맞춘다. 개수가 다르면(역할 반영 전) 범위 안만 적용한다
+        List<SessionId> sessions = new List<SessionId>(players.Keys);
+        sessions.Sort();
+        int count = syncMessage.xPos == null || syncMessage.zPos == null ? 0 : Mathf.Min(syncMessage.xPos.Length, syncMessage.zPos.Length);
+        foreach (var session in sessions)
         {
-            var y = player.Value.GetPosition().y;
-            player.Value.SetPosition(new Vector3(syncMessage.xPos[index], y, syncMessage.zPos[index]));
-            //player.Value.SetHP(syncMessage.hpValue[index]);
+            if (index >= count) break;
+            Player player = players[session];
+            if (player != null)
+            {
+                var y = player.GetPosition().y;
+                player.SetPosition(new Vector3(syncMessage.xPos[index], y, syncMessage.zPos[index]));
+            }
+            //player.SetHP(syncMessage.hpValue[index]);
             index++;
         }
         BackEndMatchManager.GetInstance().SetHostSession(syncMessage.host);
     }
 
+    // 내 캐릭터가 없으면(지시자) false
     public bool IsMyPlayerMove()
     {
-        return players[myPlayerIndex].isMove;
+        return players != null && players.TryGetValue(myPlayerIndex, out Player player) && player != null && player.isMove;
     }
 
     public bool IsMyPlayerRotate()
     {
-        return players[myPlayerIndex].isRotate;
+        return players != null && players.TryGetValue(myPlayerIndex, out Player player) && player != null && player.isRotate;
     }
 
     // 다른 클라이언트가 보낸 값이므로 정의된 팀 값만 받아들인다
@@ -1184,12 +1287,16 @@ public class WorldManager : MonoBehaviour
         //    //hp[index] = player.Value.hp;
         //    index++;
         //}
-        foreach (var player in players)
+        // 받는 쪽(ProcessSyncData)과 같은 세션 순서로 보낸다
+        List<SessionId> sessions = new List<SessionId>(players.Keys);
+        sessions.Sort();
+        foreach (var session in sessions)
         {
-            if (player.Value != null)
+            Player player = players[session];
+            if (player != null)
             {
-                xPos[index] = player.Value.GetPosition().x;
-                zPos[index] = player.Value.GetPosition().z;
+                xPos[index] = player.GetPosition().x;
+                zPos[index] = player.GetPosition().z;
                 //hp[index] = player.Value.hp;
                 //online[index] = true;
             }
