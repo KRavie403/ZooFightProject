@@ -725,6 +725,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: EF_Stun
       objectReference: {fileID: 0}
+    - target: {fileID: 7926316073844315659, guid: 52dffd9dddf026241887d757dfa1618a, type: 3}
+      propertyPath: playOnAwake
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 8352479508517760233, guid: 52dffd9dddf026241887d757dfa1618a, type: 3}
       propertyPath: m_LocalPosition.y
       value: 1
