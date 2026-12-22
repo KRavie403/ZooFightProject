@@ -110,7 +110,7 @@ public class VictoryDecision : MonoBehaviour
         Team myTeam;
         if (Gamemanager.Inst.currentPlayer != null)
         {
-            myTeam = GetPlayerTeam(Gamemanager.Inst.currentPlayer);
+            myTeam = Gamemanager.Inst.currentPlayer.myTeam;
         }
         else
         {
@@ -188,7 +188,7 @@ public class VictoryDecision : MonoBehaviour
         if (winnerTeam == Team.NotSetting) return;
         foreach (PlayerController player in FindObjectsOfType<PlayerController>())
         {
-            if (GetPlayerTeam(player) == winnerTeam) player.WinAction();
+            if (player.myTeam == winnerTeam) player.WinAction();
         }
     }
 
@@ -198,24 +198,9 @@ public class VictoryDecision : MonoBehaviour
         Team loserTeam = (Team)((int)winnerTeam * -1);
         foreach (PlayerController player in FindObjectsOfType<PlayerController>())
         {
-            if (GetPlayerTeam(player) == loserTeam) player.LoseAction();
+            if (player.myTeam == loserTeam) player.LoseAction();
         }
     }
-
-    // 캐릭터의 팀. 매치에서는 PlayerController.myTeam이 설정되지 않고 프리팹 값(RedTeam)으로 남으므로 세션의 팀 정보를 쓴다.
-    // 싱글 테스트(더미 포함)는 매치 팀 정보가 없으므로 myTeam을 쓴다
-    private static Team GetPlayerTeam(PlayerController controller)
-    {
-        BackEndMatchManager match = BackEndMatchManager.GetInstance();
-        Player player = controller.GetComponent<Player>();
-        if (match != null && match.IsOfflineMode == false && match.gameRecords != null
-            && player != null && match.gameRecords.ContainsKey(player.GetIndex()))
-        {
-            return match.ConvertTeamNumberToEnum(match.GetTeamInfo(player.GetIndex()));
-        }
-        return controller.myTeam;
-    }
-
 }
 
 
