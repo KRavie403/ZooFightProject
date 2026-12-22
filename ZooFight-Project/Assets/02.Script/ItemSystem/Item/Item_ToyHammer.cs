@@ -208,9 +208,12 @@ public class Item_ToyHammer : Items , IHitScanner
         switch (action)
         {
             case HammerAction.Smash:
-                //EffectManager.Inst.effectPool.
+                // 빗나가면 내리친 자리에 먼지만 난다
+                EffectManager.Inst.PlayOnce(EffectCode.E_CharacterJump, transform.position);
                 break;
             case HammerAction.hit:
+                // 맞으면 별이 튄다
+                EffectManager.Inst.PlayOnce(EffectCode.E_CharacterDamaged, transform.position);
                 break;
             case HammerAction.disappear:
                 break;

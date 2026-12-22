@@ -115,6 +115,7 @@ public class Item_InkBomb : Items , IHitScanner
         }
 
         // 착지 지점에서 한 번 터진다
+        EffectManager.Inst.PlayOnce(EffectCode.E_InkBomb, transform.position);
         ScanHitTarget(Value3);
         if (isHit && myTarget != null && myTarget.Length > 0 && myTarget[0] != null)
         {

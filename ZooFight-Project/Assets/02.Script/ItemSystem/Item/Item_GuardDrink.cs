@@ -80,7 +80,8 @@ public class Item_GuardDrink : Items
         myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
         if (myEffect != null)
         {
-            myEffect.EffectPlayAll(myPlayer.transform);
+            // 실드가 유지되는 동안 반복 재생한다
+            myEffect.EffectPlayAll(myPlayer.transform, 0, true);
         }
 
         // 실드 사운드 출력

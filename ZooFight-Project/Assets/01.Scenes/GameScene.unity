@@ -13839,7 +13839,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   myType: 0
   myObjectId: 0
-  Value1: 0
+  Value1: 30
   Value2: 5
   Value3: 3
   Value4: 2
@@ -18008,7 +18008,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
       propertyPath: EffectPools.Array.size
-      value: 4
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
       propertyPath: EffectPools.Array.data[0].prefab
@@ -18040,6 +18040,70 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
       propertyPath: EffectPools.Array.data[3].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[4].prefab
+      value: 
+      objectReference: {fileID: 1543307640119334814, guid: dfcf7b9b2065c2549afbbb7f51ab24e5, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[4].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[5].prefab
+      value: 
+      objectReference: {fileID: 7865329015946342473, guid: 19502ecccf61aea49a27cd3ac8825214, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[5].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[6].prefab
+      value: 
+      objectReference: {fileID: 8316339068711982503, guid: fd675d9723a55d744ba1af550ef76a51, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[6].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[7].prefab
+      value: 
+      objectReference: {fileID: 7578879035337511665, guid: a28671f7ed5f1f6479a866e07250223d, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[7].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[8].prefab
+      value: 
+      objectReference: {fileID: 3923937624430542445, guid: b0d6fbefab51af9469bc0e26fb8baae4, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[8].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[9].prefab
+      value: 
+      objectReference: {fileID: 8967565583294975237, guid: f706226e71645974c834716a3608b065, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[9].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[10].prefab
+      value: 
+      objectReference: {fileID: 7533682739928310464, guid: e6f13021f50b5a04cabe747162f7de61, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[10].poolCount
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[11].prefab
+      value: 
+      objectReference: {fileID: 6613112901648485196, guid: f624c889aa06b184ab6db80a38b6b9cd, type: 3}
+    - target: {fileID: 3463755731658024708, guid: 55b549af649f69540bf51b2ea771d0ed, type: 3}
+      propertyPath: EffectPools.Array.data[11].poolCount
       value: 6
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -18153,7 +18217,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   myType: 0
   myObjectId: 0
-  Value1: 0
+  Value1: 20
   Value2: 2
   Value3: 1
   Value4: 0

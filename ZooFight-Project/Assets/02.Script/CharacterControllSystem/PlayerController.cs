@@ -372,6 +372,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         UpdateUpperBodyLayer();
+        UpdateRunDust();
 
     }
     protected override void LateUpdate()
@@ -2356,16 +2357,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float duringTime = 0;
         isKeyReverse = true;
 
+        // 키가 반전된 동안 발밑에 저주 이펙트를 반복 재생한다
         // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
         GameObject ReverseEffectObj = EffectManager.Inst.effectPool != null
-            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, null, false)
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, transform, false)
             : null;
-        EffectPlayer ReverseEffect = ReverseEffectObj != null ? ReverseEffectObj.GetComponent<EffectPlayer>() : null;
-
-        //ReverseEffectPoint;
-        if (ReverseEffect != null)
+        if (ReverseEffectObj != null)
         {
-            ReverseEffect.EffectPlayAll();
+            ReverseEffectObj.transform.localPosition = Vector3.zero;
+            ReverseEffectObj.SetActive(true);
         }
 
         while (duringTime < time)
@@ -2378,6 +2378,38 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
 
         isKeyReverse = false;
+        if (ReverseEffectObj != null)
+        {
+            EffectManager.Inst.effectPool.ReturnObject(ReverseEffectObj);
+        }
+    }
+
+    GameObject runDust;
+    ParticleSystem[] runDustParticles;
+
+    /// <summary>
+    /// 땅에서 달리는 동안 발밑에 먼지를 낸다. 파티클이 이동 거리에 따라 나오므로 켜고 끄기만 한다.
+    /// 다른 클라이언트의 캐릭터도 보이도록 입력이 아니라 애니메이션 상태로 판단한다
+    /// </summary>
+    void UpdateRunDust()
+    {
+        if (myAnim == null || myAnim.runtimeAnimatorController == null) return;
+        bool isEmitting = myAnim.GetBool("IsMoving") && myAnim.GetBool("IsRunning") && !isJump;
+
+        if (runDust == null)
+        {
+            if (!isEmitting || EffectManager.Inst.effectPool == null) return;
+            runDust = EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterRun, transform);
+            if (runDust == null) return;
+            runDust.transform.localPosition = Vector3.zero;
+            runDustParticles = runDust.GetComponentsInChildren<ParticleSystem>(true);
+        }
+
+        foreach (ParticleSystem particle in runDustParticles)
+        {
+            ParticleSystem.EmissionModule emission = particle.emission;
+            if (emission.enabled != isEmitting) emission.enabled = isEmitting;
+        }
     }
 
     /// <summary>
@@ -2570,6 +2602,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             {
                 JumpEnd();
                 MoveStateCheck();
+                EffectManager.Inst.PlayOnce(EffectCode.E_CharacterJump, transform.position);
             }
         }
     }

@@ -73,6 +73,8 @@ public class Item_SpiderBomb : Items
             yield return null;
         }
 
+        // 거미줄이 퍼지는 이펙트 (크기는 잠금 반경 Value3 = 2에 맞춰 만들었다)
+        EffectManager.Inst.PlayOnce(EffectCode.E_SpiderBomb, transform.position);
         LockBlocksInRange(lockTeam);
 
         ReturnItem();

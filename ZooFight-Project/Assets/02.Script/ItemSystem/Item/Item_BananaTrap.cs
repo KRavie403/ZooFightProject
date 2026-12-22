@@ -184,18 +184,6 @@ public class Item_BananaTrap : Items , IHitScanner
         float duringTime = 0;
         myHitScanner.SetScanActive(true);
 
-        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
-        myEffectObj = EffectManager.Inst.effectPool != null
-            ? EffectManager.Inst.effectPool.GetEffectObject(effectCode)
-            : null;
-        myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
-        //EffectManager.Inst.
-
-        if (myEffect != null)
-        {
-            myEffect.EffectPlayAll(myPlayer.StunEffectPoint, 0, true);
-        }
-
         // 바나나 지속시간동안 동작
         while (duringTime < Value2)
         {
@@ -215,6 +203,8 @@ public class Item_BananaTrap : Items , IHitScanner
 
             if(isHit)
             {
+                // 밟힌 자리에서 한 번 재생한다 (밟기 전에는 덫의 위치가 드러나지 않게 이펙트를 내지 않는다)
+                EffectManager.Inst.PlayOnce(EffectCode.E_BananaTrap, transform.position);
                 myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
             Logger.Log($"test3: banana trap hit");
                 break;
@@ -234,15 +224,6 @@ public class Item_BananaTrap : Items , IHitScanner
             yield return null;
         }
         Debug.Log($"{this} ActiveEnd");
-
-        if (myEffect != null)
-        {
-            myEffect.EffectEndAll();
-        }
-        if (myEffectObj != null)
-        {
-            EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
-        }
 
         // 사용이 끝나면 오브젝트 반환
         ReturnItem();
