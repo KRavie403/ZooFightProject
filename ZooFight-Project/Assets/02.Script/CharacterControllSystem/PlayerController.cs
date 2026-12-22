@@ -1157,6 +1157,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         Animator anim = myAnim;
         if (anim == null || anim.runtimeAnimatorController == null) return;
+        if (isResultMotion) return;
         anim.SetBool("IsJump", true);
         if (anim.HasState(0, Animator.StringToHash("Jump")))
             anim.CrossFadeInFixedTime("Jump", jumpAnimFadeTime, 0, jumpAnimStartTime);
@@ -2638,16 +2639,19 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     #region 승패동작
 
+    // 승패 모션 재생 중. 이때 뛰어도 점프 모션으로 덮지 않는다
+    bool isResultMotion = false;
+
     public void WinAction()
     {
+        isResultMotion = true;
         myAnim.SetTrigger("Win");
-        myAnim.SetBool("IsGameEnd",true);
     }
 
     public void LoseAction()
     {
+        isResultMotion = true;
         myAnim.SetTrigger("Lose");
-        myAnim.SetBool("IsGameEnd", true);
     }
 
     public void ActionAllStop()

@@ -2,6 +2,7 @@ using BackEnd;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 public class VictoryDecision : MonoBehaviour
@@ -109,7 +110,7 @@ public class VictoryDecision : MonoBehaviour
         Team myTeam;
         if (Gamemanager.Inst.currentPlayer != null)
         {
-            myTeam = Gamemanager.Inst.currentPlayer.myTeam;
+            myTeam = GetPlayerTeam(Gamemanager.Inst.currentPlayer);
         }
         else
         {
@@ -128,6 +129,7 @@ public class VictoryDecision : MonoBehaviour
 
             if (victoryEffect != null)
             {
+                PlaceUIBehindEffect(victoryEffect);
                 victoryEffect.SetActive(true);
             }
             else
@@ -139,6 +141,7 @@ public class VictoryDecision : MonoBehaviour
         {
             if (loseEffect != null)
             {
+                PlaceUIBehindEffect(loseEffect);
                 loseEffect.SetActive(true);
             }
         }
@@ -146,37 +149,71 @@ public class VictoryDecision : MonoBehaviour
 
 
 
+    // 테두리 이펙트는 Eff Camera가 그리는 파티클이라, 모든 카메라 뒤에 그려지는 Overlay 캔버스(타이머, 프로필, 미니맵)에 가린다.
+    // 결과가 나오면 UI 캔버스를 같은 카메라로 옮기고 이펙트보다 낮은 순서로 두어 이펙트가 앞에 보이게 한다
+    private static void PlaceUIBehindEffect(GameObject effect)
+    {
+        Canvas effectCanvas = effect.GetComponentInParent<Canvas>(true);
+        Camera effectCamera = effectCanvas != null ? effectCanvas.worldCamera : null;
+        // 지시자 카메라에는 Eff Camera가 쌓여 있지 않다. 이때 옮기면 UI가 사라지므로 그대로 둔다
+        if (effectCamera == null || IsStackedOnScreen(effectCamera) == false) return;
+
+        GameSceneManager scene = GameSceneManager.GetInstance();
+        if (scene == null || scene.gameResultBlur == null) return;
+        Canvas uiCanvas = scene.gameResultBlur.GetComponentInParent<Canvas>(true);
+        if (uiCanvas == null || uiCanvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay) return;
+        uiCanvas = uiCanvas.rootCanvas;
+
+        effectCamera.cullingMask |= LayerMask.GetMask("UI");
+        uiCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+        uiCanvas.worldCamera = effectCamera;
+        uiCanvas.planeDistance = effectCanvas.planeDistance + 5.0f;
+        uiCanvas.sortingOrder = 0;   // 이펙트 파티클은 1 이상
+    }
+
+    // 지금 화면을 그리는 카메라의 스택에 들어 있는지
+    private static bool IsStackedOnScreen(Camera overlay)
+    {
+        foreach (Camera cam in Camera.allCameras)
+        {
+            if (cam.targetTexture != null) continue;
+            if (cam.TryGetComponent(out UniversalAdditionalCameraData data) && data.renderType == CameraRenderType.Base
+                && data.cameraStack != null && data.cameraStack.Contains(overlay)) return true;
+        }
+        return false;
+    }
+
     private void WinnerTeamAction(Team winnerTeam)
     {
-        //Gamemanager.Inst.GetTeam(WinnerTeam);
         if (winnerTeam == Team.NotSetting) return;
-        if (Gamemanager.Inst.currentPlayer != null)
+        foreach (PlayerController player in FindObjectsOfType<PlayerController>())
         {
-            Gamemanager.Inst.currentPlayer.WinAction();
-        }
-        //서버 업로드시 사용할 부분
-        for (int i = 0; i < Gamemanager.Inst.GetTeamId(winnerTeam).Count; i++)
-        {
-            // 승리 애니메이션 동작
-            //if (Gamemanager.Inst.)
-            //Gamemanager.Inst.GetTeam(winnerTeam)
-            //    [Gamemanager.Inst.GetWinnerTeamId()[i]].WinAction();
+            if (GetPlayerTeam(player) == winnerTeam) player.WinAction();
         }
     }
 
     private void LoseTeamAction(Team winnerTeam)
     {
-        //Gamemanager.Inst.GetEnemyTeam(WinnerTeam);
         if (winnerTeam == Team.NotSetting) return;
-        //Gamemanager.Inst.currentPlayer.LoseAction();
-
-        // 서버 업로드시 사용할부분
-        for (int i = 0; i < Gamemanager.Inst.GetTeamId((Team)((int)winnerTeam * -1)).Count; i++)
+        Team loserTeam = (Team)((int)winnerTeam * -1);
+        foreach (PlayerController player in FindObjectsOfType<PlayerController>())
         {
-            // 승리 애니메이션 동작
-            //Gamemanager.Inst.GetEnemyTeam(winnerTeam)
-            //    [Gamemanager.Inst.GetLoserTeamId()[i]].LoseAction();
+            if (GetPlayerTeam(player) == loserTeam) player.LoseAction();
         }
+    }
+
+    // 캐릭터의 팀. 매치에서는 PlayerController.myTeam이 설정되지 않고 프리팹 값(RedTeam)으로 남으므로 세션의 팀 정보를 쓴다.
+    // 싱글 테스트(더미 포함)는 매치 팀 정보가 없으므로 myTeam을 쓴다
+    private static Team GetPlayerTeam(PlayerController controller)
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        Player player = controller.GetComponent<Player>();
+        if (match != null && match.IsOfflineMode == false && match.gameRecords != null
+            && player != null && match.gameRecords.ContainsKey(player.GetIndex()))
+        {
+            return match.ConvertTeamNumberToEnum(match.GetTeamInfo(player.GetIndex()));
+        }
+        return controller.myTeam;
     }
 
 }
