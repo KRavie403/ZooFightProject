@@ -4921,8 +4921,8 @@ MonoBehaviour:
   playerPool: {fileID: 288150029}
   playerPrefeb:
   - {fileID: 3317831608717907633, guid: 8467a90a015b92041a8a48c4140ccb67, type: 3}
-  - {fileID: 5154056839754556616, guid: 34e4dd296a36e0c40b19d0074203ea00, type: 3}
-  - {fileID: 8221993446586907409, guid: fd7d95bffd5d1894b97d7a30b2ad142a, type: 3}
+  - {fileID: 5622101555367770541, guid: 049d4bdd9d083ab4d9f1864483e8c9c4, type: 3}
+  - {fileID: 1804746859229820156, guid: b130ce2e4a36ecd4fad302b2f979ba5e, type: 3}
   numOfPlayer: 0
   startPointObject: {fileID: 708585340}
 --- !u!1001 &518243735

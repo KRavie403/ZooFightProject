@@ -43,6 +43,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - **빌드 씬 어디에도 없는 매니저:** `Clientmanager`, `StyleManager`, `Soundmanager`, `AudioBootStrapper`, `Lightmanager`, `BackendManager`(TestServer에만 있다).
   - 이 중 `Singleton<T>` 파생 클래스에 접근하면 빈 인스턴스가 자동 생성된다.
 - **`PlayerController`는 씬에 없다.** `WorldManager.playerPrefeb[]` 프리팹(`Player` 컴포넌트와 함께)을 런타임에 생성한다.
+  - 순서는 0 `BasicPlayer`(고양이), 1 `DogPlayer`(강아지), 2 `LizzardPlayer`(악어/도마뱀)이고 메뉴 `CharacterSwitcher`와 저장 값 `character`의 순서와 같다. 1번과 2번은 `BasicPlayer`의 Prefab Variant라서 이동 수치, 콜라이더, 카메라, 이펙트는 `BasicPlayer`를 고치면 함께 바뀐다. 모델, 머티리얼, `Animator`(`BasicMoving`), `Anim_Character`, `ItemPoint`(손뼈 아래)만 캐릭터마다 따로 가진다.
 - `LobbyScene`, `LoadingScene`, `GameResultScene`, `CreditScene`은 빌드 씬이 아니다. 다만 코드에 이 씬 이름 문자열이 남아 있다(`Gamemanager`의 `READY`/`RESULT`/`CREDIT` 상수, `LoadingManager`).
 - `Resources/ManagerObjs/*.prefab`과 `InitateLoader`는 현재 아무 코드에서도 로드하지 않는다.
 

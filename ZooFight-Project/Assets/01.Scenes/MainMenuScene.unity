@@ -6774,7 +6774,7 @@ MonoBehaviour:
   characterPrefabs:
   - {fileID: 4293694550500778207, guid: 51172f6758d2a474db5d1613d511326d, type: 3}
   - {fileID: 4727215048652367395, guid: fda154cdd84c9d34285e02ec5f398174, type: 3}
-  - {fileID: 8221993446586907409, guid: fd7d95bffd5d1894b97d7a30b2ad142a, type: 3}
+  - {fileID: 7288858377594847415, guid: 173ffe1ca6d3d614588f9432c863af3d, type: 3}
   spawnPoint: {x: 0, y: 0, z: 0}
   currentCharacter: {fileID: 806261550}
   _rightButton: {fileID: 841430788}
