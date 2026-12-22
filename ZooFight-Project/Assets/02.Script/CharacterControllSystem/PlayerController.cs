@@ -1128,9 +1128,22 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         // 기절/속박 중에는 점프하지 않는다
         if (IsMoveLocked) return;
+        // 아이템 사용 동작(던지기·내리찍기 등)이 끝날 때까지와 쓰러짐·일어남 중에는 점프하지 않는다
+        if (PlayerSM.CurrentState == p_States[pState.ItemUse]
+            || PlayerSM.CurrentState == p_States[pState.Down]
+            || PlayerSM.CurrentState == p_States[pState.Recovery])
+            return;
+        // 아이템 준비 중에 뛰면 E로 해제할 때와 같이 준비를 풀고(다른 클라이언트에도 알림) 뛴다
+        if (PlayerSM.CurrentState == p_States[pState.ItemReady])
+            ItemReady();
         if(PlayerSM.CurrentState != p_States[pState.Jump])
             PlayerSM.ChangeState(p_States[pState.Jump]);
     }
+
+    // Jump 클립(2.17초)에서 발이 땅을 떠나기 직전 지점(초). 앞쪽은 웅크리는 준비 동작이라 건너뛴다
+    const float jumpAnimStartTime = 0.7f;
+    const float jumpAnimFadeTime = 0.1f;
+    const float landAnimFadeTime = 0.15f;
 
     public void CharacterJump()
     {
@@ -1139,7 +1152,32 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             Debug.Log("isJump");
             GetComponent<Rigidbody>().AddForce(Vector3.up*JumpHeight, ForceMode.Impulse);
             isJump = true;
+            PlayJumpMotion();
         }
+    }
+
+    // 점프 모션: Movement Layer의 Jump 상태를 도약 지점부터 재생한다. IsJump가 켜져 있는 동안 Landing으로 넘어가지 않는다
+    void PlayJumpMotion()
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        anim.SetBool("IsJump", true);
+        if (anim.HasState(0, Animator.StringToHash("Jump")))
+            anim.CrossFadeInFixedTime("Jump", jumpAnimFadeTime, 0, jumpAnimStartTime);
+    }
+
+    // 착지 모션: Jump 상태에서 지금 이동 입력에 맞는 상태(Idle/Walking/Running)로 바로 돌아간다
+    // (Jump → Landing 전이는 클립 88% 지점까지 기다리고 Landing 상태에 모션이 없어 쓰지 않는다)
+    void StopJumpMotion()
+    {
+        Animator anim = myAnim;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        anim.SetBool("IsJump", false);
+        bool inJump = anim.GetCurrentAnimatorStateInfo(0).IsName("Jump")
+            || (anim.IsInTransition(0) && anim.GetNextAnimatorStateInfo(0).IsName("Jump"));
+        if (!inJump) return;
+        string next = !anim.GetBool("IsMoving") ? "Idle" : (anim.GetBool("IsRunning") ? "Running" : "Walking");
+        anim.CrossFadeInFixedTime(next, landAnimFadeTime, 0);
     }
 
     public void SetisJump(bool IsJump)
@@ -1159,6 +1197,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             Debug.Log("JumpEnd");
         }
         isJump = false;
+        StopJumpMotion();
     }
 
     // 입력받은 타겟을 대상으로 입력받은 거리만큼 밀려나기
@@ -2366,6 +2405,14 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 쓰러지면 잡고 있던 블록을 놓는다
         if (isGrab || isGrabAligning) DeGrab();
 
+        // 공중에서 쓰러지면 점프를 끝낸 것으로 친다. 남겨 두면 착지할 때 Jump 상태가 아니라 JumpEnd가 불리지 않고,
+        // isJump 때문에 일어난 뒤 MoveStateCheck가 아무것도 하지 않아 Recovery 상태에 계속 머문다
+        if (isJump)
+        {
+            isJump = false;
+            if (myAnim != null && myAnim.runtimeAnimatorController != null) myAnim.SetBool("IsJump", false);
+        }
+
         PlayerSM.ChangeState(p_States[pState.Down]);
 
         if (wasItemReady)
@@ -2513,7 +2560,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         //Debug.Log($"{collision.gameObject.layer} , {groundMask.value}");
         Debug.Log(collision.gameObject.name);
-        if ( (1 << collision.gameObject.layer) == groundMask)
+        // ground 레이어이거나, 블록·다른 캐릭터 등 무엇이든 윗면에 내려선 경우(접촉면이 위를 향함) 착지로 본다.
+        // ground 레이어만 보면 블록 위에 착지했을 때 Jump 상태가 끝나지 않는다
+        if ( (1 << collision.gameObject.layer) == groundMask || IsLandingContact(collision))
         {
             Debug.Log("Ground");
             if(PlayerSM.CurrentState == p_States[pState.Jump])
@@ -2525,6 +2574,16 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
 
+
+    // 접촉점 중 하나라도 바닥처럼 위를 향하는지 (벽·천장 접촉은 착지가 아니다)
+    bool IsLandingContact(Collision collision)
+    {
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            if (collision.GetContact(i).normal.y > 0.5f) return true;
+        }
+        return false;
+    }
 
     private void OnCollisionExit(Collision collision)
     {
