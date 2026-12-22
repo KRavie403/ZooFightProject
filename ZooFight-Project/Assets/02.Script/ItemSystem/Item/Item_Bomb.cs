@@ -86,6 +86,23 @@ public class Item_Bomb : Items ,IHitScanner
         // 풀에서 재사용될 때 이전 명중 정보 초기화
         isHit = false;
         myTarget = null;
+
+        // 손에 든 동안에는 물리로 움직이지 않게 한다. 중력 없는 일반 Rigidbody라
+        // 캐릭터 몸과 겹쳐 밀려나면 그 속도로 계속 흘러가 손에서 멀어졌다(손에 든 폭탄이 보이지 않음)
+        SetHeldPhysics(true);
+    }
+
+    // 손에 든 동안만 Kinematic으로 둔다. 던진 뒤에는 프리팹 값(Kinematic 아님)으로 되돌린다
+    void SetHeldPhysics(bool held)
+    {
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body == null) return;
+        if (!body.isKinematic)
+        {
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
+        body.isKinematic = held;
     }
 
     public void BombSetting(Vector3 pos)
@@ -102,6 +119,7 @@ public class Item_Bomb : Items ,IHitScanner
     {
         yield return base.ItemActions();
         transform.SetParent(null);
+        SetHeldPhysics(false);
 
 
         bool isMoveEnd = false;

@@ -110,6 +110,12 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             Debug.Log(value);
         }
         transform.localPosition = Vector3.zero;
+        // 지급할 때 풀에서 월드 회전 identity로 꺼내므로, 손(ItemPoint)에 대한 방향이 지급 순간 캐릭터가 보던 방향에 따라 달라졌다.
+        // 손에 붙어 있는 동안만 ItemPoint 기준 방향으로 맞춘다 (던져서 손을 떠난 뒤에는 건드리지 않는다)
+        if (myPlayer.ItemPoint != null && transform.parent == myPlayer.ItemPoint)
+        {
+            transform.localRotation = Quaternion.identity;
+        }
         Debug.Log($"{gameObject.name} Initate");
     }
 
