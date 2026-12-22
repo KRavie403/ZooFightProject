@@ -469,6 +469,7 @@ GameObject:
   m_Component:
   - component: {fileID: 409267679080359925}
   - component: {fileID: 5330326843569467063}
+  - component: {fileID: 3475702434874702681}
   m_Layer: 3
   m_Name: CameraPoint
   m_TagString: Untagged
@@ -524,6 +525,26 @@ MonoBehaviour:
   curRot: {x: 0, y: 0, z: 0}
   CameraChange: 0
   VertiaclAngle: {x: -25, y: 15}
+--- !u!114 &3475702434874702681
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5302061056405559178}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a6f079c550a846446a5857e0a0a6ae5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  obstacleMask:
+    serializedVersion: 2
+    m_Bits: 4294967105
+  skinWidth: 0.03
+  nearClipPlane: 0.05
+  minDistance: 0.1
+  returnSmoothTime: 0.2
+  hideOwnerDistance: 0.35
 --- !u!1 &6001700709537065508
 GameObject:
   m_ObjectHideFlags: 0
