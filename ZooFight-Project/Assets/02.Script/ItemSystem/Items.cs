@@ -174,10 +174,13 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         isItemUseEnd = true;
         // 풀에서 재사용될 때 준비 즉시 발동하지 않도록 사용 상태 초기화
         isItemUse = false;
-        StopCoroutine(ItemAction);
-        myPlayer.ItemUseEnd();
-        myPlayer.curItems = null;
-        Debug.Log($"{isItemUseEnd} , {myPlayer.curItems}");
+        if (ItemAction != null) StopCoroutine(ItemAction);
+        // 던진 플레이어가 먼저 사라졌을 수 있다 (연결 끊김, 지시자로 바뀜)
+        if (myPlayer != null)
+        {
+            myPlayer.ItemUseEnd();
+            if (myPlayer.curItems == this) myPlayer.curItems = null;
+        }
         myPlayer = null;
         ItemAction = null;
         StopAllCoroutines();
@@ -269,10 +272,28 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     /// <returns>명중한 플레이어 (없으면 null)</returns>
     protected PlayerController ScanHitTarget(float range)
     {
-        if (myPlayer == null) return null;
+        List<PlayerController> targets = ScanEnemies(range);
+        if (targets.Count == 0) return null;
+
+        IHitScanner scanner = this as IHitScanner;
+        if (scanner != null)
+        {
+            scanner.AddTarget(new Component[] { targets[0] });
+            scanner.Hit();
+        }
+        return targets[0];
+    }
+
+    /// <summary>
+    /// 범위 안의 적 팀 플레이어를 모두 찾는 함수. 사용자 본인과 같은 팀은 제외하고, 콜라이더가 여러 개여도 한 번만 넣는다
+    /// </summary>
+    protected List<PlayerController> ScanEnemies(float range)
+    {
+        List<PlayerController> targets = new List<PlayerController>();
+        if (myPlayer == null) return targets;
 
         Component[] scanned = HitScan.Inst.HitScans(gameObject, range, ScanTarget.Player, ScanType.Sphere);
-        if (scanned == null) return null;
+        if (scanned == null) return targets;
 
         Team enemyTeam = myPlayer.GetEnemyTeam();
 
@@ -282,17 +303,37 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             if (target == null) continue;
             if (target == myPlayer) continue;
             if (target.myTeam != enemyTeam) continue;
-
-            IHitScanner scanner = this as IHitScanner;
-            if (scanner != null)
-            {
-                scanner.AddTarget(new Component[] { target });
-                scanner.Hit();
-            }
-            return target;
+            if (!targets.Contains(target)) targets.Add(target);
         }
 
-        return null;
+        return targets;
+    }
+
+    /// <summary>
+    /// 던진 아이템을 아래 바닥(또는 블록 윗면)에 내려놓는 함수.
+    /// 던지기 경로(Route_Arc)는 던진 손의 높이에서 끝나므로, 그대로 두면 땅 위에 떠 있다
+    /// </summary>
+    protected void SnapToGround()
+    {
+        float bottom = transform.position.y;
+        // 바나나의 감지 범위처럼 모델보다 큰 콜라이더가 있어, 보이는 모델의 아랫면을 기준으로 한다
+        foreach (MeshRenderer model in GetComponentsInChildren<MeshRenderer>())
+        {
+            bottom = Mathf.Min(bottom, model.bounds.min.y);
+        }
+
+        bool found = false;
+        float groundY = 0.0f;
+        foreach (RaycastHit hit in Physics.RaycastAll(transform.position, Vector3.down, 5.0f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (hit.collider.GetComponentInParent<Items>() != null) continue;
+            if (!found || hit.point.y > groundY) groundY = hit.point.y;
+            found = true;
+        }
+        if (!found) return;
+
+        transform.position += Vector3.up * (groundY - bottom);
     }
 
 

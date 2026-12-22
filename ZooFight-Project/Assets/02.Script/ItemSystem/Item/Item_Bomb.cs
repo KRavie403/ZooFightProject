@@ -113,7 +113,6 @@ public class Item_Bomb : Items ,IHitScanner
 
 
 
-    bool isDone = false;
 
     protected override IEnumerator ItemActions()
     {
@@ -129,65 +128,36 @@ public class Item_Bomb : Items ,IHitScanner
         BattleSystems.Inst.routeMaker.RouteKeys[RouteTypes.Arc].
             GetComponent<IRoute>().RouteStart(transform, dir, Value5, Value4, () =>
             {
+                // 날아가는 동안 반납되었으면(다음 아이템 지급, 연결 끊김) 아무것도 하지 않는다
+                if (!isItemUse) return;
                 //NonActiveObj.SetActive(false);
                 //ActivedObj.SetActive(true);
                 //myHitScanner.Initiate(this, myPlayer.GetEnemyTeam());
                 isMoveEnd = true;
-                myPlayer.ItemUseEnd();
+                SnapToGround();
+                // 중력 없는 일반 Rigidbody라 그대로 두면 부딪힌 속도로 계속 미끄러진다
+                SetHeldPhysics(true);
+                if (myPlayer != null) myPlayer.ItemUseEnd();
             });
+        AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
 
         float duringTime = 0;
 
-        while (!isDone)
+        // 던진 뒤 Value2초가 지나거나 적이 가까이(0.5) 오면 터진다
+        while (true)
         {
-            // 유지시간 초과시 사용 종료
-            if(duringTime >= Value2)
-            {
-                isDone = true;
-                continue;
-            }
-
-            // 유지시간 체크
             duringTime += Time.deltaTime;
 
-
-            if (!isMoveEnd)
+            if (isMoveEnd)
             {
-                yield return null;
-                continue;
+                ScanHitTarget(0.5f);
+                if (isHit || duringTime >= Value2)
+                {
+                    Explode();
+                    break;
+                }
             }
 
-
-            // 동작감지시 효과적용 및 이펙트 , 사운드 출력
-            //if (Targets.Count != 0) 
-            //{
-            //    // 타겟이 잡히면 동작시키고 터트림
-            //    BombExplosionEffect();
-            //    Debug.Log("BombStart");
-
-            //    isDone = false;
-            //}
-
-            ScanHitTarget(0.5f);
-
-            if (isHit)
-            {
-                BombExplosionEffect();
-                myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
-                break;
-            }
-
-            // 발동시 오브젝트 작동 불능처리
-
-            if (isItemUse)
-            {
-                yield return null;
-
-            }
-            else
-            {
-                yield return base.ItemActions();
-            }
             yield return null;
         }
 
@@ -195,8 +165,20 @@ public class Item_Bomb : Items ,IHitScanner
 
         // 사용이 끝나면 오브젝트 반환
         Debug.Log($"{this} ActiveEnd");
-        isDone = false;
         ReturnItem();
+    }
+
+    /// <summary>
+    /// 터진다. 반경 Value3 안의 적 모두에게 Hit을 호출한다 (피해와 밀려남은 PlayerController.Hit)
+    /// </summary>
+    void Explode()
+    {
+        BombExplosionEffect();
+        BombExplosionSound();
+        foreach (PlayerController target in ScanEnemies(Value3))
+        {
+            ((IHitScanTarget)target).Hit(this);
+        }
     }
 
     // 폭발 이펙트 반환까지의 시간(파티클 재생 시간 1초 + 여유)
@@ -215,9 +197,7 @@ public class Item_Bomb : Items ,IHitScanner
 
     public void BombExplosionSound() 
     {
-
-
-
+        AudioManager.Inst.PlayItemSound("Bomb", transform.position);
     }
 
     private void OnCollisionEnter(Collision collision)

@@ -104,15 +104,20 @@ public class Item_InkBomb : Items , IHitScanner
         BattleSystems.Inst.routeMaker.RouteKeys[RouteTypes.Arc].
             GetComponent<IRoute>().RouteStart(transform, dir, Value5, Value4, () =>
             {
+                // 날아가는 동안 반납되었으면(다음 아이템 지급, 연결 끊김) 아무것도 하지 않는다
+                if (!isItemUse) return;
                 isMoveEnd = true;
                 if (myPlayer != null) myPlayer.ItemUseEnd();
             });
+        AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
 
         // 착지까지 대기
         while (!isMoveEnd)
         {
             yield return null;
         }
+
+        SnapToGround();
 
         // 착지 지점에서 한 번 터진다
         EffectManager.Inst.PlayOnce(EffectCode.E_InkBomb, transform.position);

@@ -68,9 +68,11 @@ public class Item_BlockChangeScroll : Items
         yield return base.ItemActions();
 
         Debug.Log(EffectCode.E_BlockChangeScroll.ToString());
-        // 정지 상태의 이펙트를 인출해오기
-        myEffect = EffectManager.Inst.effectPool.GetEffectObject<EffectPlayer>(EffectCode.E_BlockChangeScroll, Value2, null, false);
-
+        // 정지 상태의 이펙트를 인출해오기 (반납은 ReturnItem에서 한다). 풀에 없으면 이펙트 없이 진행한다
+        GameObject effectObj = EffectManager.Inst.effectPool != null
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_BlockChangeScroll, null, false)
+            : null;
+        myEffect = effectObj != null ? effectObj.GetComponent<EffectPlayer>() : null;
 
         float duringTime = 0;
         // 아군 , 상대편 블럭정보 가져오기
@@ -85,6 +87,14 @@ public class Item_BlockChangeScroll : Items
             enemyBlock = Gamemanager.Inst.RedTeamBlock;
         }
 
+        // 팀 블록이 없으면 바꿀 것이 없으므로 끝낸다 (그대로 진행하면 NRE로 ItemUse 상태에 갇힌다)
+        if (myBlock == null || enemyBlock == null)
+        {
+            myPlayer.ItemUseEnd();
+            ReturnItem();
+            yield break;
+        }
+
         // 잡혀있는 상태 해제
         myBlock.isChangeActive = true;
         enemyBlock.isChangeActive = true;
@@ -97,8 +107,8 @@ public class Item_BlockChangeScroll : Items
 
         // 블럭교환 이펙트 출력준비
         ChangeEffect();
-        // 블럭교환 사운드 출력준비
-
+        // 블럭교환 사운드 (내 팀 블록 위치 기준)
+        AudioManager.Inst.PlayItemSound("Scroll_BlockSwitch", myBlock.transform.position);
 
         myBlock.isChangeActive = false;
         enemyBlock.isChangeActive = false;
@@ -136,7 +146,7 @@ public class Item_BlockChangeScroll : Items
         //myEffect.gameObject.SetActive(false);
         //myEffect.transform.SetParent(transform, false);
 
-        ObjectPoolingManager.instance.ReturnObject(myEffect.gameObject);
+        if (myEffect != null) ObjectPoolingManager.instance.ReturnObject(myEffect.gameObject);
 
         // 교체 코드
         myEffect = null;
@@ -146,6 +156,7 @@ public class Item_BlockChangeScroll : Items
 
     public void ChangeEffect()
     {
+        if (myEffect == null) return;
         myEffect.gameObject.SetActive(true);
 
         // 기본이 최상위노드로 인출되게 변경 예정이라 삭제 예정

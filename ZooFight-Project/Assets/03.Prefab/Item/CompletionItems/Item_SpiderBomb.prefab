@@ -62,6 +62,8 @@ MonoBehaviour:
   myPlayer: {fileID: 0}
   InputCount: 0
   dir: {x: 0, y: 0, z: 0}
+  holdPosition: {x: 0.07079705, y: 0.18548034, z: 0.024182932}
+  holdEuler: {x: 353.05, y: 323.55, z: 159.11}
   ItemEffect: 0
 --- !u!1001 &2902408076521627375
 PrefabInstance:
@@ -74,6 +76,10 @@ PrefabInstance:
     - target: {fileID: 7410294665377356084, guid: 3a1965a6a6d3ae84c9f9eccda5e7f7ae, type: 3}
       propertyPath: m_Name
       value: BombExplose
+      objectReference: {fileID: 0}
+    - target: {fileID: 7410294665377356084, guid: 3a1965a6a6d3ae84c9f9eccda5e7f7ae, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7410294665377356085, guid: 3a1965a6a6d3ae84c9f9eccda5e7f7ae, type: 3}
       propertyPath: m_LocalPosition.x

@@ -214,6 +214,7 @@ public class Item_ToyHammer : Items , IHitScanner
             case HammerAction.hit:
                 // 맞으면 별이 튄다
                 EffectManager.Inst.PlayOnce(EffectCode.E_CharacterDamaged, transform.position);
+                AudioManager.Inst.PlayItemSound("ToyHammer(1)", transform.position);
                 break;
             case HammerAction.disappear:
                 break;
