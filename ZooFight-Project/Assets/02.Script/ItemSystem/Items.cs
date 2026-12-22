@@ -34,6 +34,10 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     [SerializeField]
     protected Vector3 dir = Vector3.zero;
 
+    // 손에 들고 있을 때의 위치와 회전 (ItemPoint 기준). 아이템 루트의 +Y(병 입구)가 손가락 방향이라, 팔을 내리면 거꾸로 들리는 아이템을 바로 세울 때 쓴다
+    [SerializeField] Vector3 holdPosition = Vector3.zero;
+    [SerializeField] Vector3 holdEuler = Vector3.zero;
+
     [SerializeField]
     EffectCode ItemEffect;
     EffectCode IEffect.EffectCode => ItemEffect;
@@ -114,7 +118,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         // 손에 붙어 있는 동안만 ItemPoint 기준 방향으로 맞춘다 (던져서 손을 떠난 뒤에는 건드리지 않는다)
         if (myPlayer.ItemPoint != null && transform.parent == myPlayer.ItemPoint)
         {
-            transform.localRotation = Quaternion.identity;
+            transform.localPosition = holdPosition;
+            transform.localRotation = Quaternion.Euler(holdEuler);
         }
         Debug.Log($"{gameObject.name} Initate");
     }

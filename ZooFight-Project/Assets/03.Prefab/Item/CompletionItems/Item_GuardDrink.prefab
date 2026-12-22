@@ -61,6 +61,8 @@ MonoBehaviour:
   myPlayer: {fileID: 0}
   InputCount: 0
   dir: {x: 0, y: 0, z: 0}
+  holdPosition: {x: 0.06, y: 0.1574, z: 0.0833}
+  holdEuler: {x: 353.05, y: 323.55, z: 159.11}
   ItemEffect: 0
 --- !u!1001 &4758133466657358797
 PrefabInstance:
