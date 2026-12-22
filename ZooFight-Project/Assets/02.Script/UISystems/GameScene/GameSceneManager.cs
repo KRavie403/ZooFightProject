@@ -32,6 +32,7 @@ public class GameSceneManager : MonoBehaviour
     public Image[] characterStatImages = new Image[2];                // 게임 시작 후 상태 프로필 이미지
     public TMP_Text[] nameObjects = new TMP_Text[6];                // 유저 닉네임 텍스트
     public GameObject[] characterStats = new GameObject[2];     // 캐릭터 상태 
+    public Image[] characterStatHpImages = new Image[2];           // 상태 창의 체력 바
     public Image[] characterStatItemImages = new Image[2];         // 상태 창의 아이템 칸
     [SerializeField] private ItemInfo[] itemInfos;                      // 아이템 아이콘 (에셋 이름 = ItemCode 이름)
     public GameObject minimapUI;                                                // 미니맵
@@ -155,6 +156,15 @@ public class GameSceneManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// 상태 창의 체력 바를 남은 체력 비율(0~1)만큼 채운다
+    /// </summary>
+    public void SetStatHp(int statIndex, float ratio)
+    {
+        if (statIndex < 0 || statIndex >= characterStatHpImages.Length) return;
+        if (characterStatHpImages[statIndex] != null) characterStatHpImages[statIndex].fillAmount = ratio;
     }
 
     /// <summary>

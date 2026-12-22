@@ -702,7 +702,7 @@ MonoBehaviour:
   m_FillMethod: 3
   m_FillAmount: 1
   m_FillClockwise: 1
-  m_FillOrigin: 0
+  m_FillOrigin: 3
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
 --- !u!222 &97031292
@@ -3306,6 +3306,9 @@ MonoBehaviour:
   characterStats:
   - {fileID: 691204696}
   - {fileID: 1950116086}
+  characterStatHpImages:
+  - {fileID: 1025776170}
+  - {fileID: 97031291}
   characterStatItemImages:
   - {fileID: 826705333}
   - {fileID: 2048513602}
@@ -9568,7 +9571,7 @@ MonoBehaviour:
   m_FillMethod: 3
   m_FillAmount: 1
   m_FillClockwise: 1
-  m_FillOrigin: 0
+  m_FillOrigin: 3
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
 --- !u!222 &1025776171

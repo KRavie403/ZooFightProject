@@ -870,7 +870,7 @@ public class WorldManager : MonoBehaviour
         GameSceneManager.GetInstance().SetTeamStatUI(statSessions.ConvertAll(session => playersModelNum[playerSessionId[session]]));
     }
 
-    // 상태 창의 아이템 칸. 아이템은 지급, 사용, 제거되는 곳이 여러 곳이고 캐릭터도 다시 생성될 수 있어, 매 프레임 지금 든 아이템을 읽는다
+    // 상태 창의 체력 바와 아이템 칸. 아이템은 지급, 사용, 제거되는 곳이 여러 곳이고 캐릭터도 다시 생성될 수 있어, 매 프레임 지금 값을 읽는다
     private void LateUpdate()
     {
         if (statSessions.Count == 0) return;
@@ -880,7 +880,12 @@ public class WorldManager : MonoBehaviour
         for (int i = 0; i < statSessions.Count; i++)
         {
             PlayerController controller = GetRemoteController(statSessions[i]);
-            Items item = controller != null ? controller.curItems : null;
+            if (controller == null) continue;
+
+            // 피해는 맞은 플레이어 본인의 클라이언트에서만 적용되고 체력을 알리는 메시지가 없어, 동료의 체력은 줄지 않은 값으로 보인다
+            ui.SetStatHp(i, controller.MaxHP > 0.0f ? controller.CurHP / controller.MaxHP : 0.0f);
+
+            Items item = controller.curItems;
             // 이미 쓴 아이템은 효과가 끝날 때까지 curItems에 남아 있으므로 빈 칸으로 보여 준다
             bool hasItem = item != null && !item.IsItemUsed;
             ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null);
