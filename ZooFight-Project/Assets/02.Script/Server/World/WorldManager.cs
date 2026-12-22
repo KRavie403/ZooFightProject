@@ -38,6 +38,7 @@ public class WorldManager : MonoBehaviour
     private const int fallbackModelNum = 0;
     private Dictionary<SessionId, int> playerSessionId;
     private HashSet<SessionId> commanderSessions;
+    private List<SessionId> statSessions = new List<SessionId>();     // 상태 창에 보여 주는 세션 (창 순서)
     public GameObject startPointObject;
     private List<Vector4> statringPoints;
     #endregion
@@ -864,32 +865,44 @@ public class WorldManager : MonoBehaviour
     {
         GameSceneManager.GetInstance().SetPlayerProfile(index, playersList[index], modelId);
         GameSceneManager.GetInstance().GetUser(index, modelId);
-        if (commanderSessions != null && commanderSessions.Contains(myPlayerIndex))
+        // 상태 창: 수행자는 나와 같은 팀 동료, 지시자는 같은 팀 수행자들
+        statSessions = GetMyTeamPerformers();
+        GameSceneManager.GetInstance().SetTeamStatUI(statSessions.ConvertAll(session => playersModelNum[playerSessionId[session]]));
+    }
+
+    // 상태 창의 아이템 칸. 아이템은 지급, 사용, 제거되는 곳이 여러 곳이고 캐릭터도 다시 생성될 수 있어, 매 프레임 지금 든 아이템을 읽는다
+    private void LateUpdate()
+    {
+        if (statSessions.Count == 0) return;
+        GameSceneManager ui = GameSceneManager.GetInstance();
+        if (ui == null) return;
+
+        for (int i = 0; i < statSessions.Count; i++)
         {
-            // 지시자 화면: 같은 팀 수행자들의 캐릭터 (플레이어 번호 순서)
-            GameSceneManager.GetInstance().SetCommanderStatUI(GetMyTeamPerformerModels());
-        }
-        else
-        {
-            GameSceneManager.GetInstance().UpdateCharacterUI(index, playersModelNum);
+            PlayerController controller = GetRemoteController(statSessions[i]);
+            Items item = controller != null ? controller.curItems : null;
+            // 이미 쓴 아이템은 효과가 끝날 때까지 curItems에 남아 있으므로 빈 칸으로 보여 준다
+            bool hasItem = item != null && !item.IsItemUsed;
+            ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null);
         }
     }
 
-    // 내 팀 수행자들의 모델 번호 (플레이어 번호 순서)
-    private List<int> GetMyTeamPerformerModels()
+    // 내 팀 수행자들 (내가 수행자면 내가 맨 앞, 나머지는 플레이어 번호 순서). 지시자는 캐릭터가 없어 빠진다
+    private List<SessionId> GetMyTeamPerformers()
     {
         BackEndMatchManager match = BackEndMatchManager.GetInstance();
         int myTeam = match.GetTeamInfo(myPlayerIndex);
         List<KeyValuePair<SessionId, int>> members = new List<KeyValuePair<SessionId, int>>(playerSessionId);
         members.Sort((x, y) => x.Value.CompareTo(y.Value));
 
-        List<int> models = new List<int>();
+        List<SessionId> performers = new List<SessionId>();
         foreach (var member in members)
         {
             if (commanderSessions.Contains(member.Key) || match.GetTeamInfo(member.Key) != myTeam) continue;
-            models.Add(playersModelNum[member.Value]);
+            if (member.Key == myPlayerIndex) performers.Insert(0, member.Key);
+            else performers.Add(member.Key);
         }
-        return models;
+        return performers;
     }
 
     private void ProcessPlayerData(PlayerModelIdMessage data)
@@ -1056,7 +1069,6 @@ public class WorldManager : MonoBehaviour
             Commander.GetOrCreate().SetCommanderView(amICommander);
             if (amICommander == false)
             {
-                GameSceneManager.GetInstance().ResetStatUI();
                 // 새로 만든 내 캐릭터의 모델을 다른 클라이언트에 알린다
                 SendMyModelId();
             }
@@ -1086,7 +1098,7 @@ public class WorldManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 수신한 세션 ID로 다른 플레이어의 PlayerController를 찾는 함수
+    /// 세션 ID로 플레이어의 PlayerController를 찾는 함수
     /// 모르는 세션이거나 컨트롤러가 없으면 null (릴레이 데이터는 신뢰하지 않는다)
     /// </summary>
     private PlayerController GetRemoteController(SessionId session)
