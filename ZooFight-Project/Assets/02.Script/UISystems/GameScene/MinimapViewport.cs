@@ -61,6 +61,9 @@ public class MinimapViewport : MonoBehaviour
 
     bool isReady = false;
 
+    // 시야를 그릴 바닥 높이. 캐릭터가 있으면 캐릭터 발 높이, 없으면(지시자) 마지막 값 (시작 위치 높이 0)
+    float viewGroundY = 0.0f;
+
     // MiinimapUI.Start가 접기·펴기 위치를 저장하기 전에 창 너비를 맵 비율에 맞춘다
     private void Awake()
     {
@@ -319,10 +322,18 @@ public class MinimapViewport : MonoBehaviour
 
         if (trackedPlayer == null)
         {
+            // 캐릭터가 없는 지시자: 마커 없이 지정한 시야 카메라(지시자 카메라)의 영역만 그린다
+            if (viewCameraOverride != null)
+            {
+                if (markerShape.gameObject.activeSelf) markerShape.gameObject.SetActive(false);
+                UpdateViewShape(viewGroundY);
+                return;
+            }
             SetOverlayActive(false);
             return;
         }
         SetOverlayActive(true);
+        viewGroundY = trackedPlayer.transform.position.y;
 
         // 마커: 캐릭터 위치와 Y축 회전 (CharacterCamera가 캐릭터 루트의 Y축을 돌린다)
         Transform playerTr = trackedPlayer.transform;

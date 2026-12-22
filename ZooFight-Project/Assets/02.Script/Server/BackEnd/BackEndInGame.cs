@@ -175,6 +175,9 @@ public partial class BackEndMatchManager : MonoBehaviour
         {
             isHost = false;
             isSetHost = false;
+            // 새 매치이므로 이전 매치의 역할을 지운다 (이번 매치 역할은 호스트가 게임 씬 전환 직전에 보낸다)
+            commanderSessions.Clear();
+            offlineSessions.Clear();
             OnGameReady();
         }
     }
@@ -209,9 +212,202 @@ public partial class BackEndMatchManager : MonoBehaviour
 
     private void SendChangeGameScene()
     {
+        // 역할은 게임 씬에서 캐릭터를 만들기 전에 모두가 알아야 하므로 씬 전환 메시지 바로 앞에 보낸다
+        // (같은 클라이언트가 보낸 메시지는 보낸 순서대로 도착한다)
+        SendRoleAssign();
+
         Debug.Log("게임 씬 전환 메시지 송신");
         SendDataToInGame(new Protocol.LoadGameSceneMessage());
     }
+
+    #region 지시자 역할
+    // 지시자 세션 (호스트가 RoleAssignMessage로 정해 보낸다. 싱글 테스트에는 없고, 재접속하면 호스트가 다시 보내 준다)
+    private readonly HashSet<SessionId> commanderSessions = new HashSet<SessionId>();
+    // 접속이 끊긴 세션 (OnSessionOffline에 넣고 OnSessionOnline에 뺀다). 모든 클라이언트가 기록해 호스트가 바뀌어도 이어서 쓴다
+    private readonly HashSet<SessionId> offlineSessions = new HashSet<SessionId>();
+
+    public bool IsCommander(SessionId session)
+    {
+        return commanderSessions.Contains(session);
+    }
+
+    public bool AmICommander()
+    {
+        return IsCommander(GetMySessionId());
+    }
+
+    public bool HasCommander()
+    {
+        return commanderSessions.Count > 0;
+    }
+
+    // 세션 목록 중 지시자 세션 (정렬됨)
+    public List<SessionId> GetCommanderSessions()
+    {
+        List<SessionId> list = new List<SessionId>(commanderSessions);
+        list.Sort();
+        return list;
+    }
+
+    /// <summary>
+    /// 호스트가 팀마다 지시자 한 명을 랜덤으로 정해 보내는 함수. 팀원이 1명뿐인 팀은 수행자가 없어지므로 지시자를 두지 않는다
+    /// (역할을 정하는 방식은 나중에 바꿀 수 있도록 이 함수에만 둔다)
+    /// </summary>
+    private void SendRoleAssign()
+    {
+        if (isHost == false || sessionIdList == null)
+        {
+            return;
+        }
+
+        Dictionary<int, List<SessionId>> teams = new Dictionary<int, List<SessionId>>();
+        foreach (SessionId session in sessionIdList)
+        {
+            if (gameRecords == null || gameRecords.ContainsKey(session) == false || offlineSessions.Contains(session))
+            {
+                continue;
+            }
+            int team = GetTeamInfo(session);
+            if (teams.TryGetValue(team, out List<SessionId> members) == false)
+            {
+                members = new List<SessionId>();
+                teams.Add(team, members);
+            }
+            members.Add(session);
+        }
+
+        List<SessionId> commanders = new List<SessionId>();
+        foreach (var team in teams)
+        {
+            if (team.Value.Count < 2)
+            {
+                continue;
+            }
+            commanders.Add(team.Value[UnityEngine.Random.Range(0, team.Value.Count)]);
+        }
+
+        Debug.Log($"지시자 역할 배정 송신: {string.Join(", ", commanders)}");
+        SendDataToInGame(new Protocol.RoleAssignMessage(commanders));
+    }
+
+    /// <summary>
+    /// 호스트가 지금 역할을 다시 보내는 함수. 재접속한 클라이언트(역할 정보가 없을 수 있다)와 역할이 바뀐 경우에 쓴다
+    /// </summary>
+    private void SendCurrentRoles()
+    {
+        if (isHost == false || IsOfflineMode)
+        {
+            return;
+        }
+        List<SessionId> commanders = new List<SessionId>(commanderSessions);
+        commanders.Sort();
+        Debug.Log($"지시자 역할 재전송: {string.Join(", ", commanders)}");
+        SendDataToInGame(new Protocol.RoleAssignMessage(commanders));
+    }
+
+    /// <summary>
+    /// 호스트가 팀에 접속한 수행자가 남지 않았는지 확인하는 함수. 남지 않았으면 그 팀 지시자를 수행자로 바꾼다
+    /// (진행 중인 매치에 매칭 대기 유저를 채워 넣는 기능은 뒤끝 매치에 없으므로 빈자리는 지시자가 맡는다)
+    /// 바뀐 역할이 있으면 true
+    /// </summary>
+    private bool ReleaseCommandersWithoutPerformer()
+    {
+        if (isHost == false || sessionIdList == null || gameRecords == null || commanderSessions.Count == 0)
+        {
+            return false;
+        }
+
+        List<SessionId> released = new List<SessionId>();
+        foreach (SessionId commander in commanderSessions)
+        {
+            if (gameRecords.ContainsKey(commander) == false || offlineSessions.Contains(commander))
+            {
+                // 나간 지시자는 그대로 둔다 (돌아오면 다시 지시자)
+                continue;
+            }
+            int team = GetTeamInfo(commander);
+            bool hasPerformer = false;
+            foreach (SessionId session in sessionIdList)
+            {
+                if (session == commander || commanderSessions.Contains(session) || offlineSessions.Contains(session))
+                {
+                    continue;
+                }
+                if (gameRecords.ContainsKey(session) && GetTeamInfo(session) == team)
+                {
+                    hasPerformer = true;
+                    break;
+                }
+            }
+            if (hasPerformer == false)
+            {
+                released.Add(commander);
+            }
+        }
+
+        foreach (SessionId session in released)
+        {
+            commanderSessions.Remove(session);
+            Debug.Log($"팀에 수행자가 남지 않아 지시자({session})를 수행자로 바꿈");
+        }
+        return released.Count > 0;
+    }
+
+    private void SetSessionOffline(SessionId session, bool isOffline)
+    {
+        if (isOffline) offlineSessions.Add(session);
+        else offlineSessions.Remove(session);
+    }
+
+    // 게임 중(게임 씬)인지. 역할 변경은 게임 씬에서만 한다 (그 전이면 게임 씬 전환 직전 배정에 반영된다)
+    private bool IsInGameScene()
+    {
+        Gamemanager.GameState state = Gamemanager.GetInstance().GetGameState();
+        return state == Gamemanager.GameState.Start || state == Gamemanager.GameState.InGame;
+    }
+
+    // 세션이 현재 방장(SuperGamer)인지. 재접속한 클라이언트는 hostSession이 갱신되기 전이므로 받은 매치 정보로도 확인한다
+    private bool IsHostSession(SessionId session)
+    {
+        if (session == hostSession)
+        {
+            return true;
+        }
+        return gameRecords != null && gameRecords.TryGetValue(session, out MatchUserGameRecord record) && record.m_isSuperGamer;
+    }
+
+    private void ProcessRoleAssign(Protocol.RoleAssignMessage message, SessionId from)
+    {
+        // 역할은 호스트만 정할 수 있다
+        if (IsHostSession(from) == false)
+        {
+            Debug.LogWarning($"호스트가 아닌 세션({from})이 보낸 역할 배정을 무시함");
+            return;
+        }
+
+        commanderSessions.Clear();
+        if (message.commanderSessions == null)
+        {
+            return;
+        }
+        foreach (int value in message.commanderSessions)
+        {
+            SessionId session = (SessionId)value;
+            // 이 매치에 없는 세션은 무시한다
+            if (sessionIdList != null && sessionIdList.Contains(session))
+            {
+                commanderSessions.Add(session);
+            }
+        }
+        Debug.Log($"지시자 역할 배정 수신: {string.Join(", ", commanderSessions)} (나는 {(AmICommander() ? "지시자" : "수행자")})");
+
+        // 게임 중에 바뀐 역할(재접속, 탈주)은 캐릭터와 시점에 바로 반영한다. 게임 씬 전이면 SetPlayerInfo가 반영한다
+        if (WorldManager.Inst != null)
+        {
+            WorldManager.Inst.ApplyCommanderRoles();
+        }
+    }
+    #endregion
 
     // 서버로 게임 결과 전송
     // 서버에서 각 클라이언트가 보낸 결과를 종합
@@ -376,6 +572,13 @@ public partial class BackEndMatchManager : MonoBehaviour
 
     private void ProcessSessionOffline(SessionId sessionId, string nickName)
     {
+        SetSessionOffline(sessionId, true);
+        // 팀에 접속한 수행자가 남지 않으면 호스트가 그 팀 지시자를 수행자로 바꾼다
+        if (isHost && IsInGameScene() && ReleaseCommandersWithoutPerformer())
+        {
+            SendCurrentRoles();
+        }
+
         if (hostSession.Equals(sessionId))
         {
             // 호스트 연결 대기를 띄움
@@ -390,6 +593,7 @@ public partial class BackEndMatchManager : MonoBehaviour
 
     private void ProcessSessionOnline(SessionId sessionId, string nickName)
     {
+        SetSessionOffline(sessionId, false);
         GameSceneManager.GetInstance().SetReconnectBoard(nickName);
         // 호스트가 아니면 아무 작업 안함 (호스트가 해줌)
         if (isHost)
@@ -403,6 +607,14 @@ public partial class BackEndMatchManager : MonoBehaviour
     // Invoke로 실행됨
     private void SendGameSyncMessage()
     {
+        // 역할을 먼저 보낸다: 재접속한 클라이언트는 역할 정보가 없을 수 있고, 캐릭터 수가 맞아야 위치 싱크가 맞는다
+        // (새 호스트가 된 경우에는 이전 호스트가 나가 팀에 수행자가 없어졌는지도 확인한다)
+        if (IsInGameScene())
+        {
+            ReleaseCommandersWithoutPerformer();
+            SendCurrentRoles();
+        }
+
         // 현재 게임 상황 (위치, hp 등등...)
         var message = WorldManager.Inst.GetNowGameState(hostSession);
         SendDataToInGame(message);
@@ -472,7 +684,7 @@ public partial class BackEndMatchManager : MonoBehaviour
         }
     }
 
-    public bool PrevGameMessage(byte[] BinaryUserData)
+    public bool PrevGameMessage(byte[] BinaryUserData, SessionId from)
     {
         Protocol.Message msg = DataParser.ReadJsonData<Protocol.Message>(BinaryUserData);
         if (msg == null)
@@ -497,6 +709,9 @@ public partial class BackEndMatchManager : MonoBehaviour
                 return true;
             case Protocol.Type.LoadGameScene:
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Start);
+                return true;
+            case Protocol.Type.RoleAssign:
+                ProcessRoleAssign(DataParser.ReadJsonData<Protocol.RoleAssignMessage>(BinaryUserData), from);
                 return true;
         }
         return false;

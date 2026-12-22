@@ -51,7 +51,7 @@ ZooFight는 Unity로 만드는 3D 퍼즐 멀티플레이 게임이다(GGM). 이 
   - 호스트(SuperGamer)가 카운트, 타이머, 맵 ID를 결정하고, 각 클라이언트는 자기 이동과 아이템 사용에 대한 권한을 가진다.
 - **게임 상태:** `Gamemanager`(DontDestroyOnLoad)가 `GameState`, 씬 전환, 정적 이벤트(`InGame`, `AfterInGame` 등)를 관리한다.
 - **캐릭터:** `PlayerController`(약 1,700줄)가 상태 머신(`StateMachine`/`BaseState`/`Character_*`), 이동, 아이템, 네트워크 송신을 모두 담당한다.
-- **NetworkIOSystem**(`NetworkIOmanager` 등 3개)과 `Commander`는 비어 있는 스텁이다. 다만 같은 폴더의 `DataParser`는 실제로 사용된다.
+- **NetworkIOSystem**(`NetworkIOmanager` 등 3개)은 비어 있는 스텁이다. 다만 같은 폴더의 `DataParser`는 실제로 사용된다. `Server/Commander.cs`는 지시자 역할(시점, 블록 지시)을 담당한다.
 
 ---
 

@@ -104,9 +104,19 @@ public class VictoryDecision : MonoBehaviour
         if (loseEffect != null)
             loseEffect.SetActive(false);
 
-        // 내 캐릭터가 없으면 팀을 알 수 없으므로 이펙트를 생략 (NRE로 종료 알림이 막히지 않게)
-        if (Gamemanager.Inst.currentPlayer == null) return;
-        Team myTeam = Gamemanager.Inst.currentPlayer.myTeam;
+        // 내 팀: 캐릭터가 있으면 캐릭터의 팀, 캐릭터가 없는 지시자는 매치의 팀 정보
+        // 둘 다 없으면 팀을 알 수 없으므로 이펙트를 생략 (NRE로 종료 알림이 막히지 않게)
+        Team myTeam;
+        if (Gamemanager.Inst.currentPlayer != null)
+        {
+            myTeam = Gamemanager.Inst.currentPlayer.myTeam;
+        }
+        else
+        {
+            BackEndMatchManager match = BackEndMatchManager.GetInstance();
+            if (match == null || match.AmICommander() == false) return;
+            myTeam = match.ConvertTeamNumberToEnum(match.GetTeamInfo(match.GetMySessionId()));
+        }
         Logger.Log($"myTeam: {myTeam}");
 
         if (myTeam == Team.NotSetting)
