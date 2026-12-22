@@ -153,6 +153,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     // 기절이 끝나는 시각. 기절 중에는 아이템을 준비/사용할 수 없다 (속박은 이동만 막는다)
     float stunEndTime = 0.0f;
     bool IsStunned => Time.time < stunEndTime;
+    // 기절 중 머리 위에 재생하는 별 이펙트 (프리팹 안 EF_Stun, Play On Awake 꺼짐)
+    ParticleSystem[] stunParticles = new ParticleSystem[0];
 
     // 쓰러짐(Down) 유지 시간과 일어나는(Recovery) 시간. 방어막이 깨질 때 쓰러진다 (임시값)
     [SerializeField] float downTime = 2.0f;
@@ -313,6 +315,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         AxisY = 0;
         TargetCamera = GetComponentInChildren<CharacterCamera>();
         grabPoint = GetComponentInChildren<GrabPoint>();
+        // 프리팹 안 기절 이펙트(StunPoints/EF_Stun). 바나나 이펙트가 나중에 같은 위치에 붙으므로 생성 시점에 모아 둔다
+        stunParticles = StunEffectPoint != null ? StunEffectPoint.GetComponentsInChildren<ParticleSystem>(true) : new ParticleSystem[0];
 
     }
 
@@ -2301,38 +2305,45 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float duringTime = 0.0f;
         isAbleMove = false;
         moveLockEndTime = Mathf.Max(moveLockEndTime, Time.time + time);
-        stunEndTime = Mathf.Max(stunEndTime, Time.time + time);
+        float myEndTime = Time.time + time;
+        stunEndTime = Mathf.Max(stunEndTime, myEndTime);
 
-        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
-        GameObject stunEffectObj = EffectManager.Inst.effectPool != null
-            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterDamaged, null, false)
-            : null;
-        EffectPlayer stunEffect = stunEffectObj != null ? stunEffectObj.GetComponent<EffectPlayer>() : null;
-
-        if (stunEffect != null)
-        {
-            stunEffect.EffectPlayAll(this.transform);
-        }
+        // 별 이펙트: 프리팹 안 EF_Stun을 기절이 끝날 때까지 재생한다 (한 번 재생이 끝나면 다시 튼다)
+        PlayStunEffect();
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
-
-            // 동작 추가중
-            //myAnim.SetBool("isStun",true);
-            //myAnim.SetTrigger("GetStun");
-            if (stunEffect != null && stunEffect.myEffect[0].isPlaying == false)
-            {
-                stunEffect.EffectPlayAll(this.transform);
-            }
-            // 이펙트 추가중
+            PlayStunEffect();
             yield return null;
         }
-        //myAnim.SetBool("isStun", false);
-        if (stunEffect != null)
+        // 기절이 겹쳐 더 늦게 끝나는 기절이 남아 있으면 그쪽이 끝낼 때까지 둔다
+        if (stunEndTime <= myEndTime)
         {
-            stunEffect.EffectEndAll();
+            StopStunEffect();
         }
         isAbleMove = true;
+    }
+
+    void PlayStunEffect()
+    {
+        foreach (ParticleSystem particle in stunParticles)
+        {
+            if (particle != null && !particle.isPlaying)
+            {
+                particle.Play(false);
+            }
+        }
+    }
+
+    void StopStunEffect()
+    {
+        foreach (ParticleSystem particle in stunParticles)
+        {
+            if (particle != null)
+            {
+                particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+        }
     }
 
     public void KeyReverse(float time)
