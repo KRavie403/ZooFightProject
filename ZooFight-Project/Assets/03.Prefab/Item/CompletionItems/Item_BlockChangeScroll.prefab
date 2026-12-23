@@ -45,6 +45,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3aea0bd8f77427945882d4ead9e693cd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
   Value1: 10
   Value2: 5
   Value3: 0
@@ -59,7 +61,10 @@ MonoBehaviour:
   myPlayer: {fileID: 0}
   InputCount: 0
   dir: {x: 0, y: 0, z: 0}
+  holdPosition: {x: -0.0385, y: -0.053, z: -0.0248}
+  holdEuler: {x: 49.18, y: 237.23, z: 97.32}
   ItemEffect: 0
+  aimForward: 0
   myEffect: {fileID: 0}
   mySound: {fileID: 0}
   myBlock: {fileID: 0}

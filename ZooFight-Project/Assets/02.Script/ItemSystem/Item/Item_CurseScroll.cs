@@ -20,6 +20,9 @@ public class Item_CurseScroll : Items
 
     public EffectPlayer effectPlayer;
 
+    // 손에서 나는 저주 이펙트. 파티클이 Play On Awake라 켜 두면 준비만 해도 재생되므로 사용할 때만 켠다
+    [SerializeField] GameObject curseEffect;
+
     Team TargetTeam = 0;
 
     List<PlayerController> myTargets = new List<PlayerController>();
@@ -51,11 +54,23 @@ public class Item_CurseScroll : Items
     public override void Initate(List<float> Values, PlayerController player)
     {
         base.Initate(Values, player);
+        if (curseEffect != null) curseEffect.SetActive(false);
+    }
+
+    protected override void LateUpdate()
+    {
+        base.LateUpdate();
+        // 이펙트에 바닥 원이 있으므로 두루마리를 쥔 각도와 관계없이 똑바로 세운다
+        if (curseEffect != null && curseEffect.activeSelf && myPlayer != null)
+        {
+            curseEffect.transform.rotation = myPlayer.transform.rotation;
+        }
     }
 
     protected override IEnumerator ItemActions()
     {
         yield return base.ItemActions();
+        if (curseEffect != null) curseEffect.SetActive(true);
 
         float duringTime = 0.0f;
 

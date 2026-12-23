@@ -85,6 +85,38 @@ public class Item_ToyHammer : Items , IHitScanner
     // 확인을 이 시간(초)까지 기다린다. 휘두른 플레이어의 연결이 끊긴 경우 등에 대비한다
     const float impactConfirmTimeout = 2.0f;
 
+    // 휘두르기 시작한 뒤 지난 시간(초). 휘두르지 않으면 음수
+    float swingTime = -1.0f;
+    // 망치를 머리 위로 들어 올리는 시간(초). 나머지 시간(SmashImpactDelay까지) 동안 내리찍는다
+    const float swingRaiseTime = 0.1f;
+    // 자루의 기울기(도): 0이면 수직, 90이면 캐릭터 정면으로 수평, 그보다 크면 앞쪽 바닥을 향한다
+    const float swingHoldAngle = 60.0f;
+    const float swingRaiseAngle = -15.0f;
+    const float swingImpactAngle = 105.0f;
+    // 자루 끝에서 손으로 쥐는 곳까지의 거리
+    const float gripOffset = 0.08f;
+
+    protected override void LateUpdate()
+    {
+        base.LateUpdate();
+        if (swingTime < 0.0f || myPlayer == null || transform.parent != myPlayer.ItemPoint) return;
+
+        // 손목 각도를 그대로 따르면 내리찍는 순간 머리가 위를 향하므로, 손의 위치만 따라가고 각도는 캐릭터 정면을 기준으로 정한다
+        swingTime += Time.deltaTime;
+        float angle;
+        if (swingTime < swingRaiseTime)
+        {
+            angle = Mathf.Lerp(swingHoldAngle, swingRaiseAngle, swingTime / swingRaiseTime);
+        }
+        else
+        {
+            float rate = Mathf.Clamp01((swingTime - swingRaiseTime) / (PlayerController.SmashImpactDelay - swingRaiseTime));
+            angle = Mathf.Lerp(swingRaiseAngle, swingImpactAngle, rate * rate);
+        }
+        transform.rotation = myPlayer.transform.rotation * Quaternion.Euler(angle, 0.0f, 0.0f);
+        transform.position = myPlayer.ItemPoint.position - transform.up * (gripOffset * transform.lossyScale.y);
+    }
+
     /// <summary>
     /// 휘두른 플레이어가 쓰러지지 않고 내리찍었다는 확인 (WorldManager가 HammerImpactMessage를 받으면 부른다)
     /// </summary>
@@ -101,6 +133,7 @@ public class Item_ToyHammer : Items , IHitScanner
     public override void Initate(List<float> Values, PlayerController player)
     {
         base.Initate(Values, player);
+        swingTime = -1.0f;
     }
 
     /// <summary>
@@ -114,6 +147,7 @@ public class Item_ToyHammer : Items , IHitScanner
         yield return base.ItemActions();
 
         // 휘두르는 모션(PlayUseMotion)에서 망치가 바닥을 내리찍을 때까지 손에 든 채 기다린다
+        swingTime = 0.0f;
         yield return new WaitForSeconds(PlayerController.SmashImpactDelay);
 
         // 내리찍기 전에 쓰러지면 타격하지 않는다.
