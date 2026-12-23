@@ -250,7 +250,16 @@ public partial class BackEndMatchManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 호스트가 팀마다 지시자 한 명을 랜덤으로 정해 보내는 함수. 팀원이 1명뿐인 팀은 수행자가 없어지므로 지시자를 두지 않는다
+    /// 샌드박스 모드에서 호스트가 빈자리에 채운 AI인지. AI의 세션 번호는 Reserve보다 작다 (SetAIPlayer)
+    /// </summary>
+    private static bool IsAISession(SessionId session)
+    {
+        return (int)session < (int)SessionId.Reserve;
+    }
+
+    /// <summary>
+    /// 호스트가 팀마다 지시자 한 명을 랜덤으로 정해 보내는 함수. 팀에 사람이 1명뿐이면 수행자가 없어지므로 지시자를 두지 않는다
+    /// AI는 움직이지도 지시하지도 않으므로 지시자로 뽑지 않고 사람 수에도 넣지 않는다
     /// (역할을 정하는 방식은 나중에 바꿀 수 있도록 이 함수에만 둔다)
     /// </summary>
     private void SendRoleAssign()
@@ -263,7 +272,7 @@ public partial class BackEndMatchManager : MonoBehaviour
         Dictionary<int, List<SessionId>> teams = new Dictionary<int, List<SessionId>>();
         foreach (SessionId session in sessionIdList)
         {
-            if (gameRecords == null || gameRecords.ContainsKey(session) == false || offlineSessions.Contains(session))
+            if (gameRecords == null || gameRecords.ContainsKey(session) == false || offlineSessions.Contains(session) || IsAISession(session))
             {
                 continue;
             }
@@ -306,7 +315,7 @@ public partial class BackEndMatchManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 호스트가 팀에 접속한 수행자가 남지 않았는지 확인하는 함수. 남지 않았으면 그 팀 지시자를 수행자로 바꾼다
+    /// 호스트가 팀에 접속한 수행자(AI 제외)가 남지 않았는지 확인하는 함수. 남지 않았으면 그 팀 지시자를 수행자로 바꾼다
     /// (진행 중인 매치에 매칭 대기 유저를 채워 넣는 기능은 뒤끝 매치에 없으므로 빈자리는 지시자가 맡는다)
     /// 바뀐 역할이 있으면 true
     /// </summary>
@@ -329,7 +338,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             bool hasPerformer = false;
             foreach (SessionId session in sessionIdList)
             {
-                if (session == commander || commanderSessions.Contains(session) || offlineSessions.Contains(session))
+                if (session == commander || commanderSessions.Contains(session) || offlineSessions.Contains(session) || IsAISession(session))
                 {
                     continue;
                 }
