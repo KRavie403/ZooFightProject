@@ -3309,6 +3309,9 @@ MonoBehaviour:
   characterStatHpImages:
   - {fileID: 1025776170}
   - {fileID: 97031291}
+  characterStatSpImages:
+  - {fileID: 674849618}
+  - {fileID: 967294566}
   characterStatItemImages:
   - {fileID: 826705333}
   - {fileID: 2048513602}
@@ -3322,6 +3325,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a86ddec3ce1a10e44adea89a0da7dc27, type: 2}
   - {fileID: 11400000, guid: aa99c3cb2f9e1284280f376977848a90, type: 2}
   - {fileID: 11400000, guid: db2c3c19884bfff49bcf0644befef9dd, type: 2}
+  - {fileID: 11400000, guid: 91d58a44f7d78ea4aa8d0d92ee45ecb5, type: 2}
+  - {fileID: 11400000, guid: 594ac34adf53c6a40a771c91ba7d9615, type: 2}
+  - {fileID: 11400000, guid: f6f5830481708aa4a93860547b795ed1, type: 2}
   minimapUI: {fileID: 1038074273}
   startCountObject: {fileID: 434932010}
   gameTimerObject: {fileID: 1414030073}
@@ -4483,6 +4489,9 @@ MonoBehaviour:
   - {fileID: 1157260517}
   - {fileID: 423077506}
   - {fileID: 435835303}
+  - {fileID: 2090100102}
+  - {fileID: 2090100202}
+  - {fileID: 2090100302}
   ItemOrignin:
     m_PersistentCalls:
       m_Calls: []
@@ -4515,6 +4524,9 @@ Transform:
   - {fileID: 1157260518}
   - {fileID: 423077507}
   - {fileID: 435835304}
+  - {fileID: 2090100103}
+  - {fileID: 2090100203}
+  - {fileID: 2090100303}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &472197412
@@ -5933,7 +5945,7 @@ MonoBehaviour:
   m_FillMethod: 3
   m_FillAmount: 1
   m_FillClockwise: 1
-  m_FillOrigin: 0
+  m_FillOrigin: 3
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
 --- !u!222 &674849619
@@ -6245,6 +6257,12 @@ MonoBehaviour:
   - prefab: {fileID: 5165083796546160346, guid: dc720d5a735a3aa47bc73bf94cbc9e70, type: 3}
     poolCount: 6
     explan: "\uBC29\uC5B4 \uD3EC\uC158 \uC544\uC774\uD15C"
+  - prefab: {fileID: 5165083796546160346, guid: ff30c7acbbaed7e408ed1b4da598479a, type: 3}
+    poolCount: 6
+    explan: "\uD718\uD551\uAE30 \uC544\uC774\uD15C"
+  - prefab: {fileID: 5165083796546160346, guid: d00ce83527e51c045919b62406b42230, type: 3}
+    poolCount: 6
+    explan: "\uC18C\uC778\uD654 \uAD11\uC120 \uC544\uC774\uD15C"
   ObjectPoolList: []
   npcList: []
   EffectPools:
@@ -8919,7 +8937,7 @@ MonoBehaviour:
   m_FillMethod: 3
   m_FillAmount: 1
   m_FillClockwise: 1
-  m_FillOrigin: 0
+  m_FillOrigin: 3
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
 --- !u!222 &967294567
@@ -17061,6 +17079,189 @@ Transform:
   m_Children: []
   m_Father: {fileID: 453286821}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2090100101
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2090100103}
+  - component: {fileID: 2090100102}
+  m_Layer: 0
+  m_Name: Item_StaminaDrink
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2090100103
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2090100101}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 453286821}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2090100102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2090100101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0a4daf4affe9be41a4e72f2b550e727, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
+  Value1: 100
+  Value2: 5
+  Value3: 0
+  Value4: 0
+  Value5: 0
+  myCode: 102
+  effectCode: 112
+  soundCode: 0
+  myPrefab: {fileID: 0}
+  Targets: []
+  isTarget: 0
+  myPlayer: {fileID: 0}
+  InputCount: 0
+  dir: {x: 0, y: 0, z: 0}
+  ItemEffect: 101
+--- !u!1 &2090100201
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2090100203}
+  - component: {fileID: 2090100202}
+  m_Layer: 0
+  m_Name: Item_WhippingMachine
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2090100203
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2090100201}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 453286821}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2090100202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2090100201}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bcb30d8cb1077d14eaf2cf794a9e8109, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
+  Value1: 10
+  Value2: 1
+  Value3: 0.7
+  Value4: 4
+  Value5: 0
+  myCode: 301
+  effectCode: 108
+  soundCode: 0
+  myPrefab: {fileID: 0}
+  Targets: []
+  isTarget: 0
+  myPlayer: {fileID: 0}
+  InputCount: 0
+  dir: {x: 0, y: 0, z: 0}
+  ItemEffect: 108
+--- !u!1 &2090100301
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2090100303}
+  - component: {fileID: 2090100302}
+  m_Layer: 0
+  m_Name: Item_MinimalRazer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2090100303
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2090100301}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 453286821}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2090100302
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2090100301}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f3a272c07f1e5b4aa0314ae5503aaf5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
+  Value1: 5
+  Value2: 0.8
+  Value3: 0.4
+  Value4: 20
+  Value5: 6
+  myCode: 302
+  effectCode: 109
+  soundCode: 0
+  myPrefab: {fileID: 0}
+  Targets: []
+  isTarget: 0
+  myPlayer: {fileID: 0}
+  InputCount: 0
+  dir: {x: 0, y: 0, z: 0}
+  ItemEffect: 109
 --- !u!1 &1902296853
 GameObject:
   m_ObjectHideFlags: 0

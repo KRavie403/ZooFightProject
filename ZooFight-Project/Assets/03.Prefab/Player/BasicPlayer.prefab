@@ -259,8 +259,9 @@ MonoBehaviour:
   UpdateSp:
     m_PersistentCalls:
       m_Calls: []
-  MaxSP: 1
+  MaxSP: 100
   SPRecovery: 10
+  SPConsumption: 15
   isShield: 0
   UpdateShield:
     m_PersistentCalls:

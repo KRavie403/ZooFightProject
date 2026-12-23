@@ -120,10 +120,40 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         {
             transform.localPosition = holdPosition;
             transform.localRotation = Quaternion.Euler(holdEuler);
+            FitScaleToPlayer();
         }
         Debug.Log($"{gameObject.name} Initate");
     }
 
+
+    // 프리팹의 원래 크기(월드). 소인화된 캐릭터의 손에서 반납되면 줄어든 크기가 풀에 남으므로, 손에 들 때마다 다시 맞춘다
+    Vector3 normalScale = Vector3.zero;
+
+    /// <summary>
+    /// 풀에서 처음 나왔을 때의 크기를 기억한다 (ItemSystem.GiveItem)
+    /// </summary>
+    public void RememberScale()
+    {
+        if (normalScale == Vector3.zero) normalScale = transform.lossyScale;
+    }
+
+    // 원래 크기에 든 캐릭터의 크기 비율을 곱한 크기로 맞춘다
+    void FitScaleToPlayer()
+    {
+        if (normalScale == Vector3.zero) return;
+        Vector3 parentScale = transform.parent.lossyScale;
+        Vector3 scale = normalScale * myPlayer.SizeRate;
+        transform.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y, scale.z / parentScale.z);
+    }
+
+    // 총처럼 앞을 겨누는 아이템인지. 손에 들고 있는 동안 손목 각도와 관계없이 캐릭터의 정면을 향한다
+    [SerializeField] bool aimForward = false;
+
+    protected virtual void LateUpdate()
+    {
+        if (!aimForward || myPlayer == null || transform.parent != myPlayer.ItemPoint) return;
+        transform.rotation = myPlayer.transform.rotation;
+    }
 
     // 사용자 전달
     public virtual void ItemUse()
@@ -315,6 +345,51 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         }
 
         return targets;
+    }
+
+    // 총류 아이템의 발사 높이 (캐릭터 몸 가운데)
+    const float shootHeight = 0.4f;
+
+    protected Vector3 ShootOrigin => myPlayer.transform.position + Vector3.up * shootHeight * myPlayer.SizeRate;
+
+    /// <summary>
+    /// 캐릭터 정면으로 length까지, 반경 radius 안에 있는 적을 모두 찾는다. 벽이나 블록에 가려진 적은 제외한다
+    /// </summary>
+    protected List<PlayerController> ScanEnemiesAhead(float length, float radius)
+    {
+        List<PlayerController> targets = new List<PlayerController>();
+        if (myPlayer == null) return targets;
+
+        Vector3 origin = ShootOrigin;
+        Vector3 forward = myPlayer.transform.forward;
+        Team enemyTeam = myPlayer.GetEnemyTeam();
+        foreach (Collider col in Physics.OverlapCapsule(origin, origin + forward * length, radius))
+        {
+            PlayerController target = col.GetComponentInParent<PlayerController>();
+            if (target == null || target == myPlayer || target.myTeam != enemyTeam || targets.Contains(target)) continue;
+
+            Vector3 toTarget = target.transform.position + Vector3.up * shootHeight * target.SizeRate - origin;
+            // 캡슐의 둥근 끝이 뒤쪽까지 닿으므로 정면의 적만 남긴다
+            if (Vector3.Dot(toTarget, forward) <= 0.0f) continue;
+            if (GetClearDistance(origin, toTarget.normalized, toTarget.magnitude) < toTarget.magnitude) continue;
+            targets.Add(target);
+        }
+        return targets;
+    }
+
+    /// <summary>
+    /// dir 방향으로 벽이나 블록에 막히기까지의 거리 (막히지 않으면 length). 캐릭터와 아이템은 막지 않는다
+    /// </summary>
+    protected float GetClearDistance(Vector3 origin, Vector3 dir, float length)
+    {
+        float distance = length;
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, dir, length, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (hit.collider.GetComponentInParent<Items>() != null) continue;
+            distance = Mathf.Min(distance, hit.distance);
+        }
+        return distance;
     }
 
     /// <summary>

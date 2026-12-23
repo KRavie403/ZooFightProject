@@ -891,6 +891,9 @@ public class WorldManager : MonoBehaviour
             // 동료의 체력은 그 플레이어의 클라이언트가 바뀔 때마다 보낸 값이다 (PlayerHpMessage)
             ui.SetStatHp(i, controller.MaxHP > 0.0f ? controller.CurHP / controller.MaxHP : 0.0f);
 
+            // 스태미나는 본인 화면에서만 계산하므로 동료의 바는 가득 찬 채로 보인다
+            ui.SetStatSp(i, controller.MaxSP > 0.0f ? controller.CurSP / controller.MaxSP : 0.0f);
+
             Items item = controller.curItems;
             // 이미 쓴 아이템은 효과가 끝날 때까지 curItems에 남아 있으므로 빈 칸으로 보여 준다
             bool hasItem = item != null && !item.IsItemUsed;

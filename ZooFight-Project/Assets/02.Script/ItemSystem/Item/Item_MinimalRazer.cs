@@ -1,191 +1,69 @@
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 
 /// <summary>
 /// 아이템명 : 소형화 광선
 /// Value 1 효과 지속 시간
 /// Value 2 사출시간
-/// Value 3 레이저 길이
+/// Value 3 레이저 반경
 /// Value 4 사출속도
 /// Value 5 레이저 사거리
+/// 광선에 닿은 적은 Value1초 동안 작아진다 (PlayerController.GetShrink). 광선은 벽과 블록에 막힌다
 /// </summary>
 
-
-public class Item_MinimalRazer : Items ,IHitScanner
+public class Item_MinimalRazer : Items
 {
     public Item_MinimalRazer(PlayerController player) : base(player)
     {
 
     }
 
-    public EffectPlayer effectPlayer;
-    // 방향테스트용
-    public GameObject Test1;
-
-    public GameObject RazerGunObj;
-
-    public Transform RazerStartPoint;
-
-    public HitScanner myHitScanner;
-
-    #region 히트스캔 코드
-    bool isHit = false;
-
-    public Component[] myTarget;
-
-    Component IHitScanner.myComp => this as Component;
-
-    Component[] IHitScanner.myTargets
-    {
-        get => myTarget;
-    }
-
-    void IHitScanner.AddTarget(Component[] target)
-    {
-        myTarget = target;
-    }
-
-    void IHitScanner.Hit()
-    {
-        //foreach (Component target in myTarget)
-        //{
-        //    target.GetComponent<IHitScanTarget>().Hit(this as Component);
-        //}
-        isHit = true;
-    }
-
-    #endregion
-
-
-    Vector3 Dir = Vector3.zero;
-
-
-    protected override void Awake()
-    {
-        base.Awake();
-        //EffectManager.Inst.CreateEffectObj(effectPlayer, transform);\
-        // 히트스캐너 생성
-        if (GetComponent<HitScanner>() != null)
-        {
-            myHitScanner = GetComponent<HitScanner>();
-
-            // 테스트 구간 시작
-            if(myHitScanner == null )
-            {
-                gameObject.AddComponent<HitScanner>();
-            }
-            // 테스트 구간 종료
-
-            myHitScanner.enabled = false;
-        }
-        else
-        {
-            // 미실행 상태로 생성
-            myHitScanner = transform.AddComponent<HitScanner>();
-            myHitScanner.enabled = false;
-        }
-    }
-    // Start is called before the first frame update
-    protected override void Start()
-    {
-        base.Start();
-       
-        //effectPlayer = EffectSetting.keys[EffectCode.Item_MinimalRazer];
-
-    }
-
-    // Update is called once per frame
-    protected override void Update()
-    {
-        base.Update();
-    }
-
-    public override void Initate(List<float> Values, PlayerController player)
-    {
-        base.Initate(Values, player);
-    }
-
+    // 총구에서 뻗는 광선. 쏘는 동안만 켠다
+    [SerializeField] LineRenderer beam;
 
     protected override IEnumerator ItemActions()
     {
         yield return base.ItemActions();
 
+        AudioManager.Inst.PlayItemSound("MinimalRazer(1)", transform.position);
+
+        HashSet<PlayerController> hitTargets = new HashSet<PlayerController>();
         float duringTime = 0;
-
-        List<GameObject> curTargets = new List<GameObject>();
-
-        effectPlayer.EffectPlayAll();
-        // 발동시 히트스캐너 가동
-        myHitScanner.SetScanActive(true);
-
-        while (duringTime < Value2)
+        // 쏘던 플레이어가 쓰러지거나 나가면 광선도 멈춘다
+        while (duringTime < Value2 && myPlayer != null && !myPlayer.IsDown)
         {
             duringTime += Time.deltaTime;
 
-            HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
-
-            if (isHit)
+            Vector3 forward = myPlayer.transform.forward;
+            float length = GetClearDistance(ShootOrigin, forward, Mathf.Min(Value5, duringTime * Value4));
+            foreach (PlayerController target in ScanEnemiesAhead(length, Value3))
             {
-                myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
-                break;
+                if (hitTargets.Add(target)) ((IHitScanTarget)target).Hit(this);
             }
-            // 타겟 검출이 됫을 경우 
-            //if(Targets != null)
-            //{
-            //    foreach (GameObject T in Targets)
-            //    {
-            //        if (curTargets.Contains(T)) continue;
-
-            //        if (T.GetComponent<PlayerController>() != null)
-            //        {
-            //            T.GetComponent<PlayerController>().PlayerSizeChange(0.5f);
-            //            curTargets.Add(T);
-            //        }
-            //    }
-            //}
-
-
+            ShowBeam(ShootOrigin + forward * length);
+            yield return null;
         }
-
-        // 사용 종료시 크기 원상복구
-        foreach (GameObject T in curTargets)
-        {
-            T.GetComponent<PlayerController>().PlayerSizeChange(1.0f);
-        }
-
 
         ReturnItem();
-
     }
 
-    
-    
-    public void RazerEffectSetting()
+    void ShowBeam(Vector3 end)
     {
-        // 1번이펙트 간단실행
-
-        // 2번이펙트 사출거리만큼 실행
-
+        if (beam == null) return;
+        beam.enabled = true;
+        beam.SetPosition(0, beam.transform.position);
+        beam.SetPosition(1, end);
     }
 
-    public void RazerSoundSetting()
+    public override void ItemEnd()
     {
-        //Soundmanager.Inst.SoundPool.
-        // 사출 사운드 재생
+        if (beam != null) beam.enabled = false;
+        base.ItemEnd();
     }
 
-    public void RazerShoot()
+    protected override void PlayUseMotion()
     {
-
+        myPlayer.PlayShoot();
     }
-
-    public override void ItemUse()
-    {
-        base.ItemUse();
-        //effectPlayer.
-    }
-
-
 }
