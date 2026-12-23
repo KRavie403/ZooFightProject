@@ -192,6 +192,26 @@ public class GameSceneManager : MonoBehaviour
         slot.enabled = icon != null;
     }
 
+    // 매칭 대기가 끝난 뒤 맵 생성을 더 기다리는 최대 시간(초). 맵을 불러오지 못해도 게임이 멈추지 않게 한다
+    const float MapReadyTimeout = 20.0f;
+
+    /// <summary>
+    /// 이 클라이언트의 맵 블록이 모두 생성될 때까지 기다린다 (이미 끝났으면 바로 돌아온다)
+    /// </summary>
+    private async UniTask WaitMapReadyAsync(System.Threading.CancellationToken token)
+    {
+        float startTime = Time.realtimeSinceStartup;
+        while (BlockManager.instance != null && !BlockManager.instance.IsMapReady)
+        {
+            if (Time.realtimeSinceStartup - startTime >= MapReadyTimeout)
+            {
+                Logger.LogWarning($"맵 생성이 {MapReadyTimeout}초 안에 끝나지 않아 기다리지 않고 진행함");
+                return;
+            }
+            await UniTask.Yield(token);
+        }
+    }
+
     private async UniTask ToggleImagesAsync()
     {
         if (BackEndMatchManager.GetInstance().IsOfflineMode)
@@ -202,7 +222,11 @@ public class GameSceneManager : MonoBehaviour
 
         matchingImage.SetActive(true);
 
-        await UniTask.Delay(TimeSpan.FromSeconds(10), DelayType.Realtime);
+        // 기다리는 동안 씬을 나가면 여기서 끝낸다
+        System.Threading.CancellationToken token = this.GetCancellationTokenOnDestroy();
+        await UniTask.Delay(TimeSpan.FromSeconds(10), DelayType.Realtime, cancellationToken: token);
+        // 블록이 다 생기기 전에 시작 카운트가 돌지 않게 한다
+        await WaitMapReadyAsync(token);
 
         matchingImage.SetActive(false);
 
