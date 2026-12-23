@@ -383,6 +383,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             UpdateGrabAlign();
             StatusPolling();
             AutoGiveItem();
+            SendHpIfChanged();
         }
 
         UpdateUpperBodyLayer();
@@ -2195,8 +2196,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (originItem == null)
             return;
 
-        // 그 플레이어가 새 아이템을 받았다면 이전 아이템은 이미 끝난 것이다. 내 화면에만 남아 있으면(예: 내 화면에서는
-        // 밟히지 않은 바나나) 새 아이템을 주지 못해 이후의 준비·사용이 모두 무시되므로, 남은 것을 먼저 반납한다
+        // 그 플레이어가 새 아이템을 받았다면 이전 아이템은 이미 끝난 것이다. 내 화면에만 남아 있으면
+        // (예: 아직 날아가는 중인 폭탄) 새 아이템을 주지 못해 이후의 준비·사용이 모두 무시되므로, 남은 것을 먼저 반납한다
         if (curItems != null)
         {
             Items oldItem = curItems;
@@ -2276,6 +2277,27 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             if (CurHP <= 0.0f) KnockOut();
         }
 
+    }
+
+    // 다른 클라이언트에 마지막으로 알린 체력. 처음에는 모두 최대 체력으로 알고 있다
+    float sentHp = -1.0f;
+    float hpSendTimer = 0.0f;
+    const float hpSendInterval = 0.1f;
+
+    /// <summary>
+    /// 체력이 바뀌었으면 다른 클라이언트에 알린다(PlayerHpMessage). 사용자의 캐릭터에서만 호출한다.
+    /// 체력을 바꾸는 곳이 여러 곳이고 지속 피해는 매 프레임 바뀌므로, 값을 비교해 hpSendInterval마다 한 번까지만 보낸다
+    /// </summary>
+    void SendHpIfChanged()
+    {
+        if (sentHp < 0.0f) sentHp = MaxHP;
+        hpSendTimer += Time.deltaTime;
+        if (hpSendTimer < hpSendInterval || Mathf.Approximately(sentHp, CurHP)) return;
+
+        hpSendTimer = 0.0f;
+        sentHp = CurHP;
+        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerHpMessage>(
+            new PlayerHpMessage(BackEndMatchManager.GetInstance().GetMySessionId(), sentHp));
     }
 
     // 체력이 0이 되어 기절했는지. 일어날 때 체력을 채운다

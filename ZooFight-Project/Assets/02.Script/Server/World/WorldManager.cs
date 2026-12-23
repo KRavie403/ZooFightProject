@@ -624,6 +624,12 @@ public class WorldManager : MonoBehaviour
                 if (downedMessage.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(downedMessage);
                 break;
+            case Protocol.Type.PlayerHp:
+                PlayerHpMessage hpMessage = DataParser.ReadJsonData<PlayerHpMessage>(args.BinaryUserData);
+                // 자기 세션의 체력만 알릴 수 있다
+                if (hpMessage.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(hpMessage);
+                break;
             //case DataScripts.Type.BlockData:
             //    BlockData blockDataMessage = DataParser.ReadJsonData<BlockData>(args.BinaryUserData);
             //    break;
@@ -882,7 +888,7 @@ public class WorldManager : MonoBehaviour
             PlayerController controller = GetRemoteController(statSessions[i]);
             if (controller == null) continue;
 
-            // 피해는 맞은 플레이어 본인의 클라이언트에서만 적용되고 체력을 알리는 메시지가 없어, 동료의 체력은 줄지 않은 값으로 보인다
+            // 동료의 체력은 그 플레이어의 클라이언트가 바뀔 때마다 보낸 값이다 (PlayerHpMessage)
             ui.SetStatHp(i, controller.MaxHP > 0.0f ? controller.CurHP / controller.MaxHP : 0.0f);
 
             Items item = controller.curItems;
@@ -1230,6 +1236,19 @@ public class WorldManager : MonoBehaviour
         controller.ExecuteDownAction();
     }
 
+    // 플레이어의 현재 체력 (체력이 바뀐 플레이어 본인의 클라이언트가 보낸다). 상태 창의 체력 바에 쓰인다
+    private void ProcessPlayerData(PlayerHpMessage data)
+    {
+        // 서버는 보낸 클라이언트에게도 다시 보내므로, 자기 체력은 이미 반영되어 있다
+        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
+            return;
+        PlayerController controller = GetRemoteController(data.playerSession);
+        if (controller == null || float.IsNaN(data.hp))
+            return;
+
+        // 표시할 값만 바꾼다. 쓰러짐은 PlayerDownedMessage로 따로 온다
+        controller.CurHP = data.hp;
+    }
 
     private void ProcessSyncData(GameSyncMessage syncMessage)
     {

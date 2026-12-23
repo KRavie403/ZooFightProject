@@ -48,6 +48,7 @@ namespace Protocol
         HammerImpact,   // 뿅망치가 바닥을 내리찍음 (휘두른 플레이어 본인이 보낸다)
         RoleAssign,     // 지시자 역할 배정 (호스트가 게임 씬 전환 직전에 보낸다)
         BlockOrder,     // 지시자의 블록 지시 (지시자 본인이 보낸다)
+        PlayerHp,       // 플레이어의 현재 체력 (체력이 바뀐 플레이어 본인이 보낸다)
         Max
     }
 
@@ -260,6 +261,21 @@ namespace Protocol
         public HammerImpactMessage(SessionId session) : base(Type.HammerImpact)
         {
             this.playerSession = session;
+        }
+    }
+
+    /// <summary>
+    /// 플레이어의 현재 체력. 피해와 회복은 본인 클라이언트에서만 계산하므로, 바뀔 때마다 본인이 남은 체력을 알린다
+    /// </summary>
+    public class PlayerHpMessage : Message
+    {
+        public SessionId playerSession;
+        public float hp;
+
+        public PlayerHpMessage(SessionId session, float hp) : base(Type.PlayerHp)
+        {
+            this.playerSession = session;
+            this.hp = hp;
         }
     }
 
