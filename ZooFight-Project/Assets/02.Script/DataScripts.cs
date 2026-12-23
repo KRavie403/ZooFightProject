@@ -1,22 +1,8 @@
 using BackEnd.Tcp;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using Unity.Mathematics;
-using Unity.VisualScripting;
 using UnityEngine;
-using UnityEngine.Events;
 
 namespace DataScripts
 {
-
-    #region 게임 
-
-
-    #endregion
-
-
-
     #region 데이터 클래스버전
 
     public enum DataTypes
@@ -31,7 +17,6 @@ namespace DataScripts
         Types
     }
 
-
     /// <summary>
     /// 데이터의 형식을 담는 클래스
     /// </summary>
@@ -45,11 +30,8 @@ namespace DataScripts
         }
     }
 
-
     public class GameData : BasicData
     {
-
-
         public SessionId SessionId;
         public GameData(SessionId SessionId) : base(DataTypes.GameData)
         {
@@ -60,19 +42,12 @@ namespace DataScripts
 
         public PlayerProfiles[] PlayerInfo;
 
-
         // 호스트의 여부를 불값이 아닌 ID값을 기준으로 변경
         public SessionId hostId;
         public bool isHost;
 
-
         public float PlayTIme;
-
     }
-
-
-
-
 
     /// <summary>
     /// 사용자의 정보를 담는 클래스
@@ -92,7 +67,6 @@ namespace DataScripts
 
         public string PlayerName;
         public string PlayerIP;
-
 
         public int ModelId;
 
@@ -114,59 +88,41 @@ namespace DataScripts
                 }
             }
         }
-
-
     }
-
 
     /// <summary>
     /// 플레이어의 위치, 이동, 회전 등 무브먼트에 관한 정보를 담는 클래스
-    /// 
     /// </summary>
     public class C_MovementData : BasicData
     {
-
         public SessionId playerId;
         public C_MovementData(SessionId playerID) : base(DataTypes.PlayerBasicData)
         {
             playerId = playerID;
         }
 
-
         #region 이동 위치관련 데이터
         public Vector3 curPos;
 
         public Vector3 curRot;
-        //public float curRotX;
-        //public float curRotZ;
         public Vector3 curAxis;
-        //public float curDist;
 
         #endregion
-
     }
-
 
     /// <summary>
     /// 게임 내부에서 호스트와 교환할 정보
-    /// 
     /// </summary>
     public class CharacterData : BasicData
     {
-
         public CharacterData(SessionId PlayerId) : base(DataTypes.CharacterData)
         {
-
             playerSession = PlayerId;
-
         }
 
-
         public SessionId playerSession;
-        // 세션 id 값으로의 
 
         // 캐릭터의 상태변화값
-
 
         #region 스테이터스 데이터
         public float curHp;
@@ -190,18 +146,6 @@ namespace DataScripts
         public ItemCode curItem;
 
         #endregion
-
-        #region 애매한 데이터
-
-
-
-        #endregion
-
-
-        #region 삭제할 데이터
-
-        #endregion
-
     }
 
     public class ItemData : BasicData
@@ -226,7 +170,6 @@ namespace DataScripts
         public SessionId playerSession;
 
         //  중복동작일지 구별 필요
-
     }
 
     public class BlockData : BasicData
@@ -247,13 +190,6 @@ namespace DataScripts
 
         public bool isGrab = false;
         public bool isMoving = false;
-
-        #region 삭제예정라인
-
-
-
-        #endregion
-
     }
 
     #endregion
