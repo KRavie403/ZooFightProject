@@ -53,7 +53,7 @@
 | KI-029 | `CharacterControllSystem/State/Character_ItemUse.cs:38,65` | 진입할 때는 `"IsItemUse"`, 나갈 때는 `"ItemUse"` 애니메이터 파라미터를 써서 이름이 달랐다. `BasicMoving.controller`에는 `IsItemUse`만 있어서 사용 모션이 꺼지지 않았다. 나갈 때도 `"IsItemUse"`를 끄도록 고쳤다 | 분석 | 수정됨 |
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
-| KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다 | 분석 | 미수정 |
+| KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다. 세 아이템을 구현하고 GameScene의 지급 목록에 등록했다(2026-12-23) | 분석 | 수정됨 (feat/dog-lizard-player) |
 | KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
