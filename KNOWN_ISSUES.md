@@ -32,7 +32,7 @@
 | KI-007 | `Server/UI&ServerTest/RoomUI.cs:18-22,32` | `readyRoomObject`, `readyUserListParent`가 private인데 할당되지 않아서 `CreateRoomResult(true)`에서 NRE가 난다 | 분석 | 미수정 |
 | KI-008 | `BattleSystems/BlockObject.cs` | `myBlockData`를 생성하지 않아서 `Grab()`에서 NRE가 났다. 처음 사용할 때 생성하도록 고쳤고, 블록 위치를 `BlockMoveMessage`/`BlockNoMove`로 동기화한다 | 분석 | 수정됨 |
 | KI-009 | `BattleSystems/BlockObject.cs:147` | `CreateBlockId()`가 `BlockId != -1`이면 빈 `while` 루프에 들어가 **무한 루프**가 된다 | 재확인 | 미수정 |
-| KI-010 | `DataScripts.cs:106-111` | `PlayerProfiles.mycharacter`의 getter가 자기 자신을 반환해서 호출하면 무한 재귀(StackOverflow)가 일어난다 | 재확인 | 미수정 |
+| KI-010 | `DataScripts.cs:77-90` | `PlayerProfiles.mycharacter`의 getter가 자기 자신을 반환해서 호출하면 무한 재귀(StackOverflow)가 일어난다 | 재확인 | 미수정 |
 | KI-011 | `UISystems/StyledText.cs`, `FontStyleApplicator` | `StyleManager`가 씬에 없어 빈 인스턴스가 생성된다. `styles` 리스트가 null이라 `FontStyleApplicator.Awake`에서 NRE가 날 수 있다 | 분석 / 실제 발생은 추정 | 미수정 |
 | KI-012 | `EssentialScript/ClientInputSystem/KeyInputMapper.cs` | `ClientInputManager.prefab`이 이 파일의 guid를 컴포넌트로 참조하지만, 파일에 `KeyInputMapper` 클래스가 없다(static `KeySetting`과 enum만 있다). Missing Script가 생긴다 | 재확인(클래스 없음) / 에디터 경고는 추정 | 미수정 |
 | KI-081 | `CharacterControllSystem/PlayerController.cs` (`ExecuteDownAction`, `Jump`, `OnCollisionEnter`) | **수정됨.** 공중에서 쓰러지면 `isJump`가 남아 일어난 뒤 `MoveStateCheck`가 아무것도 하지 않아 Recovery 상태에 계속 머물렀다(이동·아이템 불가). 이때 Space를 누르면 힘 없이 Jump 상태에 들어가 땅 위에서는 착지가 일어나지 않아 그대로 굳었다. 블록(레이어 8) 위에 착지해도 ground 레이어만 착지로 봐서 Jump 상태가 끝나지 않았다(아이템 준비 불가). 쓰러질 때 점프를 끝내고, 위를 향한 접촉면도 착지로 보고, 아이템 사용·쓰러짐·일어남 중에는 뛰지 않게 했다. 싱글 테스트에서 재현과 수정 후 동작을 확인했다 | 재확인 | 수정됨 |
@@ -58,8 +58,8 @@
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
 | KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
-| KI-037 | `Server/World/WorldManager.cs:616` | 아이템 사용을 처리할 때 보낸 플레이어가 아니라 Inspector 필드 `player`를 사용한다 | 분석 | 미수정 |
-| KI-038 | `Server/World/WorldManager.cs:504-625` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하고, 두 enum의 번호가 겹쳐서 한 메시지가 양쪽 `switch`에서 모두 처리될 수 있다. 예: `DataScripts.BlockData`(3)를 보내면 비호스트에서 `Protocol.Type.PlayerAttack`(3)으로도 처리된다(모르는 세션은 `GetPlayer`로 무시하므로 예외는 나지 않는다). 블록 이동 송신은 `BlockMoveMessage`로 옮겨 지금은 `BlockData`를 보내는 곳이 없다. 한쪽 `default`가 항상 실행되어 메시지마다 남던 "Unknown protocol/datascript type" 로그는 제거했다 | 분석 | 미수정(블록 송신만 우회) |
+| KI-037 | `Server/World/WorldManager.cs:513` | 아이템 사용을 처리할 때 보낸 플레이어가 아니라 Inspector 필드 `player`를 사용한다 | 분석 | 미수정 |
+| KI-038 | `Server/World/WorldManager.cs:365-522` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하고, 두 enum의 번호가 겹쳐서 한 메시지가 양쪽 `switch`에서 모두 처리될 수 있다. 예: `DataScripts.BlockData`(3)를 보내면 비호스트에서 `Protocol.Type.PlayerAttack`(3)으로도 처리된다(모르는 세션은 `GetPlayer`로 무시하므로 예외는 나지 않는다). 블록 이동 송신은 `BlockMoveMessage`로 옮겨 지금은 `BlockData`를 보내는 곳이 없다. 한쪽 `default`가 항상 실행되어 메시지마다 남던 "Unknown protocol/datascript type" 로그는 제거했다 | 분석 | 미수정(블록 송신만 우회) |
 | KI-039 | `ZooFight-Project/Assets/BackendMapData.cs` (Assets 루트) | MonoBehaviour인 `MapGameData`를 `new`로 생성한다(`:26`). 데이터를 `[0]`이 아니라 `[1..4]` 행에서 읽는다(`:100-103`) | 분석 | 미수정 |
 | KI-040 | `Server/UI&ServerTest/Login/FindID.cs:30-31` | `OnClickFindID`가 `FindCustomID`를 호출하지 않는다 | 분석 | 미수정 |
 | KI-041 | `Server/UI&ServerTest/Login/Login.cs:52-61` | `GetMatchList` 콜백 람다가 자기 매개변수만 다시 대입해서 아무 동작도 하지 않는다. 응답을 기다리지 않고 씬을 전환한다 | 분석 | 미수정 |
@@ -133,7 +133,7 @@
 - **테스트 코드:** `TypeTest`, `ScanTester`, `TestItem`, `TestUI`, `DebugMode`, `EffTest`, `Assets/efftest2.cs`(GameScene에 배치됨)
 - **캐릭터 에셋(참조 없음, 2026-12-22 조사):** 프리팹 `03.Prefab/Player/puppy_V2`(머티리얼 guid 3개 유실), `NewPlayer (1)`, `Sphere`, `CatPlayer`, `Lizzard(org)`, `Lizzard.prefab` 2개(FBX guid `7268f3d541d9f8c428ed3e94985a5563` 유실), 컨트롤러 `Player Controller`, `New Animator Controller`, 클립 `04.Animation/Player/Clips/` 전체, `FIxedClips`의 약 25개, `cat_V2@*.fbx` 46개, `Shooter Pack/` 전체, 이미지 `Character Profiles/Cat·Dog·Lizzard.png`, 아이템 `Item_MinimalRazer`, `Item_WhippingMachine`, `New Prefab 11·12`. `Player Controller 1~3`은 빌드에 없는 LobbyScene에서만 쓴다
 - **에셋:** `Resources/ManagerObjs/New Prefab 4~7.prefab`(스크립트 없음), `Resources/EffectPrefabs/New Prefab*.prefab`, `01.Scenes/TestScenes/New Scene.unity`, 빈 폴더 `12.JSON`
-- **주석 블록:** `Server/` 아래에 약 980줄, `VictoryDecision.cs:137-251`(이전 클래스 전체), `BlockManager.cs:557-740`, `PlayerController`의 이전 `Move`/`ItemReady`/`ItemUse`/`GetItem`
+- **주석 블록:** `Server/` 아래(`WorldManager`, `Protocol`은 2026-12-23에 정리함), `BlockManager.cs:557-740`, `PlayerController`의 이전 `Move`/`ItemReady`/`ItemUse`/`GetItem`
 
 ## 6. 이름 오타 (이름을 바꾸지 않는다)
 

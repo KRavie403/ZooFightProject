@@ -123,7 +123,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 5-3. 권한
 | 주체 | 담당 |
 |---|---|
-| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, 지시자 역할 배정, `ProcessKeyEvent`, 동기화 메시지, AI 플레이어 설정 |
+| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, 지시자 역할 배정, 동기화 메시지, AI 플레이어 설정 |
 | 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
 | 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
 | 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 중 0.05초 간격(`blockSendInterval`, 플레이어 상태 전송 간격과 같음)으로 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
@@ -163,7 +163,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - `Items`(현재 사용하는 베이스)를 `Item_*` 12종이 상속한다. `ItemProperty`가 `Value1~5`, `ItemCode`, `EffectCode`, `SoundCode`를 가진다.
 - `ItemSystem`(`Singleton`)이 Inspector 리스트로 `ItemKeys[ItemCode]`를 구성한다. `GiveItem`은 `ObjectPoolingManager.GetObject<Items>(prefab.name)`으로 생성한다.
 - 획득: 인게임(`GameState.InGame`) 중 아이템이 없는 본인 캐릭터는 `itemGiveInterval`(기본 10초)마다 `PlayerController.AutoGiveItem` → `GetItem()`으로 `ItemBase`에서 무작위 아이템을 받고, `GetItem` 메시지로 다른 클라이언트에 알린다. 던지는 아이템(Bomb, BananaTrap, InkBomb, SpiderBomb)은 착지하면 `Items.ReleaseSlot()`으로 아이템 칸을 비우므로, 설치된 폭탄·바나나가 남아 있어도 착지한 때부터 다음 아이템 시간을 센다. 테스트용 Q키(`KeyAction.ItemCreate`)도 같은 `GetItem()`을 호출한다.
-- 아이템 메시지 수신: `WorldManager.OnRecieve`의 `GetItem`, `ItemReady`, `ImmediateUseItem`, `PlayerDowned`, `HammerImpact`, `PlayerHp` case는 메시지의 `playerSession`이 송신자(`args.From.SessionId`)와 다르면 무시하고, `GetRemoteController`(`players.TryGetValue`)로 모르는 세션도 무시한다. 내 세션의 메시지는 처리 함수에서 걸러진다. 이동 동기화(`PlayerBasicData`/`C_MovementData`)도 같은 방식으로 송신자와 세션을 확인한다. `PlayerAttack`, `PlayerNoMove`는 호스트가 다른 플레이어 대신 보내는 구조여서 송신자 일치는 확인하지 않고 `GetPlayer`로 세션 존재만 확인한다(현재 두 메시지를 보내는 코드는 없다). `Key` 수신(`ProcessKeyEvent`, 호스트만 처리)도 모르는 세션은 무시한다.
+- 아이템 메시지 수신: `WorldManager.OnRecieve`의 `GetItem`, `ItemReady`, `ImmediateUseItem`, `PlayerDowned`, `HammerImpact`, `PlayerHp` case는 메시지의 `playerSession`이 송신자(`args.From.SessionId`)와 다르면 무시하고, 처리 함수가 `TryGetSenderController`로 내 세션의 메시지와 모르는 세션을 무시한다. 이동 동기화(`PlayerBasicData`/`C_MovementData`)도 같은 방식으로 송신자와 세션을 확인한다. `PlayerAttack`, `PlayerNoMove`는 호스트가 다른 플레이어 대신 보내는 구조여서 송신자 일치는 확인하지 않고 `GetPlayer`로 세션 존재만 확인한다(현재 두 메시지를 보내는 코드는 없다). `Key` 수신(`ProcessKeyEvent`)은 지금 아무 처리도 하지 않는다.
 - 효과 적용: `PlayerController.Hit`(`IHitScanTarget`)가 `item.myCode`로 `switch`해 `GetComponent<Item_X>().ValueN`을 읽는다. 아이템 효과는 맞은 플레이어 본인의 클라이언트(`Gamemanager.Inst.currentPlayer == this`)에서만 적용한다.
 - 피격 모션(`UpperBody Layer`): 폭탄·뿅망치는 `PlayHit()`(`HitHeavy`, `Rifle Hit To Back`의 앞 42%), 먹물은 `PlayLightHit()`(`Hit`, `Standing React Small From Right`)를 재생한다. 기절해 있는 동안은 피격 모션이 끝나면 `Dizzy`(`Running Tired` 30% 지점부터 반복)로 비틀거린다. 바나나는 기본 레이어의 `Slide`(`Hit On Legs`)로 넘어진다. 다시 맞으면 처음부터 재생하고, 쓰러짐·승패 모션 중에는 재생하지 않는다. 다른 플레이어의 캐릭터에는 체력과 상태를 바꾸지 않고 모션, 별, 소리만 보여 준다(`Hit`의 앞부분, `ShowRemoteStun`, `ShowRemoteSlip`). 승패가 정해진 뒤(`IsGameEnd`)에는 맞지 않는다.
 - 총 모양 아이템: 상대 팀 플레이어만 맞고 벽과 블록에 막힌다(`Items.ScanEnemiesAhead`). WhippingMachine은 1초 동안 앞쪽 4 거리 안의 상대를 밀어내고(피해 없음, 블록은 밀지 않음), MinimalRazer는 맞은 상대의 크기와 속도를 5초 동안 절반으로 줄인다(`PlayerController.GetShrink`). 맞은 본인의 클라이언트에서만 적용되고 다른 화면에는 모습만 보인다.
