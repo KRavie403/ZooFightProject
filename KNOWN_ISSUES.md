@@ -68,7 +68,7 @@
 | KI-044 | `PuzzleSystem/SpawnItem.cs:52,83` | 루프마다 `FindObjectsOfType<GameObject>()`를 호출한다. `Random.Range(1, spawnItems.Count)`로 다른 배열의 길이를 써서 인덱싱한다 | 분석 | 미수정 |
 | KI-045 | `SoundSystems/AudioManager.cs:98,110,124` | 효과음 범위 검사를 `sfxUI.Length`로 한다. `PlayItemUseEffect`가 `sfxBasic`을 재생한다. 각 배열의 길이로 검사하고 맞는 배열을 재생하게 고쳤다(2026-12-23) | 분석 | 수정됨 |
 | KI-046 | `EffectSystem/EffectManager.cs:31-33, 60-66`, `EffectSystem/EffectPool.cs:179-212` | 이전에는 static `EffectSetting.keys.Add`를 비우지 않아 `Awake` 재실행 시 중복 키 예외 위험이 있었다. 현재 `Add` 코드가 주석 처리되어 예외는 나지 않는 대신 `EffectSetting.keys`는 항상 비어 있다. 이 값을 읽는 `EffectPool`의 옛 메서드(`GetClones`, `CreateClones(EffectCode)`, `CloneEffectPlay`)는 호출하는 곳이 없다. 다시 쓰려면 `keys`를 채우는 코드부터 필요하다(`GetClones`, `CloneEffectPlay`는 인덱서로 읽어 `KeyNotFoundException`이 난다) | 재확인(2026-12-19) | 미수정 |
-| KI-047 | `UISystems/Graphics/GraphicManager.cs:139` | `Brightness`를 저장만 하고 불러오지 않는다 | 분석 | 미수정 |
+| KI-047 | `UISystems/Graphics/GraphicManager.cs` (`LoadSettings`) | `Brightness`를 저장만 하고 불러오지 않았다. 시작할 때 불러와 슬라이더와 화면 덮개에 적용한다(저장값이 없으면 씬 값 유지). 저장된 해상도 번호가 목록을 벗어나면(모니터 변경) `ApplyResolution`에서 범위 초과 예외가 나던 것도 가장 높은 해상도를 쓰게 고쳤다 | 재확인 | 수정됨 |
 | KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 | 분석 | 미수정 |
 | KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
 | KI-077 | `Server/UI&ServerTest/MainMenu/MainMenuManager.cs` (`MatchRequestCallback`), `Server/BackEnd/BackEndMatch.cs` (`ProcessMatchMakingResponse`) | 매칭 실패(매치 타입·모드 오류, 잘못된 요청 등)와 매칭 취소 응답에서 쓰는 `MatchRequestCallback(false)`가 화면만 되돌리고 `_isMatchmaking`을 초기화하지 않는다. 버튼은 "플레이"로 보이지만 다음 클릭이 `StopMatchmaking`으로 처리되어, 다시 매칭하려면 두 번 눌러야 한다. 실패·취소 응답에서 `ResetMatchmakingState`로 타이머, 로딩 UI, `_isMatchmaking`/`_isMatchDone`까지 초기화하도록 고쳤다(서버 호출 없음) | 분석 | 수정됨 |
@@ -96,7 +96,7 @@
 | KI-064 | 문자열 `Invoke` | 호스트 진행 순서를 `Invoke("Method", t)`로 제어한다(`BackEndInGame.cs:52,189,381,477`, `BackEndMatchManager.cs:537`). 메서드 이름을 바꾸면 런타임에 조용히 실패한다 | 분석 |
 | KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
 | KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
-| KI-067 | `UISystems/Graphics/GraphicManager.cs:238-248` | `user32.dll` P/Invoke에 `#if UNITY_STANDALONE_WIN` 가드가 없다. Windows 외 플랫폼에서 빌드하거나 실행할 때 문제가 된다 | 분석 |
+| KI-067 | `UISystems/Graphics/GraphicManager.cs` | **수정됨.** `user32.dll` P/Invoke에 `#if UNITY_STANDALONE_WIN` 가드가 없었다. 선언과 `SetBorderlessWindowedMode` 본문을 가드로 감쌌다. Windows 외 플랫폼에서는 테두리 없는 창 모드가 일반 창 모드로 동작한다 | 재확인 |
 | KI-068 | 매 프레임 로그 | **일부 수정.** 상태 머신(`StateMachine.ChangeState`, `BaseState.Enter`/`act`), `ClientInputManager`의 "Stay"/"Down"/"Up", `PlayerController.Update`의 `transform.forward`, `Server/BackEnd/InputManager`의 이동 로그를 제거했다. 상태 전환 로그는 실제로 상태가 바뀔 때만 `Logger.Log`로 남는다. 남은 것: `EffTest.Update`(GameScene, `Logger.Log`라 에디터·개발 빌드에서만) | 분석 |
 | KI-069 | `StateMachine.cs:20` | `ChangeState`에 같은 상태 검사가 없어서 같은 상태로도 Exit/Enter가 반복된다 로그는 KI-068에서 제거했지만, `Idle`/`Move`가 `MoveStateCheck`로 매 프레임 Exit/Enter를 반복하는 동작은 그대로다 | 분석 |
 | KI-070 | 인코딩 | `.cs` 20개가 UTF-8이 아니다(CP949 추정). UTF-8로 가정하고 편집하면 한글이 깨진다 | 재확인 |

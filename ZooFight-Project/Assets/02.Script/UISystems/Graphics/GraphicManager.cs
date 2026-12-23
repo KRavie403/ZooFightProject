@@ -135,8 +135,13 @@ public class GraphicManager : Singleton<GraphicManager>
 
     void OnBrightnessChanged(float value)
     {
-        overlay.color = new Color(0, 0, 0, 0.5f - value * 0.5f);
+        ApplyBrightness(value);
         PlayerPrefs.SetFloat("Brightness", value);
+    }
+
+    void ApplyBrightness(float value)
+    {
+        overlay.color = new Color(0, 0, 0, 0.5f - value * 0.5f);
     }
 
     // ===================== 핵심 로직 =====================
@@ -152,6 +157,8 @@ public class GraphicManager : Singleton<GraphicManager>
         }
         else
         {
+            // 해상도 목록을 얻지 못한 환경에서는 적용할 값이 없다
+            if (resolutions.Count == 0) return;
             r = resolutions[resolutionIndex];
         }
 
@@ -204,6 +211,10 @@ public class GraphicManager : Singleton<GraphicManager>
             int savedMode = PlayerPrefs.GetInt("DisplayMode");
             resolutionIndex = PlayerPrefs.GetInt("ResolutionIndex");
 
+            // 저장한 뒤 모니터가 바뀌면 번호가 목록을 벗어날 수 있다. 이때는 가장 높은 해상도를 쓴다
+            if (resolutionIndex < 0 || resolutionIndex >= resolutions.Count)
+                resolutionIndex = resolutions.Count - 1;
+
             displayModeDropdown.SetValueWithoutNotify(savedMode);
             resolutionDropdown.SetValueWithoutNotify(resolutionIndex);
 
@@ -211,16 +222,25 @@ public class GraphicManager : Singleton<GraphicManager>
             screenMode = (savedMode == 1) ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
         }
 
+        // 저장된 밝기가 없으면 씬에 배치된 값을 그대로 둔다
+        if (PlayerPrefs.HasKey("Brightness"))
+        {
+            float brightness = PlayerPrefs.GetFloat("Brightness");
+            brightnessSlider.SetValueWithoutNotify(brightness);
+            ApplyBrightness(brightness);
+        }
+
         // 설정값 적용 시점 명확화
         ApplyResolution().Forget();
 
         // 해상도 리스트가 비어있지 않은지 체크 후 프레임 레이트 적용
-        if (resolutions.Count > resolutionIndex)
+        if (resolutions.Count > 0)
             ApplyFrameRate(resolutions[resolutionIndex]);
     }
 
     // ===================== WinAPI =====================
 
+#if UNITY_STANDALONE_WIN
     const int GWL_STYLE = -16;
     const uint WS_POPUP = 0x80000000;
     const uint WS_CAPTION = 0x00C00000;
@@ -247,8 +267,12 @@ public class GraphicManager : Singleton<GraphicManager>
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern System.IntPtr GetActiveWindow();
 
+#endif
+
+    // 테두리 제거는 Windows 빌드에서만 동작한다
     void SetBorderlessWindowedMode()
     {
+#if UNITY_STANDALONE_WIN
         if (Application.isEditor) return;
 
         var hwnd = GetActiveWindow();
@@ -263,5 +287,6 @@ public class GraphicManager : Singleton<GraphicManager>
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 
         Logger.Log("Borderless 적용 완료");
+#endif
     }
 }
