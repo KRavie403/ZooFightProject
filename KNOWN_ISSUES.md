@@ -84,6 +84,7 @@
 | KI-086 | `ItemSystem/Item/Item_BlockChangeScroll.cs:72,139,149`, `Item_BananaTrap.cs:196` | BlockChangeScroll은 `effectPool`과 `myEffect`를 null 확인 없이 쓴다. 이펙트가 없으면 `ItemUse` 중 NRE로 `ItemUseEnd`에 닿지 못해 ItemUse 상태에 남는다. BananaTrap 이펙트는 덫이 아니라 던진 사람의 `StunEffectPoint`(머리 위)에 붙는다(지금은 이펙트가 풀에 없어 드러나지 않음, KI-002). 2026-12-23에 null 확인을 넣고 바나나 이펙트는 밟힌 자리에서 재생하게 고쳤다 | 분석 | 수정됨 |
 | KI-087 | `SoundSystems/AudioManager.cs:135` (`GetClipForScene`) | GameScene 시작 때마다(`AudioManager.Start`, `GameSceneManager.SetGameTimer` → `PlayBackgroundMusic`) NRE가 난다. 배경음이 재생되지 않는다. NRE는 없앴다(2026-12-23). LoginScene을 거치지 않고 시작하면 클립이 없어 소리는 나지 않는다 | 재확인 | 일부 수정 |
 | KI-089 | `PlayerController.cs` (`CharacterJump`, `JumpEnd`), `ItemSystem/Items.cs` (`Initate`), `Item/Item_Bomb.cs` | **수정됨.** 점프 모션이 재생되지 않았다(`Jump`/`IsJump`를 켜는 코드가 없음). 손에 든 아이템 방향이 지급 순간 캐릭터가 보던 방향에 따라 달랐다(풀에서 월드 회전 identity로 꺼냄). Bomb은 중력 없는 일반 Rigidbody라 손에서 밀려나 계속 흘러가 손에 보이지 않았다. 점프 모션 재생, 준비 때 `ItemPoint` 기준 회전 0, 손에 든 동안 Bomb Kinematic으로 고쳤다 | 재확인 | 수정됨 |
+| KI-092 | `GameScene` `MatchingImages/UserImages`, `ResultUI`, `MainMenuScene` `Loading UI Canvas`, `CameraSystem/CameraSwitch.cs` | 16:9가 아닌 화면에서 UI 배치가 틀어졌다. 매칭 카드는 21:9에서 겹치고 4:3에서 어긋났고, 결과창은 왼쪽 위 기준이라 21:9에서 왼쪽으로 치우쳤다(둘 다 화면 가운데 기준으로 변경). 로딩 화면은 크기 조절이 없고 배경 그림이 찌그러졌다(1920×1080 `Expand`, `AspectRatioFitter`로 비율 유지). 메인 메뉴는 좁은 화면에서 캐릭터가 화살표와 어긋나고 잘렸다(`CameraSwitch`가 가로 시야를 유지). 남은 것: `LoginScene` `Settings Canvas/Menu`는 화면을 다 채우지 못하고 ESC 안내가 화면 밖에 있지만, 꺼진 채 켜는 코드가 없는 미사용 UI다 | 재확인 | 수정됨 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
