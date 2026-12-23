@@ -179,7 +179,8 @@ public class Item_BananaTrap : Items , IHitScanner
                 if (myPlayer != null) myHitScanner.Initiate(this, myPlayer.GetEnemyTeam());
                 isMoveEnd = true;
                 SnapToGround();
-                if (myPlayer != null) myPlayer.ItemUseEnd();
+                // 던지기가 끝났으므로 다른 던지는 아이템처럼 새 아이템을 받을 수 있게 칸을 비운다
+                ReleaseSlot();
             });
         AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
         //myPlayer.SetState()

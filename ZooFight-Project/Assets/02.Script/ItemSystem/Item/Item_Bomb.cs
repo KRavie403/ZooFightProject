@@ -137,7 +137,8 @@ public class Item_Bomb : Items ,IHitScanner
                 SnapToGround();
                 // 중력 없는 일반 Rigidbody라 그대로 두면 부딪힌 속도로 계속 미끄러진다
                 SetHeldPhysics(true);
-                if (myPlayer != null) myPlayer.ItemUseEnd();
+                // 던지기가 끝났으므로 다른 던지는 아이템처럼 새 아이템을 받을 수 있게 칸을 비운다
+                ReleaseSlot();
             });
         AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
 

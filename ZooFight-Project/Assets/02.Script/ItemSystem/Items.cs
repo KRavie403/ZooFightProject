@@ -176,11 +176,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         isItemUse = false;
         if (ItemAction != null) StopCoroutine(ItemAction);
         // 던진 플레이어가 먼저 사라졌을 수 있다 (연결 끊김, 지시자로 바뀜)
-        if (myPlayer != null)
-        {
-            myPlayer.ItemUseEnd();
-            if (myPlayer.curItems == this) myPlayer.curItems = null;
-        }
+        // 이미 칸을 비운 설치물(바나나, 폭탄)이 끝날 때는 그 플레이어가 새로 쓰는 아이템을 건드리지 않는다
+        ReleaseSlot();
         myPlayer = null;
         ItemAction = null;
         StopAllCoroutines();
@@ -188,6 +185,17 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Targets.Clear();
         Debug.Log($"{myPlayer} , {ItemAction} , {dir} , {Targets} ");
         GetComponent<HitScanner>()?.Reset();
+    }
+
+    /// <summary>
+    /// 사용 동작을 끝내고 플레이어의 아이템 칸을 비운다. 던져서 바닥에 남는 아이템은 착지할 때 부르면,
+    /// 바닥에서 계속 동작하는 동안에도 플레이어가 새 아이템을 받을 수 있다. 적 팀 판정에 쓰는 myPlayer는 그대로 둔다
+    /// </summary>
+    protected void ReleaseSlot()
+    {
+        if (myPlayer == null || myPlayer.curItems != this) return;
+        myPlayer.ItemUseEnd();
+        myPlayer.curItems = null;
     }
 
     protected virtual IEnumerator ItemActions()
@@ -224,7 +232,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
 
     protected void OnDestroy()
     {
-        if (myPlayer != null) 
+        if (myPlayer != null && myPlayer.curItems == this) 
         {
             myPlayer.curItems = null;
         }
