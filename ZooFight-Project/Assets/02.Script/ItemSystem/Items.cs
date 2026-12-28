@@ -109,6 +109,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Value5 = Values[4];
         
         myPlayer = player;
+        SetModelVisible(true);
         foreach(var value in Values)
         {
             Debug.Log(value);
@@ -125,6 +126,36 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Debug.Log($"{gameObject.name} Initate");
     }
 
+
+    // 숨긴 렌더러만 기억해 두었다가 되돌린다 (프리팹에서 원래 꺼 둔 것은 건드리지 않는다)
+    // 아이템에는 매개변수 없는 생성자가 없어 필드 초기값이 적용되지 않으므로, 숨길 때 만든다
+    List<Renderer> hiddenRenderers;
+
+    /// <summary>
+    /// 오브젝트와 효과는 그대로 두고 모델만 숨기거나 다시 보이게 한다 (다 마신 음료). 다시 지급될 때 보이게 되돌린다
+    /// </summary>
+    public void SetModelVisible(bool isVisible)
+    {
+        if (isVisible)
+        {
+            if (hiddenRenderers == null) return;
+            foreach (Renderer hidden in hiddenRenderers)
+            {
+                if (hidden != null) hidden.enabled = true;
+            }
+            hiddenRenderers.Clear();
+            return;
+        }
+
+        if (hiddenRenderers == null) hiddenRenderers = new List<Renderer>();
+
+        foreach (Renderer model in GetComponentsInChildren<Renderer>())
+        {
+            if (!model.enabled) continue;
+            model.enabled = false;
+            hiddenRenderers.Add(model);
+        }
+    }
 
     // 프리팹의 원래 크기(월드). 소인화된 캐릭터의 손에서 반납되면 줄어든 크기가 풀에 남으므로, 손에 들 때마다 다시 맞춘다
     Vector3 normalScale = Vector3.zero;
@@ -202,6 +233,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     public virtual void ItemEnd()
     {
         isItemUseEnd = true;
+        SetModelVisible(true);
         // 풀에서 재사용될 때 준비 즉시 발동하지 않도록 사용 상태 초기화
         isItemUse = false;
         if (ItemAction != null) StopCoroutine(ItemAction);

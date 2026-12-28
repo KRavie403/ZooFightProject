@@ -893,9 +893,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             float movable = grabPoint.curGrabBlock.GetMovableDistance(grabAxis * sign, Mathf.Abs(along), this);
             moveDelta = grabAxis * (sign * movable);
 
+            // 잡고 앞으로 밀 때도 그냥 밀 때와 같은 미는 자세를 쓴다 (당길 때는 뒤로 걷는다)
+            bool isGrabPushing = Mathf.Abs(along) > 1e-6f && Vector3.Dot(grabAxis * sign, transform.forward) > 0.5f;
+            if (isGrabPushing) lastPushContactTime = Time.time;
+
             if (moveDelta.sqrMagnitude < 1e-8f)
             {
-                MoveMotionStop();
+                // 막혀서 움직이지 않아도 미는 동안은 미는 모션을 유지한다
+                if (isGrabPushing) UpdateMoveAnimation(new Vector2(0.0f, 1.0f));
+                else MoveMotionStop();
                 return;
             }
 
@@ -1878,12 +1884,14 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    // 다 마신 병은 손에서 숨긴다. 효과가 끝날 때까지 아이템 칸은 그대로 차지한다
     void EndDrinkHold()
     {
         if (drinkItem != null && drinkItem.parent == drinkItemParent)
         {
             drinkItem.localPosition = drinkItemLocalPos;
             drinkItem.localRotation = drinkItemLocalRot;
+            if (drinkItem.TryGetComponent(out Items drink)) drink.SetModelVisible(false);
         }
         drinkItem = null;
     }
