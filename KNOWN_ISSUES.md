@@ -54,7 +54,7 @@
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다. 세 아이템을 구현하고 GameScene의 지급 목록에 등록했다(2026-12-23) | 분석 | 수정됨 (feat/dog-lizard-player) |
-| KI-033 | `PuzzleSystem/BlockManager.cs:121` | 호스트가 맵 ID를 하나로 고정했다(5번 테스트 맵, 이후 1번). 1~4번 맵을 다시 배치한 뒤 네 맵 중 무작위 선택으로 되돌렸다 | 재확인 | 수정함 (2026-12-29) |
+| KI-033 | `PuzzleSystem/BlockManager.cs:121` | 호스트가 맵 ID를 하나로 고정했다(5번 테스트 맵, 이후 1번). 1~4번 맵을 다시 배치한 뒤 네 맵 중 무작위 선택으로 되돌렸다(맵 배치는 2026-12-29에 이전 배치에서 블록을 약 30% 줄인 것으로 바꿨다) | 재확인 | 수정함 (2026-12-29) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
 | KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
@@ -97,6 +97,9 @@
 | KI-102 | `PlayerController.cs` (`BasicMove`, `LimitWalk`) | 밀리지 않는 블록 두 개의 틈이나 블록과 벽 사이로 파고들면 캐릭터가 점점 위로 올라갔다. 막혔는데도 이동 거리만큼 몸을 밀어 넣어, 물리 겹침 해소가 위로 밀어 올린 것이다. 이제 벽과 블록 앞에서 멈추고 면을 따라 미끄러진다 | 재현 | 수정함 (2026-12-29) |
 | KI-103 | `UISystems/MenuUI.cs`, `SettingsController.cs`, `KeyController.cs`, `Graphics/GraphicManager.cs`, `SoundSystems/AudioManager.cs`, LoginScene `Settings Canvas` | 환경설정 문제 7건을 고쳤다. 게임 중 ESC 메뉴가 꺼진 채 투명도만 바뀌어 열리지 않던 것(설정 창도 게임 UI 아래에 그려졌다), 키 버튼이 `KeyAction` 순서와 어긋나 다른 키를 바꾸던 것, 중복 키를 고르면 답할 버튼 없이 입력 대기가 남던 것, 전체 음량이 두 번 곱해지던 것, `ResolutionManager`가 가장 낮은 해상도를 적용할 수 있던 것(컴포넌트를 껐다), 전체 화면에서 효과 없는 해상도를 고를 수 있던 것, 키 입력을 ESC로 취소하면 설정 창까지 닫히던 것 | 재현(해상도 적용과 ESC 취소는 분석) | 수정함 (2026-12-29) |
 | KI-104 | `KeySetting.cs` (`Discard`, `Map`, `Menu`) | 설정에서 아이템 버림·미니맵·메뉴 키를 바꿀 수 있지만 적용되지 않는다. 버림과 미니맵은 이 키를 읽는 코드가 없고, 메뉴는 ESC로 고정돼 있다 | 분석 | 미수정 |
+| KI-106 | `CharacterSwitcher.cs` (MainMenuScene) | 캐릭터를 바꾸면 다음 캐릭터가 화면에서 사라지고, 고양이가 아니면 T포즈였다. 강아지 프리팹의 `PlayerController`가 받은 위치가 없어 `(0,0,0)`으로 끌고 갔고, 그다음 캐릭터도 그 자리에 생겼다. 강아지와 도마뱀 모델에는 `Animator`가 없었다. 항상 씬에 놓인 자리에 만들고, 게임용 스크립트를 끄고, 고양이의 컨트롤러로 `Happy Idle`을 재생한다 | 재현 | 수정함 (2026-12-29) |
+| KI-107 | `BackEndMatchManager.cs` (`OnMatchResult`), `BackEndInGame.cs` | 게임이 끝나기 전에 서버가 매치를 끝내면(사용자 로그: 남은 시간 456초에 `Exception` 응답) 결과 화면 없이 메인 메뉴로 나갔다. 이제 `ProcessMatchResult`가 결과 화면(골 판정이 없으면 무승부)을 보여 주고 나가기 버튼으로 나간다. **콘솔의 매치 제한 시간이 게임 시간(대기 10초 + 카운트 10초 + 600초)보다 짧으면 게임이 중간에 끝나는 것은 그대로다.** 콘솔 설정 확인이 필요하다 | 로그, 재현 | 코드 수정함, 콘솔 확인 필요 (2026-12-29) |
+| KI-108 | `ItemSystem/Items.cs`와 파생 클래스 | 매개변수 없는 생성자가 없어 필드 초기값(`= new ...`, `= delegate { }`)이 실행되지 않는다. 직렬화되지 않는 참조 필드는 처음에 `null`이므로 쓰기 전에 만들어야 한다 | 재현 | 미수정(주의) |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
