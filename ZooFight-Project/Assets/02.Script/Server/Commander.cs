@@ -11,6 +11,7 @@ using UnityEngine.EventSystems;
 /// - 블록 지시: 지시자 시점에서 블록을 누르고 움직일 방향으로 끌었다 놓으면 BlockOrderMessage를 보낸다.
 ///   방향은 동서남북 중 가장 가까운 쪽으로 맞춘다
 /// - 지시 표시: 같은 팀 클라이언트(WorldManager가 검증 후 ShowOrder 호출)와 지시자 본인에게 지시를 표시한다. 지시자 시점은 블록 윗면의 코너 브래킷과 화살표, 수행자 시점은 블록 아웃라인과 블록 위에 띄운 화살표.
+/// - 팀 블록 안내: 게임을 시작할 때 수행자에게 자기 팀 블록의 위치를 같은 표시(노란색)로 잠깐 보여 준다(ShowTeamBlock). 블록이 화면 밖이면 화면 가장자리에서 방향을 가리킨다
 ///   지시자마다 하나만 보이고(새 지시가 이전 지시를 대신한다) orderShowTime이 지나면 사라진다
 /// 씬에 배치하지 않고 처음 필요할 때 GetOrCreate로 만든다 (게임 씬과 함께 사라진다)
 /// </summary>
@@ -49,6 +50,15 @@ public class Commander : MonoBehaviour
     const float performerArrowGap = 0.25f;
     static readonly Color outlineColor = new Color(0.25f, 0.92f, 0.9f, 1.0f);
 
+    // 시작할 때 팀 블록 안내: 보여 주는 시간(초), 색, 화살표 이미지(BlockOrderMarker의 화살표를 노란색으로 바꾼 것)
+    const float teamBlockShowTime = 3.0f;
+    const string teamBlockArrowPath = "Commander/TeamBlockArrow";
+    static readonly Color teamBlockColor = new Color(1.0f, 0.82f, 0.15f, 1.0f);
+    // 블록이 화면 밖일 때 화살표를 두는 화면 가장자리 여백(0~1)과 카메라 앞 거리. 캐릭터보다 가까이 두어 캐릭터, 벽, 블록에 가리지 않게 한다
+    const float edgeMargin = 0.12f;
+    const float edgeArrowDistance = 0.4f;
+    const float edgeArrowScale = 0.08f;
+
     bool isCommanderView = false;
     public bool IsCommanderView => isCommanderView;
 
@@ -68,6 +78,9 @@ public class Commander : MonoBehaviour
         public float startTime;
         // 수행자 표시인지 (화살표가 카메라를 바라보고, 카메라 기준 방향으로 돌아간다)
         public bool isPerformerMarker;
+        // 시작할 때 보여 주는 팀 블록 안내인지 (노란색, 화살표가 블록을 가리킨다)
+        public bool isTeamBlock;
+        public Vector3 arrowScale;
         // 수행자 아웃라인 메시와 그 메시를 가져온 블록 렌더러 (아웃라인을 매 프레임 렌더러 위치에 맞춘다)
         public readonly List<Transform> outlines = new List<Transform>();
         public readonly List<Transform> outlineSources = new List<Transform>();
@@ -136,7 +149,7 @@ public class Commander : MonoBehaviour
             Debug.LogWarning("지시자 시점 카메라(CameraMovement가 있는 화면 카메라)를 찾지 못했습니다.");
         }
 
-        // 미니맵 시야 표시: 지시자는 Main Camera가 보는 영역, 수행자는 내 캐릭터 카메라 영역
+        // 미니맵 시야 표시: 지시자는 Main Camera가 보는 영역, 수행자는 내 캐릭터 주변 네모
         MinimapViewport minimap = FindObjectOfType<MinimapViewport>(true);
         if (minimap != null)
         {
@@ -310,6 +323,29 @@ public class Commander : MonoBehaviour
         UpdateMarkerPosition(marker);
     }
 
+    /// <summary>
+    /// 수행자에게 자기 팀 블록의 위치를 teamBlockShowTime 동안 보여 주는 함수. 게임을 시작할 때 각 클라이언트가 부른다 (메시지는 보내지 않는다)
+    /// </summary>
+    public void ShowTeamBlock()
+    {
+        PlayerController player = Gamemanager.Inst.currentPlayer;
+        if (isCommanderView || player == null) return;
+        BlockObject block = Gamemanager.Inst.GetTeamBlock(player.myTeam);
+        if (block == null) return;
+
+        // 수행자의 세션은 지시를 보내지 않으므로 지시자의 표시와 겹치지 않는다
+        SessionId mySession = BackEndMatchManager.GetInstance().GetMySessionId();
+        RemoveOrder(mySession);
+        OrderMarker marker = new OrderMarker();
+        marker.block = block.gameObject;
+        marker.isTeamBlock = true;
+        marker.startTime = Time.time;
+        marker.endTime = Time.time + teamBlockShowTime;
+        BuildMarker(marker);
+        markers[mySession] = marker;
+        UpdateMarkerPosition(marker);
+    }
+
     void RemoveOrder(SessionId commander)
     {
         if (markers.TryGetValue(commander, out OrderMarker marker))
@@ -386,11 +422,48 @@ public class Commander : MonoBehaviour
         {
             return;
         }
+        if (marker.isTeamBlock)
+        {
+            UpdateTeamBlockArrow(marker, cam, bounce);
+            return;
+        }
         Vector3 camForward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
         Vector3 camRight = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized;
         float angle = Mathf.Atan2(Vector3.Dot(marker.dir, camRight), Vector3.Dot(marker.dir, camForward)) * Mathf.Rad2Deg;
         marker.arrow.rotation = cam.transform.rotation * Quaternion.Euler(0.0f, 0.0f, -angle);
         marker.arrow.localPosition = marker.arrowBase + marker.arrow.up * bounce;
+    }
+
+    /// <summary>
+    /// 팀 블록 안내 화살표. 블록이 화면에 있으면 블록 위에서 아래를 가리키고, 화면 밖이면 화면 가장자리에서 블록 쪽을 가리킨다
+    /// </summary>
+    void UpdateTeamBlockArrow(OrderMarker marker, Camera cam, float bounce)
+    {
+        Vector3 target = marker.root.transform.position + marker.arrowBase;
+        Vector3 view = cam.WorldToViewportPoint(target);
+        bool isOnScreen = view.z > 0.0f && view.x > edgeMargin && view.x < 1.0f - edgeMargin
+            && view.y > edgeMargin && view.y < 1.0f - edgeMargin;
+        if (isOnScreen)
+        {
+            marker.arrow.localScale = marker.arrowScale;
+            marker.arrow.rotation = cam.transform.rotation * Quaternion.Euler(0.0f, 0.0f, 180.0f);
+            marker.arrow.localPosition = marker.arrowBase - marker.arrow.up * bounce;
+            return;
+        }
+
+        // 카메라 기준 방향. 카메라 뒤에 있으면 옆이나 아래를 가리키게 된다
+        Vector3 local = cam.transform.InverseTransformPoint(target);
+        Vector2 dir = new Vector2(local.x, local.z < 0.0f ? Mathf.Min(local.y, local.z) : local.y);
+        if (dir.sqrMagnitude < 0.0001f) dir = Vector2.down;
+        dir.Normalize();
+
+        // 화면 가운데에서 그 방향으로 나가다 여백 테두리와 만나는 곳
+        Vector2 edge = new Vector2(dir.x / cam.aspect, dir.y);
+        edge *= (0.5f - edgeMargin) / Mathf.Max(Mathf.Abs(edge.x), Mathf.Abs(edge.y));
+        marker.arrow.localScale = marker.arrowScale * edgeArrowScale;
+        marker.arrow.rotation = cam.transform.rotation * Quaternion.Euler(0.0f, 0.0f, Mathf.Atan2(-dir.x, dir.y) * Mathf.Rad2Deg);
+        marker.arrow.position = cam.ViewportToWorldPoint(new Vector3(0.5f + edge.x, 0.5f + edge.y, edgeArrowDistance))
+            - marker.arrow.up * (bounce * edgeArrowScale);
     }
 
     /// <summary>
@@ -420,7 +493,11 @@ public class Commander : MonoBehaviour
         marker.root = marker.isPerformerMarker
             ? BuildPerformerMarker(marker)
             : BuildMarker(marker.block, marker.dir, out marker.arrow);
-        if (marker.arrow != null) marker.arrowBase = marker.arrow.localPosition;
+        if (marker.arrow != null)
+        {
+            marker.arrowBase = marker.arrow.localPosition;
+            marker.arrowScale = marker.arrow.localScale;
+        }
     }
 
     /// <summary>
@@ -452,6 +529,11 @@ public class Commander : MonoBehaviour
         // 화살표: 위쪽 화살표 스프라이트를 블록 위에 띄우고, 방향은 LateUpdate에서 카메라에 맞춰 돌린다
         float arrowScale = performerArrowSize / (arrowSpritePixels / spritePixelsPerUnit);
         marker.arrow = CreateSprite(root.transform, "Arrow_Up", new Vector3(0.0f, performerArrowGap + performerArrowSize * 0.5f, 0.0f), arrowScale);
+        if (marker.isTeamBlock && marker.arrow != null)
+        {
+            Sprite yellowArrow = Resources.Load<Sprite>(teamBlockArrowPath);
+            if (yellowArrow != null) marker.arrow.GetComponent<SpriteRenderer>().sprite = yellowArrow;
+        }
         return root;
     }
 
@@ -469,6 +551,7 @@ public class Commander : MonoBehaviour
         // 정점을 미는 기준점: 메시 중심
         outlineProperties.Clear();
         outlineProperties.SetVector("_CenterOS", mesh.bounds.center);
+        outlineProperties.SetColor("_Color", marker.isTeamBlock ? teamBlockColor : outlineColor);
         renderer.SetPropertyBlock(outlineProperties);
         marker.outlines.Add(go.transform);
         marker.outlineSources.Add(source.transform);

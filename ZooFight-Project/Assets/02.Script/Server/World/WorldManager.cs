@@ -466,6 +466,8 @@ public class WorldManager : MonoBehaviour
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.InGame);
                 // 상대가 캐릭터를 생성하기 전에 보낸 모델 메시지는 버려지므로, 모두 생성을 마친 시작 시점에 한 번 더 보낸다
                 SendMyModelId();
+                // 수행자에게 자기 팀 블록이 어디 있는지 잠깐 보여 준다
+                Commander.GetOrCreate().ShowTeamBlock();
                 break;
             case Protocol.Type.GameEnd:
                 GameEndMessage endMessage = DataParser.ReadJsonData<GameEndMessage>(args.BinaryUserData);
