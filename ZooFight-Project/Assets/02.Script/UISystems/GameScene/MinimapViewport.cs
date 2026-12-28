@@ -2,7 +2,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 고정형 미니맵. 맵 전체를 위에서 내려다본 이미지 위에 내 캐릭터의 위치·방향과 게임 카메라의 시야 범위를 표시한다.
+/// 고정형 미니맵. 맵 전체를 위에서 내려다본 이미지 위에 내 캐릭터의 위치·방향과 시야 범위를 표시한다.
+/// - 시야 범위: 지시자는 지시자 카메라가 보는 영역, 수행자는 내 캐릭터를 가운데에 둔 같은 크기의 네모
 /// - 시야 안은 원래 밝기, 시야 밖은 어둡게 그린다
 /// - minimapCamera는 맵 영역(mapMin~mapMax)에 맞춰 한 번 배치하고 이후 움직이지 않는다
 /// - 렌더 텍스처는 미니맵 이미지의 실제 픽셀 크기에 맞춰 만들고, 크기가 바뀔 때만 다시 만든다
@@ -51,7 +52,10 @@ public class MinimapViewport : MonoBehaviour
     PlayerController trackedPlayer;
     Camera trackedCamera;
 
-    // 시야를 대신 그릴 카메라 (null이면 내 캐릭터 카메라). 개발용 싱글 테스트의 지시자 시점에서 Main Camera를 넣는다
+    // 수행자 시야 네모의 세로 길이(월드). 지시자 카메라가 보는 높이(직교 크기 10의 두 배)와 같다. 가로는 화면 비율로 정한다
+    const float performerViewHeight = 20.0f;
+
+    // 시야를 대신 그릴 카메라 (null이면 내 캐릭터 주변 네모). 개발용 싱글 테스트의 지시자 시점에서 Main Camera를 넣는다
     Camera viewCameraOverride;
 
     public void SetViewCamera(Camera viewCamera)
@@ -345,14 +349,37 @@ public class MinimapViewport : MonoBehaviour
         markerRt.anchoredPosition = markerPos;
         markerRt.localRotation = Quaternion.Euler(0.0f, 0.0f, -playerTr.eulerAngles.y);
 
-        UpdateViewShape(playerTr.position.y);
+        if (viewCameraOverride != null) UpdateViewShape(playerTr.position.y);
+        else UpdatePerformerView(playerTr.position);
     }
 
-    // 게임 카메라 화면 네 모서리의 광선을 캐릭터 발 높이 평면과 교차시켜, 실제 화면에 담기는 바닥 영역을 그린다
+    // 수행자: 내 캐릭터를 가운데에 둔 네모. 지시자 시야처럼 맵 영역 밖으로 나가지 않게 안쪽으로 민다
+    void UpdatePerformerView(Vector3 playerPos)
+    {
+        if (trackedCamera == null || !trackedCamera.isActiveAndEnabled)
+        {
+            SetViewActive(false);
+            return;
+        }
+        SetViewActive(true);
+
+        Vector2 half = new Vector2(performerViewHeight * trackedCamera.aspect, performerViewHeight) * 0.5f;
+        half = Vector2.Min(half, MapSize * 0.5f);
+        float x = Mathf.Clamp(playerPos.x, mapMin.x + half.x, mapMax.x - half.x);
+        float z = Mathf.Clamp(playerPos.z, mapMin.y + half.y, mapMax.y - half.y);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 corner = viewportCorners[i] * 2.0f - Vector2.one;
+            viewPoints[i] = WorldToMinimap(new Vector3(x + half.x * corner.x, 0.0f, z + half.y * corner.y));
+        }
+        viewShape.SetPoints(viewPoints, 4);
+    }
+
+    // 지시자 카메라 화면 네 모서리의 광선을 캐릭터 발 높이 평면과 교차시켜, 실제 화면에 담기는 바닥 영역을 그린다
     void UpdateViewShape(float groundY)
     {
-        // 시야를 그릴 카메라: 지정한 카메라가 있으면 그 카메라, 없으면 내 캐릭터 카메라
-        Camera viewCamera = viewCameraOverride != null ? viewCameraOverride : trackedCamera;
+        Camera viewCamera = viewCameraOverride;
         if (viewCamera == null || !viewCamera.isActiveAndEnabled)
         {
             SetViewActive(false);
