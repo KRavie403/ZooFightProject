@@ -594,6 +594,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         * (IsExhausted ? exhaustSpeedRate : 1.0f)
         * (IsShrunk ? shrinkRate : 1.0f);
 
+    // 달리면서 블록을 옮길 때(밀기, 잡고 밀고 당기기)의 속도. 걷는 속도의 이 배수로 줄인다.
+    // 이때 다리 모션은 걷기라서, 달리기 속도를 그대로 쓰면 발이 미끄러지며 블록이 너무 빨리 밀려 보인다
+    const float runPushRate = 1.3f;
+    float RunPushScale => IsRunActive && RunSpeedRate > runPushRate ? runPushRate / RunSpeedRate : 1.0f;
+
     public bool GetIsRunning()
     {
         return isRunning;
@@ -782,7 +787,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         myAnim.SetBool("IsMoving", true);
-        // 미는 모션은 Walking 상태에만 있으므로(PushBlend), 달리며 밀 때도 모션은 Walking을 쓴다. 속도는 달리기 그대로다
+        // 미는 모션은 Walking 상태에만 있으므로(PushBlend), 달리며 밀 때도 모션은 Walking을 쓴다. 속도는 runPushRate로 줄인다
         bool isRunMotion = IsRunActive && !IsPushingBlock();
         if (myAnim.GetBool("IsRunning") != isRunMotion)
             CrossFadeRunKeepingPhase(isRunMotion);
@@ -881,7 +886,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isGrab && grabPoint.curGrabBlock != null && grabPoint.curGrabBlock.GrabAxis != Vector3.zero)
         {
             Vector3 grabAxis = grabPoint.curGrabBlock.GrabAxis;
-            float along = Vector3.Dot(moveDelta, grabAxis);
+            float along = Vector3.Dot(moveDelta, grabAxis) * RunPushScale;
 
             // 블록이 벽이나 다른 블록에 막히면 플레이어도 그 거리까지만 움직인다 (블록 안으로 파고들지 않게)
             float sign = Mathf.Sign(along);
@@ -910,6 +915,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
             Vector3 localMove = Quaternion.Inverse(transform.rotation) * moveDelta.normalized;
             animAxis = new Vector2(localMove.x, localMove.z);
+        }
+        else if (!isGrab)
+        {
+            moveDelta = LimitWalk(moveDelta);
         }
 
         transform.position += moveDelta;
@@ -1453,7 +1462,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 미는 동안 캐릭터는 미는 축으로만 움직인다 (옆으로 미끄러지지 않게)
         float along = Vector3.Dot(flat, pushDir);
         float gap = Mathf.Max(0.0f, nearest.distance - pushSkin);
-        float pushAmount = along - gap;
+        float pushAmount = (along - gap) * RunPushScale;
         float pushed = 0.0f;
         if (pushAmount > 0.0f)
         {
@@ -1466,10 +1475,54 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
-    /// 캐릭터 몸(캡슐)을 dir 방향으로 dist만큼 쓸어 가장 먼저 닿는 물체를 찾는 함수. 바닥에 닿지 않게 반지름을 조금 줄이고,
-    /// 자기 콜라이더와 시작부터 겹친 물체(거리 0), 트리거는 무시한다
+    /// 걸어서 이동할 거리를 벽과 블록 앞까지로 줄이고, 남은 이동은 면을 따라 미끄러지게 하는 함수.
+    /// 막혔는데도 몸을 밀어 넣으면 블록 두 개의 이음새에 끼었을 때 물리 겹침 해소로 캐릭터가 위로 올라간다
     /// </summary>
-    bool CastBody(Vector3 dir, float dist, out RaycastHit nearest)
+    Vector3 LimitWalk(Vector3 moveDelta)
+    {
+        Vector3 remain = new Vector3(moveDelta.x, 0.0f, moveDelta.z);
+        Vector3 moved = Vector3.zero;
+        Vector3 firstNormal = Vector3.zero;
+
+        for (int i = 0; i < 3; i++)
+        {
+            float len = remain.magnitude;
+            if (len < 1e-5f) break;
+            Vector3 dir = remain / len;
+            if (!CastBody(dir, len + pushSkin, out RaycastHit hit, moved, true))
+            {
+                moved += remain;
+                break;
+            }
+
+            float step = Mathf.Clamp(hit.distance - pushSkin, 0.0f, len);
+            moved += dir * step;
+            remain -= dir * step;
+
+            Vector3 normal = new Vector3(hit.normal.x, 0.0f, hit.normal.z).normalized;
+            remain -= normal * Mathf.Min(0.0f, Vector3.Dot(remain, normal));
+            // 먼저 닿은 면 쪽으로 다시 파고들게 되면 두 면 사이에 낀 것이므로 멈춘다
+            if (firstNormal != Vector3.zero && Vector3.Dot(remain, firstNormal) < 0.0f) break;
+            firstNormal = normal;
+        }
+        return moved + Vector3.up * moveDelta.y;
+    }
+
+    // 걸을 때 막히는 물체(벽, 블록)인지. 다른 캐릭터와 떨어진 아이템은 기존처럼 물리 충돌에 맡긴다
+    bool IsFixedObstacle(RaycastHit hit)
+    {
+        // 위를 향한 면(블록 윗면의 모서리 등)은 딛고 넘어간다
+        if (hit.normal.y > 0.5f) return false;
+        Rigidbody body = hit.rigidbody;
+        return body == null || body.isKinematic || body.constraints == RigidbodyConstraints.FreezeAll
+            || hit.collider.GetComponentInParent<BlockObject>() != null;
+    }
+
+    /// <summary>
+    /// 캐릭터 몸(캡슐)을 dir 방향으로 dist만큼 쓸어 가장 먼저 닿는 물체를 찾는 함수. 바닥에 닿지 않게 반지름을 조금 줄이고,
+    /// 자기 콜라이더와 시작부터 겹친 물체(거리 0), 트리거는 무시한다. offset만큼 옮긴 자리에서 쓸 수 있고, onlyFixed면 벽과 블록만 찾는다
+    /// </summary>
+    bool CastBody(Vector3 dir, float dist, out RaycastHit nearest, Vector3 offset = default, bool onlyFixed = false)
     {
         nearest = new RaycastHit();
         CapsuleCollider body = GetComponent<CapsuleCollider>();
@@ -1477,7 +1530,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         float radius = GetBodyRadius();
         float castRadius = radius * 0.95f;
-        Vector3 center = transform.TransformPoint(body.center);
+        Vector3 center = transform.TransformPoint(body.center) + offset;
         float halfLine = Mathf.Max(0.0f, body.height * 0.5f * Mathf.Abs(transform.lossyScale.y) - radius);
         Vector3 top = center + Vector3.up * halfLine;
         Vector3 bottom = center - Vector3.up * halfLine;
@@ -1487,6 +1540,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
             if (hit.distance <= 0.0f) continue;
+            if (onlyFixed && !IsFixedObstacle(hit)) continue;
             if (!found || hit.distance < nearest.distance)
             {
                 nearest = hit;
