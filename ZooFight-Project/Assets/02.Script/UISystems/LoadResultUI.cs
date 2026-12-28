@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BackEnd;
 using UnityEngine;
 using UnityEngine.UI;
@@ -158,36 +159,39 @@ public class LoadResultUI : MonoBehaviour
     {
         Logger.Log("LoadUserName 실행");
 
-        Team winningTeam = Gamemanager.Inst.VictoryTeam;
-
-        var matchInstance = BackEndMatchManager.GetInstance();
-
-        string nickName = "";
-
-        if (winningTeam == Team.NotSetting)
+        if (Gamemanager.Inst.VictoryTeam == Team.NotSetting)
         {
-            for (int i = 0; i < matchGameResult.m_draws.Count / 2; i++)
-            {
-                nickName = matchInstance.GetNickNameBySessionId(matchGameResult.m_draws[i]);
-                t1UserName[i].text = nickName;
-                nickName = matchInstance.GetNickNameBySessionId(matchGameResult.m_draws[i + 3]);
-                t2UserName[i].text = nickName;
-            }
+            // 무승부 화면은 t1이 블루팀, t2가 레드팀이다 (LoadResultImg)
+            SetUserNames(t1UserName, GetTeamSessions(matchGameResult.m_draws, Team.BlueTeam));
+            SetUserNames(t2UserName, GetTeamSessions(matchGameResult.m_draws, Team.RedTeam));
         }
         else
         {
-            for (int i = 0; i < matchGameResult.m_winners.Count; i++)
-            {
-                nickName = matchInstance.GetNickNameBySessionId(matchGameResult.m_winners[i]);
-                t1UserName[i].text = nickName;
-            }
+            SetUserNames(t1UserName, matchGameResult.m_winners);
+            SetUserNames(t2UserName, matchGameResult.m_losers);
+        }
+    }
 
+    private List<SessionId> GetTeamSessions(List<SessionId> sessions, Team team)
+    {
+        var matchInstance = BackEndMatchManager.GetInstance();
+        List<SessionId> result = new List<SessionId>();
+        if (sessions == null) return result;
 
-            for (int i = 0; i < matchGameResult.m_losers.Count; i++)
-            {
-                nickName = matchInstance.GetNickNameBySessionId(matchGameResult.m_losers[i]);
-                t2UserName[i].text = nickName;
-            }
+        foreach (SessionId session in sessions)
+        {
+            if (matchInstance.ConvertTeamNumberToEnum(matchInstance.GetTeamInfo(session)) == team) result.Add(session);
+        }
+        return result;
+    }
+
+    // 팀 인원이 이름 칸보다 적으면 남는 칸은 비운다
+    private void SetUserNames(TMP_Text[] nameTexts, List<SessionId> sessions)
+    {
+        for (int i = 0; i < nameTexts.Length; i++)
+        {
+            bool hasUser = sessions != null && i < sessions.Count;
+            nameTexts[i].text = hasUser ? BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessions[i]) : "";
         }
     }
 
