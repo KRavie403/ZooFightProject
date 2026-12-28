@@ -70,6 +70,7 @@ public class Player : MonoBehaviour
         this.isMe = isMe;
         this.index = index;
         this.nickName = nickName;
+        SetMatchTeam();
 
         //var playerUICanvas = GameObject.FindGameObjectWithTag(playerCanvas);
         //nameObject = Instantiate(nameObject, Vector3.zero, Quaternion.identity, playerUICanvas.transform);
@@ -134,6 +135,19 @@ public class Player : MonoBehaviour
                 Debug.Log("enemyTeam : " + index);
             }
         }
+    }
+
+    // 이 세션의 매치 팀을 캐릭터의 팀으로 설정한다 (설정하지 않으면 프리팹 값 RedTeam으로 남는다)
+    // 매치 정보가 없으면(인게임 테스트 용도) 프리팹 값을 그대로 쓴다
+    private void SetMatchTeam()
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (match == null || match.gameRecords == null || match.gameRecords.ContainsKey(index) == false) return;
+
+        PlayerController controller = GetComponent<PlayerController>();
+        if (controller == null) return;
+
+        controller.myTeam = match.ConvertTeamNumberToEnum(match.GetTeamInfo(index));
     }
 
     #region Eff 카메라 stack 추가
