@@ -118,8 +118,8 @@ public class BlockManager : MonoBehaviour
         // 저장된 맵 불러오기
         if (BackEndMatchManager.GetInstance().IsHost())
         {
-            mapId = 1;
-            //mapId = UnityEngine.Random.Range(1, 5);
+            // 1~4번 맵 중 하나를 무작위로 고른다 (5번은 테스트 맵)
+            mapId = UnityEngine.Random.Range(1, 5);
 
             Logger.Log($"호스트가 정한 맵 번호: {mapId}");
 
