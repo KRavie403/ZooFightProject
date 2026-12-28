@@ -25,10 +25,20 @@ public class SettingsController : Singleton<SettingsController>
 
     [SerializeField] private MenuUI menuUI;
 
+    // 설정 창이 열린 동안의 캔버스 순서. GameScene의 UI Canvas(100)보다 위에 그린다
+    private const int openSortingOrder = 200;
+    private Canvas _canvas;
+    private int _closedSortingOrder;
+    private KeyController _keyController;
+
     private Dictionary<string, CanvasGroup> _tabs;      // 카테고리 관리용
 
     private void Start()
     {
+        _canvas = GetComponent<Canvas>();
+        if (_canvas != null) _closedSortingOrder = _canvas.sortingOrder;
+        _keyController = GetComponent<KeyController>();
+
         if (Settings != null)
             Settings.SetActive(false);
 
@@ -57,6 +67,7 @@ public class SettingsController : Singleton<SettingsController>
         {
             Settings.SetActive(true);
             _isESC = false;
+            if (_canvas != null) _canvas.sortingOrder = openSortingOrder;
             CanvasGroupOn(SettingGroup);
             CanvasGroupOn(DisplayGroup);
             CanvasGroupOff(AudioGroup);
@@ -96,12 +107,24 @@ public class SettingsController : Singleton<SettingsController>
     public void ClickESC()
     {
         _isESC = true;
+        CloseSettings();
+    }
+
+    // 닫을 때 키 입력 대기가 남아 있으면 다음에 누른 키가 지정되므로 함께 취소한다
+    private void CloseSettings()
+    {
+        if (_keyController != null) _keyController.CancelBinding();
         CanvasGroupOff(SettingGroup);
+        if (_canvas != null) _canvas.sortingOrder = _closedSortingOrder;
     }
 
     private void ESC()
     {
         if (!Input.GetKeyDown(KeyCode.Escape))
+            return;
+
+        // 키 입력 대기나 중복 확인 창을 취소하는 ESC면 설정 창은 그대로 둔다
+        if (_keyController != null && _keyController.IsUsingEsc)
             return;
 
         if (SceneManager.GetActiveScene().name == "GameScene")
@@ -126,7 +149,7 @@ public class SettingsController : Singleton<SettingsController>
             Logger.Log($"check 뭐지 _isESC 닫 : {_isESC}");
             if (Settings != null)
                 Settings.SetActive(false);
-            CanvasGroupOff(SettingGroup);
+            CloseSettings();
         }
     }
 

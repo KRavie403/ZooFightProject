@@ -201,15 +201,14 @@ public class AudioManager : Singleton<AudioManager>
 
     private void UpdateAllVolumes()
     {
-        float scaledMaster = audioSettings.masterVol * 0.3f;
-
-        AudioListener.volume = scaledMaster;
+        // 전체 음량은 AudioListener에만 적용한다. 각 AudioSource에도 곱하면 두 번 줄어든다
+        AudioListener.volume = audioSettings.masterVol * 0.3f;
 
         if (SFXSource != null)
-            SFXSource.volume = scaledMaster * audioSettings.sfxVol;
+            SFXSource.volume = audioSettings.sfxVol;
 
         if (BGMSource != null)
-            BGMSource.volume = scaledMaster * audioSettings.musicVol;
+            BGMSource.volume = audioSettings.musicVol;
     }
 
     private void LoadSettings()

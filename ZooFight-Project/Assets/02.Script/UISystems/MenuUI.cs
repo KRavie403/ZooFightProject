@@ -11,12 +11,16 @@ public class MenuUI : MonoBehaviour
 
     private SettingsController settingsController;
     private bool _settingOpened = false;
-    private bool _menuOpened = false;
+
+    // 메뉴는 씬에서 꺼져 있고, MenuUI는 MenuManager(ESC 키)와 Menu(버튼) 두 곳에 붙어 있다.
+    // 각자 값을 따로 들고 있으면 어긋나므로 메뉴 오브젝트의 상태로 판단한다
+    private bool IsMenuOpen => Menu.activeSelf && MenuGroup.alpha > 0;
 
     // Start is called before the first frame update
     private void Start()
     {
-        CanvasGroupOff(MenuGroup);
+        // Menu에 붙은 쪽은 메뉴를 처음 열 때 Start가 실행되므로, 열려 있으면 닫지 않는다
+        if (!IsMenuOpen) CloseMenu();
         WarningPopup.SetActive(false);
 
         settingsController = SettingsController.Inst;
@@ -29,9 +33,9 @@ public class MenuUI : MonoBehaviour
 
     public void ESC()
     {
-        if (!_menuOpened)
+        if (!IsMenuOpen)
         {
-            _menuOpened = true;
+            Menu.SetActive(true);
             CanvasGroupOn(MenuGroup);
             return;
         }
@@ -42,13 +46,25 @@ public class MenuUI : MonoBehaviour
             return;
         }
 
-        _menuOpened = false;
+        // 나가기 확인 창이 떠 있으면 그 창만 닫는다 (확인 창의 취소 버튼도 이 함수를 부른다)
+        if (WarningPopup.activeSelf)
+        {
+            HideWarningPopup();
+            return;
+        }
+
+        CloseMenu();
+    }
+
+    private void CloseMenu()
+    {
         CanvasGroupOff(MenuGroup);
+        Menu.SetActive(false);
     }
 
     public void ClickContinue()
     {
-        CanvasGroupOff(MenuGroup);
+        CloseMenu();
     }
 
     // WarningPopup을 활성화하는 함수
@@ -84,6 +100,13 @@ public class MenuUI : MonoBehaviour
         if (Gamemanager.GetInstance().GetGameState() == Gamemanager.GameState.Over)
         {
             WorldManager.Inst.OnGameEnd();
+            return;
+        }
+
+        // 게임 중에 나가면 방에서 바로 나가지므로 먼저 확인 창을 띄운다. 확인 창의 나가기 버튼도 이 함수를 부른다
+        if (!WarningPopup.activeSelf)
+        {
+            ShowWarningPopup();
             return;
         }
 

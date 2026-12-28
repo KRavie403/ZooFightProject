@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Cysharp.Threading.Tasks;
 
@@ -11,11 +14,18 @@ public class GraphicManager : Singleton<GraphicManager>
     [SerializeField] TMP_Dropdown displayModeDropdown;
     [SerializeField] TMP_Dropdown resolutionDropdown;
     [SerializeField] Slider brightnessSlider;
-    [SerializeField] Image overlay;
 
     private List<Resolution> resolutions = new List<Resolution>();
     private int resolutionIndex;
     private FullScreenMode screenMode;
+
+    // 밝기: 슬라이더 가운데(0.5)가 원래 밝기, 양 끝이 노출값 -1 / +1 (빛의 양 절반 / 두 배)
+    private const string brightnessKey = "BrightnessExposure";
+    private const float defaultBrightness = 0.5f;
+    private const float maxExposure = 1.0f;
+    private Volume brightnessVolume;
+    private ColorAdjustments colorAdjustments;
+    private float sceneExposure;    // 씬의 Volume이 원래 쓰던 노출값. 여기에 밝기를 더한다
 
     void Awake()
     {
@@ -24,6 +34,7 @@ public class GraphicManager : Singleton<GraphicManager>
 
     void Start()
     {
+        InitExposureVolume();
         InitGPUInfo();
         InitDisplayModeDropdown();
         InitResolutionDropdown();
@@ -115,8 +126,18 @@ public class GraphicManager : Singleton<GraphicManager>
                 break;
         }
 
+        UpdateResolutionLock();
         ApplyResolution().Forget();
+        ApplyFrameRate();
         SaveSettings();
+    }
+
+    // 전체 화면은 항상 모니터 해상도를 쓰므로 해상도를 고를 수 없게 한다
+    void UpdateResolutionLock()
+    {
+        bool canSelect = displayModeDropdown.value != 1;
+        resolutionDropdown.interactable = canSelect;
+        resolutionDropdown.captionText.alpha = canSelect ? 1.0f : 0.35f;
     }
 
     void OnResolutionChanged(int index)
@@ -128,7 +149,7 @@ public class GraphicManager : Singleton<GraphicManager>
         Logger.Log($"해상도 선택: {r.width}x{r.height} ({r.refreshRateRatio.value}Hz)");
 
         ApplyResolution().Forget();
-        ApplyFrameRate(r); // FPS 동기화
+        ApplyFrameRate(); // FPS 동기화
 
         SaveSettings();
     }
@@ -136,12 +157,75 @@ public class GraphicManager : Singleton<GraphicManager>
     void OnBrightnessChanged(float value)
     {
         ApplyBrightness(value);
-        PlayerPrefs.SetFloat("Brightness", value);
+        PlayerPrefs.SetFloat(brightnessKey, value);
     }
 
     void ApplyBrightness(float value)
     {
-        overlay.color = new Color(0, 0, 0, 0.5f - value * 0.5f);
+        colorAdjustments.postExposure.value = sceneExposure + (value - defaultBrightness) / (1.0f - defaultBrightness) * maxExposure;
+    }
+
+    // 씬의 Volume보다 우선하는 전역 Volume을 만든다. 3D 화면에만 적용되고 Overlay 캔버스의 UI는 바뀌지 않는다
+    void InitExposureVolume()
+    {
+        GameObject volumeObject = new GameObject("Brightness Volume");
+        volumeObject.transform.SetParent(transform, false);
+
+        brightnessVolume = volumeObject.AddComponent<Volume>();
+        brightnessVolume.isGlobal = true;
+        brightnessVolume.priority = 100.0f;
+        colorAdjustments = brightnessVolume.profile.Add<ColorAdjustments>();
+        colorAdjustments.postExposure.overrideState = true;
+        ReadSceneExposure();
+    }
+
+    // 우선순위가 높은 밝기 Volume이 씬의 노출값을 덮어쓰므로 미리 읽어 둔다
+    void ReadSceneExposure()
+    {
+        sceneExposure = 0.0f;
+        float priority = float.MinValue;
+        foreach (Volume volume in FindObjectsOfType<Volume>())
+        {
+            if (volume == brightnessVolume || !volume.enabled || !volume.isGlobal || volume.sharedProfile == null || volume.priority < priority) continue;
+            if (!volume.sharedProfile.TryGet(out ColorAdjustments scene) || !scene.active || !scene.postExposure.overrideState) continue;
+
+            sceneExposure = scene.postExposure.value * volume.weight;
+            priority = volume.priority;
+        }
+    }
+
+    void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (colorAdjustments == null) return;
+
+        ReadSceneExposure();
+        ApplyBrightness(brightnessSlider.value);
+    }
+
+    void OnEnable()
+    {
+        RenderPipelineManager.beginContextRendering += EnablePostProcessing;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    void OnDisable()
+    {
+        RenderPipelineManager.beginContextRendering -= EnablePostProcessing;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    // 게임 카메라는 후처리가 꺼져 있고 캐릭터와 함께 나중에 생기므로, 밝기를 바꾼 동안 화면을 그리는 카메라의 후처리를 켠다.
+    // 렌더 텍스처에 그리는 카메라(미니맵)는 그대로 둔다
+    void EnablePostProcessing(ScriptableRenderContext context, List<Camera> cameras)
+    {
+        if (colorAdjustments == null || Mathf.Approximately(colorAdjustments.postExposure.value, 0.0f)) return;
+
+        foreach (Camera cam in cameras)
+        {
+            if (cam.cameraType != CameraType.Game || cam.targetTexture != null) continue;
+            if (cam.TryGetComponent(out UniversalAdditionalCameraData data) && data.renderType == CameraRenderType.Base)
+                data.renderPostProcessing = true;
+        }
     }
 
     // ===================== 핵심 로직 =====================
@@ -176,8 +260,12 @@ public class GraphicManager : Singleton<GraphicManager>
         }
     }
 
-    void ApplyFrameRate(Resolution r)
+    void ApplyFrameRate()
     {
+        if (resolutions.Count == 0) return;
+
+        // 전체 화면이면 모니터 주사율, 창 모드면 고른 해상도의 주사율을 따른다
+        Resolution r = displayModeDropdown.value == 1 ? Screen.currentResolution : resolutions[resolutionIndex];
         int hz = Mathf.RoundToInt((float)r.refreshRateRatio.value);
 
         QualitySettings.vSyncCount = 0;
@@ -222,20 +310,16 @@ public class GraphicManager : Singleton<GraphicManager>
             screenMode = (savedMode == 1) ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
         }
 
-        // 저장된 밝기가 없으면 씬에 배치된 값을 그대로 둔다
-        if (PlayerPrefs.HasKey("Brightness"))
-        {
-            float brightness = PlayerPrefs.GetFloat("Brightness");
-            brightnessSlider.SetValueWithoutNotify(brightness);
-            ApplyBrightness(brightness);
-        }
+        // 예전 "Brightness"는 검은 막의 투명도라 뜻이 달라 쓰지 않는다
+        float brightness = PlayerPrefs.GetFloat(brightnessKey, defaultBrightness);
+        brightnessSlider.SetValueWithoutNotify(brightness);
+        ApplyBrightness(brightness);
 
         // 설정값 적용 시점 명확화
         ApplyResolution().Forget();
 
-        // 해상도 리스트가 비어있지 않은지 체크 후 프레임 레이트 적용
-        if (resolutions.Count > 0)
-            ApplyFrameRate(resolutions[resolutionIndex]);
+        ApplyFrameRate();
+        UpdateResolutionLock();
     }
 
     // ===================== WinAPI =====================
