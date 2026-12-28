@@ -54,7 +54,7 @@
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다. 세 아이템을 구현하고 GameScene의 지급 목록에 등록했다(2026-12-23) | 분석 | 수정됨 (feat/dog-lizard-player) |
-| KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
+| KI-033 | `PuzzleSystem/BlockManager.cs:121` | 호스트가 맵 ID를 1로 고정한다. 5번(테스트 맵)에서 바꿨다. 2~4번 맵은 블록이 약 70%를 차지해 AI가 시작 지점에서 움직이지 못한다. 다듬은 뒤 무작위 선택으로 되돌려야 한다 | 재확인 | 미수정(의도된 임시 코드) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
 | KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
@@ -105,7 +105,7 @@
 | KI-063 | `EssentialScript/ClientInputSystem/ClientInputManager.cs` | **수정됨.** `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 써서, 내 캐릭터가 지정되기 전 프레임과 캐릭터가 없는 씬에서 NRE가 났다. 승패가 정해진 뒤에도 이동·점프·잡기·아이템 키가 먹어 승패 모션인 채로 미끄러졌고, 테스트 키 Q(`ItemCreate`)는 시작 전이나 종료 후에도 아이템을 지급했다. 캐릭터가 없으면 입력을 건너뛰고, 승패가 정해지면(`IsPlayEnded`) 키를 떼는 처리와 시점 회전만 남긴다. Q는 `InGame`과 매치 없이 연 테스트 씬(`Login` 상태)에서만 지급한다. 게임 시작 전 대기 중의 이동은 막지 않았다 | 재확인 |
 | KI-064 | 문자열 `Invoke` | 호스트 진행 순서를 `Invoke("Method", t)`로 제어한다(`BackEndInGame.cs:52,189,381,477`, `BackEndMatchManager.cs:537`). 메서드 이름을 바꾸면 런타임에 조용히 실패한다 | 분석 |
 | KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
-| KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
+| KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 600`, 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
 | KI-067 | `UISystems/Graphics/GraphicManager.cs` | **수정됨.** `user32.dll` P/Invoke에 `#if UNITY_STANDALONE_WIN` 가드가 없었다. 선언과 `SetBorderlessWindowedMode` 본문을 가드로 감쌌다. Windows 외 플랫폼에서는 테두리 없는 창 모드가 일반 창 모드로 동작한다 | 재확인 |
 | KI-068 | 매 프레임 로그 | **일부 수정.** 상태 머신(`StateMachine.ChangeState`, `BaseState.Enter`/`act`), `ClientInputManager`의 "Stay"/"Down"/"Up", `PlayerController.Update`의 `transform.forward`, `Server/BackEnd/InputManager`의 이동 로그를 제거했다. 상태 전환 로그는 실제로 상태가 바뀔 때만 `Logger.Log`로 남는다. 남은 것: `EffTest.Update`(GameScene, `Logger.Log`라 에디터·개발 빌드에서만) | 분석 |
 | KI-069 | `StateMachine.cs:20` | `ChangeState`에 같은 상태 검사가 없어서 같은 상태로도 Exit/Enter가 반복된다 로그는 KI-068에서 제거했지만, `Idle`/`Move`가 `MoveStateCheck`로 매 프레임 Exit/Enter를 반복하는 동작은 그대로다 | 분석 |
