@@ -92,6 +92,8 @@
 | KI-097 | `CharacterControllSystem/PlayerController.cs` (`UpdateMoveAnimation`), `BattleSystems/Decision/VictoryDecision.cs` | 달리며 블록을 밀면 `Running` 상태에 미는 모션이 없어 그냥 달리는 모습이었다(사람과 AI 공통). 무승부에는 테두리 이펙트를 켜는 코드가 없었다 | 재확인 | 수정됨 |
 | KI-098 | `UISystems/KeyController.cs` (`Update`, `ConfirmDuplicateKey`) | 겹친 키 경고가 떠도 키 입력 대기가 끝나지 않는다. 확인 버튼을 누르는 좌클릭이 다시 새 키로 잡혀, 고른 동작에 `Mouse0`이 들어가고 공격 키가 비워질 수 있다 | 분석 | 미수정 |
 | KI-099 | `GameScene` `Eff Camera` | **수정됨.** 승패 테두리 이펙트(`Eff Canvas (1)`)는 `Eff Camera` 앞 90에 놓이는 폭 2560의 판인데, 카메라가 z=97이라 판이 맵 가운데(z=7)를 지나갔다. 레이어를 가리지 않는 캐릭터 카메라에 옆모습이 붉은 줄로 보였다. `Eff Camera`를 z=-5000으로 옮겨 다른 카메라의 시야(1000) 밖에 두었다. 폭탄(`Item_Bomb`)도 `Effect` 레이어라 캐릭터 카메라에서 레이어를 빼는 방법은 쓰지 않는다 | 재확인 | 수정됨 |
+| KI-100 | `SandboxAIMap.cs`, `SandboxAIPlayer.cs` | **수정됨.** 막는 줄이 많은 맵에서 AI가 멈췄다. 바깥벽(고정된 Rigidbody가 있음)을 장애물에서 빼서 맵 밖으로 돌아가려 했고, 벽 앞에 팀 블록을 붙여 막는 블록을 밀 자리를 스스로 없앴고, 멀리 돌아가는 동안 운반 담당과 치울 블록이 계속 바뀌었다. 생성 직후에는 원점 쪽으로 끌려가 시작 지점을 벗어났다 | 재확인 | 수정됨 |
+| KI-101 | `PlayerController.cs` `NetworkMove` | 다른 사람의 캐릭터는 첫 위치 메시지를 받기 전까지 `curNetPos`의 초기값 `(0,0,0)` 쪽으로 끌려간다. AI는 KI-100에서 고쳤고 사람 캐릭터는 그대로다 | 분석 | 미수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

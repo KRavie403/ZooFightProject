@@ -82,7 +82,10 @@ public static class SandboxAIMap
             {
                 // 바닥은 윗면이 0.5라 빠진다
                 if (col.isTrigger || col.bounds.max.y < 0.8f || col.bounds.min.y > 1.3f) continue;
-                if (col.attachedRigidbody != null || col.GetComponentInParent<BlockObject>() != null) continue;
+                // 맵 바깥벽(In)은 움직이지 않게 고정한 Rigidbody가 붙어 있으므로 벽으로 본다
+                Rigidbody body = col.attachedRigidbody;
+                if (body != null && body.constraints != RigidbodyConstraints.FreezeAll) continue;
+                if (col.GetComponentInParent<BlockObject>() != null) continue;
                 walls.Add(col.bounds);
             }
         }

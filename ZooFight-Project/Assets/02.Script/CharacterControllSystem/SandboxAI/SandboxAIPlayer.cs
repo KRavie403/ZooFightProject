@@ -24,6 +24,8 @@ public class SandboxAIPlayer : MonoBehaviour
     private const float FAIL_MEMORY = 8.0f;
     // 밀던 블록이 목표 위치에서 이만큼 안에 들어오면 다 민 것으로 본다
     private const float PUSH_DONE = 0.03f;
+    // 치우기로 한 블록까지 돌아가는 동안 다른 블록으로 마음을 바꾸지 않는 시간
+    private const float CLEAR_COMMIT = 25.0f;
     private const float RUN_START_SP = 0.5f;
     private const float RUN_STOP_SP = 0.12f;
 
@@ -65,6 +67,7 @@ public class SandboxAIPlayer : MonoBehaviour
     private float pushTarget;       // 밀 방향 축에서 블록 중심이 가야 할 위치
     private bool isPushContact = false;
     private float pushStartPos;
+    private float pushCommitEndTime = 0.0f;
 
     // 실패한 행동 (블록과 방향) → 다시 시도할 수 있는 시각
     private readonly Dictionary<(BlockObject, int), float> failedPushes = new Dictionary<(BlockObject, int), float>();
@@ -77,6 +80,8 @@ public class SandboxAIPlayer : MonoBehaviour
     {
         session = aiSession;
         player = GetComponent<PlayerController>();
+        // 조종을 넘겨받기 전 프레임에 원점(받은 적 없는 네트워크 위치)으로 끌려가지 않게 한다
+        player.curNetPos = transform.position;
     }
 
     private void OnEnable() { actives.Add(this); }
@@ -149,6 +154,8 @@ public class SandboxAIPlayer : MonoBehaviour
 
         // 미는 중에는 끝나거나 실패할 때까지 그대로 민다
         if (mode == Mode.Push && isPushContact) return;
+        // 멀리 돌아가는 동안 계획이 바뀌어 왔다 갔다 하지 않게, 치우러 가던 블록은 끝까지 치운다
+        if (mode == Mode.Push && pushBlock != teamBlock && Time.time < pushCommitEndTime) return;
 
         if (team.plan == null || Time.time - team.planTime > PLAN_INTERVAL)
         {
@@ -196,6 +203,11 @@ public class SandboxAIPlayer : MonoBehaviour
             team.carrier = null;
             return;
         }
+        // 팀 블록을 밀러 벽을 돌아가는 동안에는 잠시 멀어져도 바꾸지 않는다
+        SandboxAIPlayer current = team.carrier;
+        if (current != null && current.isActiveAndEnabled && current.player.CanControlMove
+            && current.mode == Mode.Push && current.pushBlock == teamBlock) return;
+
         SandboxAIPlayer best = null;
         float bestDist = float.MaxValue;
         foreach (SandboxAIPlayer ai in actives)
@@ -222,6 +234,9 @@ public class SandboxAIPlayer : MonoBehaviour
         }
         SandboxAIMap.PushStep step = team.plan.steps[0];
 
+        // 다음 구간의 첫 칸이 막혀 있으면 먼저 치운다. 팀 블록을 그 앞에 붙이면 막는 블록을 밀 때 설 자리가 없어진다
+        if (team.plan.steps.Count > 1 && TryClearNextStep(team, team.plan.steps[1])) return;
+
         // 이번 구간(미는 길과 설 자리)을 막는 블록이 있으면, 그 앞까지 밀 수 있는 만큼은 먼저 민다
         float limit = Along(step.to, step.dir);
         BlockObject blocker = null;
@@ -241,7 +256,8 @@ public class SandboxAIPlayer : MonoBehaviour
             if (SandboxAIMap.Overlaps(lane, b))
             {
                 float edge = Along(b.center, step.dir) - Mathf.Abs(Vector3.Dot(b.extents, step.dir));
-                float reach = Mathf.Floor(edge - 0.5f + 0.1f) + 0.5f;
+                // 막는 블록 앞에 설 자리를 한 칸 남긴다
+                float reach = Mathf.Floor(edge - 1.5f + 0.1f) + 0.5f;
                 if (reach < limit)
                 {
                     limit = reach;
@@ -271,6 +287,23 @@ public class SandboxAIPlayer : MonoBehaviour
         }
         // 밀지 못했으면 바로 다시 계산한다
         team.planTime = -10.0f;
+    }
+
+    // 다음 구간의 첫 칸을 막는 블록을 치우거나, 동료가 치우기를 기다린다. 치울 수 없으면 false
+    private bool TryClearNextStep(TeamState team, SandboxAIMap.PushStep next)
+    {
+        Bounds first = new Bounds(next.from + next.dir, Vector3.one);
+        foreach (BlockObject block in team.plan.obstacles)
+        {
+            if (block == null || !SandboxAIMap.Overlaps(first, block.GetGrabBounds())) continue;
+            if (FindWorker(block) != null)
+            {
+                Stop("길이 열리기를 기다림");
+                return true;
+            }
+            return TryClear(team, block);
+        }
+        return false;
     }
 
     private void ThinkHelper(TeamState team, BlockObject teamBlock)
@@ -505,6 +538,7 @@ public class SandboxAIPlayer : MonoBehaviour
         pushBlock = block;
         pushDir = dir;
         pushTarget = target;
+        pushCommitEndTime = Time.time + CLEAR_COMMIT;
         isPushContact = false;
         stuckCount = 0;
         Status = status;
