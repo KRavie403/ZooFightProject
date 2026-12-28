@@ -416,6 +416,7 @@ public class WorldManager : MonoBehaviour
                 Gamemanager.Inst.VictoryTeam = ToVictoryTeam(endMessage.winnerTeam);
                 // 이 클라이언트에서 아직 골 판정이 나지 않았으면 승리 연출만 실행
                 VictoryDecision.ApplyRemoteVictory(Gamemanager.Inst.VictoryTeam);
+                if (Gamemanager.Inst.VictoryTeam == Team.NotSetting) VictoryDecision.ShowDrawEffect();
                 SetGameRecord(endMessage.count, endMessage.sessionList);
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Over);
                 break;

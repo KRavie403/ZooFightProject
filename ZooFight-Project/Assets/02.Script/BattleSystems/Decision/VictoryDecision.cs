@@ -44,6 +44,22 @@ public class VictoryDecision : MonoBehaviour
     }
 
     /// <summary>
+    /// 무승부(시간 초과)일 때 테두리 이펙트를 켠다. 골대에 들어간 블록이 없어 판정이 일어나지 않으므로 GameEnd를 받을 때 부른다.
+    /// 무승부 전용 이펙트가 없어 승리 이펙트를 쓴다 (LoadResultUI.LoadEff가 무승부에 승리와 같은 화각을 쓰는 것과 같다)
+    /// </summary>
+    public static void ShowDrawEffect()
+    {
+        if (Gamemanager.Inst.IsGameEnd) return;
+        foreach (var decision in activeDecisions)
+        {
+            if (decision == null || decision.victoryEffect == null) continue;
+            PlaceUIBehindEffect(decision.victoryEffect);
+            decision.victoryEffect.SetActive(true);
+            return;
+        }
+    }
+
+    /// <summary>
     /// team 블록이 들어가야 하는 골대의 범위. 없으면 false
     /// </summary>
     public static bool TryGetGoalBounds(Team team, out Bounds bounds)

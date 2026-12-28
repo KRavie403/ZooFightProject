@@ -88,6 +88,9 @@
 | KI-093 | `Server/BackEnd/BackEndInGame.cs` (`SendRoleAssign`) | 샌드박스 모드에서 빈자리를 채운 AI가 지시자로 뽑혀, 그 팀에 사람 지시자가 없었다. AI를 지시자 후보와 사람 수에서 뺐다 | 재확인 | 수정됨 (63bf02d5) |
 | KI-094 | `GameScene`의 `/Red`, `/Blue` | 맵이 만드는 팀 블록과 같은 자리에 렌더러 없는 `BlockObject`가 씬에 남아 있다(BlockId -1). 걸어서 팀 블록을 밀면 두 블록이 번갈아 밀려 속도가 절반(약 0.5 m/s)이 된다. 사람과 AI 모두 해당한다. 지우면 AI 시험 경기에서 승리 시각이 73초에서 56초로 빨라졌다 | 재확인 | 미수정(게임 속도가 바뀌므로 결정 필요) |
 | KI-095 | `UISystems/LoadResultUI.cs` (`LoadUserName`) | 무승부 이름 표시가 `m_draws[i + 3]`으로 3:3만 가정한다. 인원이 6명보다 적은 팀전이 시간 초과로 비기면 `ArgumentOutOfRangeException`이 나서 `MatchGameOver`의 남은 처리(`RemoveAISessionInGameResult`)가 실행되지 않는다. 2명 시험 경기에서 발생을 확인했다 | 재확인 | 미수정 |
+| KI-096 | `EssentialScript/ClientInputSystem/KeySetting.cs`, `UISystems/KeyController.cs` | 예전 버전이 저장한 키 설정에서 달리기가 잡기와 같은 `Mouse1`이면 그대로 불러와 Shift로 달릴 수 없었다. 불러올 때 겹친 키를 기본 키로 되돌린다 | 재확인 | 수정됨 |
+| KI-097 | `CharacterControllSystem/PlayerController.cs` (`UpdateMoveAnimation`), `BattleSystems/Decision/VictoryDecision.cs` | 달리며 블록을 밀면 `Running` 상태에 미는 모션이 없어 그냥 달리는 모습이었다(사람과 AI 공통). 무승부에는 테두리 이펙트를 켜는 코드가 없었다 | 재확인 | 수정됨 |
+| KI-098 | `UISystems/KeyController.cs` (`Update`, `ConfirmDuplicateKey`) | 겹친 키 경고가 떠도 키 입력 대기가 끝나지 않는다. 확인 버튼을 누르는 좌클릭이 다시 새 키로 잡혀, 고른 동작에 `Mouse0`이 들어가고 공격 키가 비워질 수 있다 | 분석 | 미수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

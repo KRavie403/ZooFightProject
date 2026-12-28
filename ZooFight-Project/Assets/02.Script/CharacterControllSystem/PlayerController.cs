@@ -782,9 +782,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         myAnim.SetBool("IsMoving", true);
-        if (myAnim.GetBool("IsRunning") != IsRunActive)
-            CrossFadeRunKeepingPhase(IsRunActive);
-        myAnim.SetBool("IsRunning", IsRunActive);
+        // 미는 모션은 Walking 상태에만 있으므로(PushBlend), 달리며 밀 때도 모션은 Walking을 쓴다. 속도는 달리기 그대로다
+        bool isRunMotion = IsRunActive && !IsPushingBlock();
+        if (myAnim.GetBool("IsRunning") != isRunMotion)
+            CrossFadeRunKeepingPhase(isRunMotion);
+        myAnim.SetBool("IsRunning", isRunMotion);
         lastMoveAnimTime = Time.time;
     }
 
@@ -900,7 +902,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             if (moveDelta.sqrMagnitude < 1e-8f)
             {
-                MoveMotionStop();
+                // 블록이 막혀 움직이지 않아도, 면에 닿아 밀고 있으면 미는 모션을 유지한다
+                if (IsPushingBlock()) UpdateMoveAnimation(animAxis);
+                else MoveMotionStop();
                 return;
             }
 
@@ -2687,12 +2691,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     /// <summary>
     /// 땅에서 달리는 동안 발밑에 먼지를 낸다. 파티클이 이동 거리에 따라 나오므로 켜고 끄기만 한다.
-    /// 다른 클라이언트의 캐릭터도 보이도록 입력이 아니라 애니메이션 상태로 판단한다
+    /// 달리며 블록을 밀 때는 모션이 걷기(Walking)이므로 IsRunning이 아니라 IsRunActive로 판단한다
     /// </summary>
     void UpdateRunDust()
     {
         if (myAnim == null || myAnim.runtimeAnimatorController == null) return;
-        bool isEmitting = myAnim.GetBool("IsMoving") && myAnim.GetBool("IsRunning") && !isJump;
+        bool isEmitting = myAnim.GetBool("IsMoving") && IsRunActive && !isJump;
 
         if (runDust == null)
         {

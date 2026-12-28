@@ -60,6 +60,35 @@ public static class KeySetting
         Logger.Log("KeySetting initialized");
     }
 
+    /// <summary>
+    /// 한 키가 두 동작에 걸려 있으면, 그 키가 기본 키가 아닌 동작을 기본 키로 되돌린다. 바꾼 것이 있으면 true.
+    /// 예전 버전에서 저장한 설정에는 달리기와 잡기가 모두 Mouse1인 경우가 있어 Shift로 달릴 수 없었다
+    /// </summary>
+    public static bool ResolveDuplicateKeys()
+    {
+        bool isChanged = false;
+        for (int i = 0; i < (int)KeyAction.KeyCount; i++)
+        {
+            KeyAction action = (KeyAction)i;
+            KeyCode key = keys[action];
+            if (key == KeyCode.None || key == defaultKeys[i] || !IsUsedByOther(action, key)) continue;
+
+            // 기본 키도 다른 동작이 쓰고 있으면 비워 둔다
+            keys[action] = IsUsedByOther(action, defaultKeys[i]) ? KeyCode.None : defaultKeys[i];
+            isChanged = true;
+        }
+        return isChanged;
+    }
+
+    static bool IsUsedByOther(KeyAction action, KeyCode key)
+    {
+        foreach (KeyValuePair<KeyAction, KeyCode> pair in keys)
+        {
+            if (pair.Key != action && pair.Value == key) return true;
+        }
+        return false;
+    }
+
 
     #region 기존 (확인 후 제거)
     //public class KeyInputMapper : MonoBehaviour
