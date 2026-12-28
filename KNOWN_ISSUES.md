@@ -91,6 +91,7 @@
 | KI-096 | `EssentialScript/ClientInputSystem/KeySetting.cs`, `UISystems/KeyController.cs` | 예전 버전이 저장한 키 설정에서 달리기가 잡기와 같은 `Mouse1`이면 그대로 불러와 Shift로 달릴 수 없었다. 불러올 때 겹친 키를 기본 키로 되돌린다 | 재확인 | 수정됨 |
 | KI-097 | `CharacterControllSystem/PlayerController.cs` (`UpdateMoveAnimation`), `BattleSystems/Decision/VictoryDecision.cs` | 달리며 블록을 밀면 `Running` 상태에 미는 모션이 없어 그냥 달리는 모습이었다(사람과 AI 공통). 무승부에는 테두리 이펙트를 켜는 코드가 없었다 | 재확인 | 수정됨 |
 | KI-098 | `UISystems/KeyController.cs` (`Update`, `ConfirmDuplicateKey`) | 겹친 키 경고가 떠도 키 입력 대기가 끝나지 않는다. 확인 버튼을 누르는 좌클릭이 다시 새 키로 잡혀, 고른 동작에 `Mouse0`이 들어가고 공격 키가 비워질 수 있다 | 분석 | 미수정 |
+| KI-099 | `GameScene` `Eff Camera` | **수정됨.** 승패 테두리 이펙트(`Eff Canvas (1)`)는 `Eff Camera` 앞 90에 놓이는 폭 2560의 판인데, 카메라가 z=97이라 판이 맵 가운데(z=7)를 지나갔다. 레이어를 가리지 않는 캐릭터 카메라에 옆모습이 붉은 줄로 보였다. `Eff Camera`를 z=-5000으로 옮겨 다른 카메라의 시야(1000) 밖에 두었다. 폭탄(`Item_Bomb`)도 `Effect` 레이어라 캐릭터 카메라에서 레이어를 빼는 방법은 쓰지 않는다 | 재확인 | 수정됨 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
