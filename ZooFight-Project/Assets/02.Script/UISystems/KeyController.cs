@@ -22,7 +22,7 @@ public class KeyController : Singleton<KeyController>
     private bool IsConfirmingDuplicate => keyBindingPopup != null && keyBindingPopup.Length > 2 && keyBindingPopup[2].activeSelf;
 
     /// <summary>
-    /// 이번 프레임의 ESC를 키 설정이 쓰는지(입력 대기나 중복 확인 취소). 이때 설정 창은 닫지 않는다
+    /// 이번 프레임의 ESC나 메뉴 키를 키 설정이 쓰는지(키 지정, 입력 대기나 중복 확인 취소). 이때 설정 창은 닫지 않는다
     /// </summary>
     public bool IsUsingEsc => isListeningForKey || IsConfirmingDuplicate || escUsedFrame == Time.frameCount;
 
@@ -85,6 +85,9 @@ public class KeyController : Singleton<KeyController>
     // 입력 대기 중에 누른 키를 지금 고른 동작에 지정한다
     private void AssignKey(KeyCode keyCode)
     {
+        // 방금 메뉴 키로 지정한 키가 같은 프레임에 메뉴를 여닫지 않게 한다
+        escUsedFrame = Time.frameCount;
+
         // 이미 이 동작에 지정된 키면 바꿀 것이 없다
         if (KeySetting.keys[currentKeyAction] == keyCode)
         {

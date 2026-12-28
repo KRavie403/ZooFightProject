@@ -96,7 +96,7 @@
 | KI-101 | `PlayerController.cs` `NetworkMove` | 다른 사람의 캐릭터는 첫 위치 메시지를 받기 전까지 `curNetPos`의 초기값 `(0,0,0)` 쪽으로 끌려간다. AI는 KI-100에서 고쳤고 사람 캐릭터는 그대로다 | 분석 | 미수정 |
 | KI-102 | `PlayerController.cs` (`BasicMove`, `LimitWalk`) | 밀리지 않는 블록 두 개의 틈이나 블록과 벽 사이로 파고들면 캐릭터가 점점 위로 올라갔다. 막혔는데도 이동 거리만큼 몸을 밀어 넣어, 물리 겹침 해소가 위로 밀어 올린 것이다. 이제 벽과 블록 앞에서 멈추고 면을 따라 미끄러진다 | 재현 | 수정함 (2026-12-29) |
 | KI-103 | `UISystems/MenuUI.cs`, `SettingsController.cs`, `KeyController.cs`, `Graphics/GraphicManager.cs`, `SoundSystems/AudioManager.cs`, LoginScene `Settings Canvas` | 환경설정 문제 7건을 고쳤다. 게임 중 ESC 메뉴가 꺼진 채 투명도만 바뀌어 열리지 않던 것(설정 창도 게임 UI 아래에 그려졌다), 키 버튼이 `KeyAction` 순서와 어긋나 다른 키를 바꾸던 것, 중복 키를 고르면 답할 버튼 없이 입력 대기가 남던 것, 전체 음량이 두 번 곱해지던 것, `ResolutionManager`가 가장 낮은 해상도를 적용할 수 있던 것(컴포넌트를 껐다), 전체 화면에서 효과 없는 해상도를 고를 수 있던 것, 키 입력을 ESC로 취소하면 설정 창까지 닫히던 것 | 재현(해상도 적용과 ESC 취소는 분석) | 수정함 (2026-12-29) |
-| KI-104 | `KeySetting.cs` (`Discard`, `Map`, `Menu`) | 설정에서 아이템 버림·미니맵·메뉴 키를 바꿀 수 있지만 적용되지 않는다. 버림과 미니맵은 이 키를 읽는 코드가 없고, 메뉴는 ESC로 고정돼 있다 | 분석 | 미수정 |
+| KI-104 | `KeySetting.cs` (`Discard`, `Map`, `Menu`) | 설정에서 바꾼 미니맵 키와 메뉴 키가 적용되지 않던 것을 고쳤다. 미니맵 키는 `MiinimapUI`가, 메뉴 키는 `SettingsController`가 게임 중에 받는다(ESC는 항상 함께 동작). 아이템 버림(`Discard`)은 버리는 기능 자체가 없어 키를 바꿔도 아무 일도 일어나지 않는다 | 재확인 | 일부 수정 (2026-12-29) |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

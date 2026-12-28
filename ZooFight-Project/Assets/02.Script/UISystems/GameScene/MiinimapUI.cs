@@ -38,6 +38,12 @@ public class MiinimapUI : MonoBehaviour
         //AdjustMinimapUI();
     }
 
+    private void Update()
+    {
+        // 지시자는 ClientInputManager가 꺼져 있으므로 미니맵 키는 여기서 받는다
+        if (!MenuUI.IsOpen && Input.GetKeyDown(KeySetting.keys[KeyAction.Map])) ToggleMinimap();
+    }
+
     public void ToggleMinimap()
     {
         _isOpen = !_isOpen;
