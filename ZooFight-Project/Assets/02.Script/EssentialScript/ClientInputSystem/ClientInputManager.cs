@@ -32,7 +32,9 @@ public class ClientInputManager : Singleton<ClientInputManager>
         // 테스트용
         // 승패가 정해진 뒤에는 새 동작을 시작하지 않는다 (승패 모션 유지). 누르고 있던 키를 떼는 것은 처리한다
         // 메뉴가 열린 동안에도 같다
-        if (!IsPlayEnded && !MenuUI.IsOpen) InputKeyDown();
+        // 시작 카운트다운이 끝나기 전에도 같다
+        if (!IsPlayEnded && !IsBeforeStart && !MenuUI.IsOpen) InputKeyDown();
+        SyncRunOnStart();
         InputKeyStay();
         InputKeyUp();
         UpdateMoveAxis();
@@ -72,6 +74,30 @@ public class ClientInputManager : Singleton<ClientInputManager>
         }
     }
 
+    // 게임 씬에 들어왔지만 아직 시작하지 않았는지 (다른 플레이어 대기, 시작 카운트다운)
+    bool IsBeforeStart
+    {
+        get
+        {
+            Gamemanager.GameState state = Gamemanager.Inst.GetGameState();
+            return state == Gamemanager.GameState.Ready || state == Gamemanager.GameState.Start;
+        }
+    }
+
+    bool wasBeforeStart = false;
+
+    // 카운트다운 중에 누른 달리기 키는 무시되므로, 누른 채로 시작하면 바로 달리게 한다
+    void SyncRunOnStart()
+    {
+        bool isBeforeStart = IsBeforeStart;
+        if (wasBeforeStart && !isBeforeStart && !IsPlayEnded && !MenuUI.IsOpen
+            && Input.GetKey(KeySetting.keys[KeyAction.Run]))
+        {
+            Gamemanager.Inst.currentPlayer.SetRunning(true);
+        }
+        wasBeforeStart = isBeforeStart;
+    }
+
     // 테스트 키(ItemCreate)로 아이템을 받을 수 있는지. 매치에서는 게임이 진행 중일 때만 받는다
     // 매치 없이 바로 연 테스트 씬은 상태가 처음 값(Login)에 머무르므로 그대로 허용한다
     bool CanCreateItem
@@ -97,8 +123,8 @@ public class ClientInputManager : Singleton<ClientInputManager>
         PlayerController player = Gamemanager.Inst.currentPlayer;
         if (player == null) return;
 
-        // 승패 모션을 하는 채로 미끄러지지 않게 멈춘다. 메뉴가 열린 동안에도 멈춘다
-        if (IsPlayEnded || MenuUI.IsOpen)
+        // 승패 모션을 하는 채로 미끄러지지 않게 멈춘다. 시작하기 전과 메뉴가 열린 동안에도 멈춘다
+        if (IsPlayEnded || IsBeforeStart || MenuUI.IsOpen)
         {
             player.AxisX = 0;
             player.AxisY = 0;
@@ -134,15 +160,16 @@ public class ClientInputManager : Singleton<ClientInputManager>
         CharacterCamera targetCamera = Gamemanager.Inst.currentPlayer.TargetCamera;
         if (targetCamera == null) return;
 
-        if (MenuUI.IsOpen)
+        // 마우스 좌우는 캐릭터의 몸도 돌리므로 시작하기 전에는 받지 않는다
+        if (IsBeforeStart || MenuUI.IsOpen)
         {
             targetCamera.AxisX = 0;
             targetCamera.AxisY = 0;
             return;
         }
 
-        targetCamera.AxisX = Input.GetAxis("Mouse X");
-        targetCamera.AxisY = Input.GetAxis("Mouse Y");
+        targetCamera.AxisX = Input.GetAxis("Mouse X") * MouseSensitivity.Rate;
+        targetCamera.AxisY = Input.GetAxis("Mouse Y") * MouseSensitivity.Rate;
 
         //Gamemanager.Inst.currentPlayer.GetComponentInChildren<CharacterCamera>().AxisX
         //    = Input.GetAxis("Mouse X");
