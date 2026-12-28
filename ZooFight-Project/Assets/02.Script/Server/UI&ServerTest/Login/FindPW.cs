@@ -46,7 +46,7 @@ public class FindPW : LoginBase
 
             if (callback.IsSuccess())
             {
-                SetMessage($"{inputFieldEmail.text} 주소로 메일을 발송하였습니다.");
+                SetMessage($"{inputFieldEmail.text}\n주소로 메일을 발송하였습니다.");
             }
             else
             {
@@ -57,7 +57,7 @@ public class FindPW : LoginBase
                         message = "해당 이메일을 사용하는 사용자가 없습니다.";
                         break;
                     case 429:
-                        message = "24시간 이내에 5회 이상 아이디 / 비밀번호 찾기를 시도했습니다.";
+                        message = "24시간 이내에 5회 이상\n아이디 / 비밀번호 찾기를 시도했습니다.";
                         break;
                     default:
                         message = callback.GetMessage();
