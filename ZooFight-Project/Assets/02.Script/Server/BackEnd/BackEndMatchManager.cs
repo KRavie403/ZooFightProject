@@ -456,7 +456,7 @@ public partial class BackEndMatchManager : MonoBehaviour
 
             if (args.ErrInfo == BackEnd.Tcp.ErrorCode.Success || args.Reason == target)
             {         
-                Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+                ProcessMatchResult();
             }
             else if (args.ErrInfo == BackEnd.Tcp.ErrorCode.Match_InGame_Timeout)
             {
@@ -467,7 +467,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             {
                 Debug.Log("게임 결과 업로드 실패 : " + args.ErrInfo);
                 // 업로드에 실패해도 결과 화면에 멈추지 않도록 메인 메뉴로 복귀
-                Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+                ProcessMatchResult();
             }
             // 세션리스트 초기화
             sessionIdList = null;

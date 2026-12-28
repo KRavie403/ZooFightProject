@@ -126,6 +126,7 @@ public partial class BackEndMatchManager : MonoBehaviour
     public void LeaveInGameRoom()
     {
         isConnectInGameServer = false;
+        isEndedByServer = false;
         if (IsOfflineMode)
         {
             // 싱글 테스트 모드: 접속한 인게임 서버가 없다
@@ -135,9 +136,36 @@ public partial class BackEndMatchManager : MonoBehaviour
         Backend.Match.LeaveGameServer();
     }
 
+    // 게임이 끝나기 전에 서버가 먼저 매치를 끝냈는지 (콘솔의 매치 제한 시간이 게임 시간보다 짧을 때)
+    private bool isEndedByServer = false;
+
+    // 서버의 매치 종료 응답(OnMatchResult) 처리
+    private void ProcessMatchResult()
+    {
+        // 결과 화면을 보는 동안 응답이 또 오면 무시한다. 나가기 버튼을 누를 때 나간다
+        if (isEndedByServer) return;
+
+        if (Gamemanager.GetInstance().GetGameState() == Gamemanager.GameState.InGame)
+        {
+            // 결과 화면을 거치지 않고 메인 메뉴로 나가지지 않게 한다
+            Debug.LogWarning("게임이 끝나기 전에 서버가 매치를 끝냈습니다. 콘솔의 매치 제한 시간을 확인해 주세요.");
+            isEndedByServer = true;
+            WorldManager.Inst.EndByServer();
+            return;
+        }
+
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+    }
+
     public async UniTask MatchEnd()
     {
         Logger.Log("게임 종료 중");
+        if (isEndedByServer)
+        {
+            // 서버 매치는 이미 끝나 결과를 올려도 응답이 없으므로 바로 나간다
+            Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+            return;
+        }
         if (IsOfflineMode)
         {
             // 싱글 테스트 모드: 결과를 서버에 올리지 않는다 (성공으로 처리하지 않고 여기서 멈춘다)
