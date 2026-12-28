@@ -61,7 +61,7 @@
 | KI-037 | `Server/World/WorldManager.cs:513` | 아이템 사용을 처리할 때 보낸 플레이어가 아니라 Inspector 필드 `player`를 사용한다 | 분석 | 미수정 |
 | KI-038 | `Server/World/WorldManager.cs:365-522` | 모든 메시지를 `Protocol`과 `DataScripts` 두 형식으로 파싱하고, 두 enum의 번호가 겹쳐서 한 메시지가 양쪽 `switch`에서 모두 처리될 수 있다. 예: `DataScripts.BlockData`(3)를 보내면 비호스트에서 `Protocol.Type.PlayerAttack`(3)으로도 처리된다(모르는 세션은 `GetPlayer`로 무시하므로 예외는 나지 않는다). 블록 이동 송신은 `BlockMoveMessage`로 옮겨 지금은 `BlockData`를 보내는 곳이 없다. 한쪽 `default`가 항상 실행되어 메시지마다 남던 "Unknown protocol/datascript type" 로그는 제거했다 | 분석 | 미수정(블록 송신만 우회) |
 | KI-039 | `ZooFight-Project/Assets/BackendMapData.cs` (Assets 루트) | MonoBehaviour인 `MapGameData`를 `new`로 생성한다(`:26`). 데이터를 `[0]`이 아니라 `[1..4]` 행에서 읽는다(`:100-103`) | 분석 | 미수정 |
-| KI-040 | `Server/UI&ServerTest/Login/FindID.cs:30-31` | `OnClickFindID`가 `FindCustomID`를 호출하지 않는다 | 분석 | 미수정 |
+| KI-040 | `Server/UI&ServerTest/Login/FindID.cs`, `FindPW.cs`, LoginScene `FindPWPopup` | 아이디 찾기는 `OnClickFindID`가 `FindCustomID`를 부르지 않아 "메일 발송 중"에서 멈추고 버튼이 꺼진 채 남았다. 비밀번호 찾기는 버튼의 연결 대상이 비어 있어 눌러도 반응이 없었다. 각각 호출을 추가하고 버튼을 `FindPW.OnClickFindPW`에 연결했다 | 재확인 | 수정함 (2026-12-29) |
 | KI-041 | `Server/UI&ServerTest/Login/Login.cs:52-61` | `GetMatchList` 콜백 람다가 자기 매개변수만 다시 대입해서 아무 동작도 하지 않는다. 응답을 기다리지 않고 씬을 전환한다 | 분석 | 미수정 |
 | KI-042 | `ItemSystem/Item/Item_Bomb.cs:192` | 레이어 인덱스를 `LayerMask.GetMask` 비트마스크와 직접 비교한다. 이름도 `"Ground"`인데 실제 레이어는 소문자 `ground`라 비교를 고쳐도 0이다 | 분석 | 미수정 |
 | KI-043 | `EssentialScript/ObjectPoolingManager.cs:46-53,78-81,190-193` | 중복 인스턴스를 파괴한 뒤에도 실행을 계속한다. null 체크 전에 `prefab.name`에 접근한다. `_rtnTime` 매개변수를 무시한다 | 분석 | 미수정 |
