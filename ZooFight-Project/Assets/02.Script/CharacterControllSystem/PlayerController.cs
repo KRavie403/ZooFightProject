@@ -594,6 +594,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         * (IsExhausted ? exhaustSpeedRate : 1.0f)
         * (IsShrunk ? shrinkRate : 1.0f);
 
+    // 달리면서 블록을 옮길 때(밀기, 잡고 밀고 당기기)의 속도. 걷는 속도의 이 배수로 줄인다.
+    // 이때 다리 모션은 걷기라서, 달리기 속도를 그대로 쓰면 발이 미끄러지며 블록이 너무 빨리 밀려 보인다
+    const float runPushRate = 1.3f;
+    float RunPushScale => IsRunActive && RunSpeedRate > runPushRate ? runPushRate / RunSpeedRate : 1.0f;
+
     public bool GetIsRunning()
     {
         return isRunning;
@@ -782,7 +787,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         myAnim.SetBool("IsMoving", true);
-        // 미는 모션은 Walking 상태에만 있으므로(PushBlend), 달리며 밀 때도 모션은 Walking을 쓴다. 속도는 달리기 그대로다
+        // 미는 모션은 Walking 상태에만 있으므로(PushBlend), 달리며 밀 때도 모션은 Walking을 쓴다. 속도는 runPushRate로 줄인다
         bool isRunMotion = IsRunActive && !IsPushingBlock();
         if (myAnim.GetBool("IsRunning") != isRunMotion)
             CrossFadeRunKeepingPhase(isRunMotion);
@@ -881,7 +886,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isGrab && grabPoint.curGrabBlock != null && grabPoint.curGrabBlock.GrabAxis != Vector3.zero)
         {
             Vector3 grabAxis = grabPoint.curGrabBlock.GrabAxis;
-            float along = Vector3.Dot(moveDelta, grabAxis);
+            float along = Vector3.Dot(moveDelta, grabAxis) * RunPushScale;
 
             // 블록이 벽이나 다른 블록에 막히면 플레이어도 그 거리까지만 움직인다 (블록 안으로 파고들지 않게)
             float sign = Mathf.Sign(along);
@@ -1457,7 +1462,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 미는 동안 캐릭터는 미는 축으로만 움직인다 (옆으로 미끄러지지 않게)
         float along = Vector3.Dot(flat, pushDir);
         float gap = Mathf.Max(0.0f, nearest.distance - pushSkin);
-        float pushAmount = along - gap;
+        float pushAmount = (along - gap) * RunPushScale;
         float pushed = 0.0f;
         if (pushAmount > 0.0f)
         {

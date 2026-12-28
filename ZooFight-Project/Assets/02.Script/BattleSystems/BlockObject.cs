@@ -592,6 +592,8 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         // 이 클라이언트가 위치를 결정하므로 받은 위치는 더 이상 따라가지 않는다
         hasNetTarget = false;
         transform.position += delta;
+        // 물리 갱신보다 프레임이 빠르면 콜라이더가 옛 위치에 남아, 다음 프레임에 이미 겹친 것으로 보고 밀기가 끊긴다
+        Physics.SyncTransforms();
         GetBlockData().isMoving = true;
         isPushing = true;
         lastPushTime = Time.time;
