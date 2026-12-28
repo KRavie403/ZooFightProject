@@ -39,17 +39,19 @@ public class AudioManager : Singleton<AudioManager>
 
         PlayBackgroundMusic(SceneManager.GetActiveScene().name);
 
-        // 슬라이더 초기값 설정
-        masterVolumeSlider.value = audioSettings.masterVol;
-        soundEffectVolumeSlider.value = audioSettings.sfxVol;
-        musicVolumeSlider.value = audioSettings.musicVol;
-
-        // 리스너 연결
-        masterVolumeSlider.onValueChanged.AddListener(SetMasterVolume);
-        soundEffectVolumeSlider.onValueChanged.AddListener(SetSoundEffectVolume);
-        musicVolumeSlider.onValueChanged.AddListener(SetMusicVolume);
+        // 슬라이더 초기값 설정과 리스너 연결 (LoginScene을 거치지 않고 시작하면 슬라이더가 없다)
+        LinkSlider(masterVolumeSlider, audioSettings.masterVol, SetMasterVolume);
+        LinkSlider(soundEffectVolumeSlider, audioSettings.sfxVol, SetSoundEffectVolume);
+        LinkSlider(musicVolumeSlider, audioSettings.musicVol, SetMusicVolume);
 
         UpdateAllVolumes();
+    }
+
+    private void LinkSlider(Slider slider, float value, UnityEngine.Events.UnityAction<float> onChanged)
+    {
+        if (slider == null) return;
+        slider.value = value;
+        slider.onValueChanged.AddListener(onChanged);
     }
 
     private void OnEnable()
@@ -70,7 +72,7 @@ public class AudioManager : Singleton<AudioManager>
     public void PlayBackgroundMusic(string sceneName)
     {
         AudioClip clip = GetClipForScene(sceneName, bgm);
-        if (clip != null)
+        if (clip != null && BGMSource != null)
         {
             BGMSource.clip = clip;
             BGMSource.Play();
@@ -95,7 +97,7 @@ public class AudioManager : Singleton<AudioManager>
 
     public void PlayBasicEffect(int index)
     {
-        if (index >= 0 && index < sfxUI.Length)
+        if (SFXSource != null && sfxBasic != null && index >= 0 && index < sfxBasic.Length)
         {
             SFXSource.PlayOneShot(sfxBasic[index]);
         }
@@ -107,7 +109,7 @@ public class AudioManager : Singleton<AudioManager>
 
     public void PlayCharacterEffect(int index)
     {
-        if (index >= 0 && index < sfxUI.Length)
+        if (SFXSource != null && sfxCharacter != null && index >= 0 && index < sfxCharacter.Length)
         {
             SFXSource.PlayOneShot(sfxCharacter[index]);
         }
@@ -119,9 +121,9 @@ public class AudioManager : Singleton<AudioManager>
 
     public void PlayItemUseEffect(int index)
     {
-        if (index >= 0 && index < sfxItemUse.Length)
+        if (SFXSource != null && sfxItemUse != null && index >= 0 && index < sfxItemUse.Length)
         {
-            SFXSource.PlayOneShot(sfxBasic[index]);
+            SFXSource.PlayOneShot(sfxItemUse[index]);
         }
         else
         {
@@ -130,11 +132,45 @@ public class AudioManager : Singleton<AudioManager>
     }
 
 
+    // 내 캐릭터에서 이 거리만큼 떨어지면 다른 캐릭터의 소리가 들리지 않는다
+    const float sfxHearDistance = 20.0f;
+
+    /// <summary>
+    /// 캐릭터 효과음(sfxCharacter)을 클립 이름으로 재생한다. position이 내 캐릭터에서 멀수록 작게 들린다
+    /// </summary>
+    public void PlayCharacterSound(string clipName, Vector3 position)
+    {
+        PlaySoundAt(sfxCharacter, clipName, position);
+    }
+
+    /// <summary>
+    /// 아이템 효과음(sfxItemUse)을 클립 이름으로 재생한다. position이 내 캐릭터에서 멀수록 작게 들린다
+    /// </summary>
+    public void PlayItemSound(string clipName, Vector3 position)
+    {
+        PlaySoundAt(sfxItemUse, clipName, position);
+    }
+
+    private void PlaySoundAt(AudioClip[] clips, string clipName, Vector3 position)
+    {
+        if (SFXSource == null) return;
+        AudioClip clip = GetClipForScene(clipName, clips);
+        if (clip == null) return;
+
+        // 지시자는 캐릭터가 없어 거리를 따지지 않는다
+        float volume = 1.0f;
+        PlayerController listener = Gamemanager.Inst.currentPlayer;
+        if (listener != null)
+            volume = 1.0f - Vector3.Distance(listener.transform.position, position) / sfxHearDistance;
+        if (volume > 0.0f) SFXSource.PlayOneShot(clip, volume);
+    }
+
     private AudioClip GetClipForScene(string sceneName, AudioClip[] clips)
     {
+        if (clips == null) return null;
         foreach (var clip in clips)
         {
-            if (clip.name == sceneName)
+            if (clip != null && clip.name == sceneName)
             {
                 return clip;
             }

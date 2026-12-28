@@ -32,6 +32,7 @@ public class Character_Recovery : BaseState
 
         // 일어나는 모션
         player.PlayWakeUpMotion();
+        player.RecoverFromKnockOut();
     }
 
     // 다시 움직일 수 있게 되는 시각

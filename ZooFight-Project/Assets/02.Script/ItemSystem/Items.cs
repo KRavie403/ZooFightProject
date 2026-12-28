@@ -34,6 +34,10 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     [SerializeField]
     protected Vector3 dir = Vector3.zero;
 
+    // 손에 들고 있을 때의 위치와 회전 (ItemPoint 기준). 아이템 루트의 +Y(병 입구)가 손가락 방향이라, 팔을 내리면 거꾸로 들리는 아이템을 바로 세울 때 쓴다
+    [SerializeField] Vector3 holdPosition = Vector3.zero;
+    [SerializeField] Vector3 holdEuler = Vector3.zero;
+
     [SerializeField]
     EffectCode ItemEffect;
     EffectCode IEffect.EffectCode => ItemEffect;
@@ -114,11 +118,42 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         // 손에 붙어 있는 동안만 ItemPoint 기준 방향으로 맞춘다 (던져서 손을 떠난 뒤에는 건드리지 않는다)
         if (myPlayer.ItemPoint != null && transform.parent == myPlayer.ItemPoint)
         {
-            transform.localRotation = Quaternion.identity;
+            transform.localPosition = holdPosition;
+            transform.localRotation = Quaternion.Euler(holdEuler);
+            FitScaleToPlayer();
         }
         Debug.Log($"{gameObject.name} Initate");
     }
 
+
+    // 프리팹의 원래 크기(월드). 소인화된 캐릭터의 손에서 반납되면 줄어든 크기가 풀에 남으므로, 손에 들 때마다 다시 맞춘다
+    Vector3 normalScale = Vector3.zero;
+
+    /// <summary>
+    /// 풀에서 처음 나왔을 때의 크기를 기억한다 (ItemSystem.GiveItem)
+    /// </summary>
+    public void RememberScale()
+    {
+        if (normalScale == Vector3.zero) normalScale = transform.lossyScale;
+    }
+
+    // 원래 크기에 든 캐릭터의 크기 비율을 곱한 크기로 맞춘다
+    void FitScaleToPlayer()
+    {
+        if (normalScale == Vector3.zero) return;
+        Vector3 parentScale = transform.parent.lossyScale;
+        Vector3 scale = normalScale * myPlayer.SizeRate;
+        transform.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y, scale.z / parentScale.z);
+    }
+
+    // 총처럼 앞을 겨누는 아이템인지. 손에 들고 있는 동안 손목 각도와 관계없이 캐릭터의 정면을 향한다
+    [SerializeField] bool aimForward = false;
+
+    protected virtual void LateUpdate()
+    {
+        if (!aimForward || myPlayer == null || transform.parent != myPlayer.ItemPoint) return;
+        transform.rotation = myPlayer.transform.rotation;
+    }
 
     // 사용자 전달
     public virtual void ItemUse()
@@ -169,10 +204,10 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         isItemUseEnd = true;
         // 풀에서 재사용될 때 준비 즉시 발동하지 않도록 사용 상태 초기화
         isItemUse = false;
-        StopCoroutine(ItemAction);
-        myPlayer.ItemUseEnd();
-        myPlayer.curItems = null;
-        Debug.Log($"{isItemUseEnd} , {myPlayer.curItems}");
+        if (ItemAction != null) StopCoroutine(ItemAction);
+        // 던진 플레이어가 먼저 사라졌을 수 있다 (연결 끊김, 지시자로 바뀜)
+        // 이미 칸을 비운 설치물(바나나, 폭탄)이 끝날 때는 그 플레이어가 새로 쓰는 아이템을 건드리지 않는다
+        ReleaseSlot();
         myPlayer = null;
         ItemAction = null;
         StopAllCoroutines();
@@ -180,6 +215,17 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Targets.Clear();
         Debug.Log($"{myPlayer} , {ItemAction} , {dir} , {Targets} ");
         GetComponent<HitScanner>()?.Reset();
+    }
+
+    /// <summary>
+    /// 사용 동작을 끝내고 플레이어의 아이템 칸을 비운다. 던져서 바닥에 남는 아이템은 착지할 때 부르면,
+    /// 바닥에서 계속 동작하는 동안에도 플레이어가 새 아이템을 받을 수 있다. 적 팀 판정에 쓰는 myPlayer는 그대로 둔다
+    /// </summary>
+    protected void ReleaseSlot()
+    {
+        if (myPlayer == null || myPlayer.curItems != this) return;
+        myPlayer.ItemUseEnd();
+        myPlayer.curItems = null;
     }
 
     protected virtual IEnumerator ItemActions()
@@ -216,7 +262,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
 
     protected void OnDestroy()
     {
-        if (myPlayer != null) 
+        if (myPlayer != null && myPlayer.curItems == this) 
         {
             myPlayer.curItems = null;
         }
@@ -264,10 +310,28 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     /// <returns>명중한 플레이어 (없으면 null)</returns>
     protected PlayerController ScanHitTarget(float range)
     {
-        if (myPlayer == null) return null;
+        List<PlayerController> targets = ScanEnemies(range);
+        if (targets.Count == 0) return null;
+
+        IHitScanner scanner = this as IHitScanner;
+        if (scanner != null)
+        {
+            scanner.AddTarget(new Component[] { targets[0] });
+            scanner.Hit();
+        }
+        return targets[0];
+    }
+
+    /// <summary>
+    /// 범위 안의 적 팀 플레이어를 모두 찾는 함수. 사용자 본인과 같은 팀은 제외하고, 콜라이더가 여러 개여도 한 번만 넣는다
+    /// </summary>
+    protected List<PlayerController> ScanEnemies(float range)
+    {
+        List<PlayerController> targets = new List<PlayerController>();
+        if (myPlayer == null) return targets;
 
         Component[] scanned = HitScan.Inst.HitScans(gameObject, range, ScanTarget.Player, ScanType.Sphere);
-        if (scanned == null) return null;
+        if (scanned == null) return targets;
 
         Team enemyTeam = myPlayer.GetEnemyTeam();
 
@@ -277,17 +341,82 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             if (target == null) continue;
             if (target == myPlayer) continue;
             if (target.myTeam != enemyTeam) continue;
-
-            IHitScanner scanner = this as IHitScanner;
-            if (scanner != null)
-            {
-                scanner.AddTarget(new Component[] { target });
-                scanner.Hit();
-            }
-            return target;
+            if (!targets.Contains(target)) targets.Add(target);
         }
 
-        return null;
+        return targets;
+    }
+
+    // 총류 아이템의 발사 높이 (캐릭터 몸 가운데)
+    const float shootHeight = 0.4f;
+
+    protected Vector3 ShootOrigin => myPlayer.transform.position + Vector3.up * shootHeight * myPlayer.SizeRate;
+
+    /// <summary>
+    /// 캐릭터 정면으로 length까지, 반경 radius 안에 있는 적을 모두 찾는다. 벽이나 블록에 가려진 적은 제외한다
+    /// </summary>
+    protected List<PlayerController> ScanEnemiesAhead(float length, float radius)
+    {
+        List<PlayerController> targets = new List<PlayerController>();
+        if (myPlayer == null) return targets;
+
+        Vector3 origin = ShootOrigin;
+        Vector3 forward = myPlayer.transform.forward;
+        Team enemyTeam = myPlayer.GetEnemyTeam();
+        foreach (Collider col in Physics.OverlapCapsule(origin, origin + forward * length, radius))
+        {
+            PlayerController target = col.GetComponentInParent<PlayerController>();
+            if (target == null || target == myPlayer || target.myTeam != enemyTeam || targets.Contains(target)) continue;
+
+            Vector3 toTarget = target.transform.position + Vector3.up * shootHeight * target.SizeRate - origin;
+            // 캡슐의 둥근 끝이 뒤쪽까지 닿으므로 정면의 적만 남긴다
+            if (Vector3.Dot(toTarget, forward) <= 0.0f) continue;
+            if (GetClearDistance(origin, toTarget.normalized, toTarget.magnitude) < toTarget.magnitude) continue;
+            targets.Add(target);
+        }
+        return targets;
+    }
+
+    /// <summary>
+    /// dir 방향으로 벽이나 블록에 막히기까지의 거리 (막히지 않으면 length). 캐릭터와 아이템은 막지 않는다
+    /// </summary>
+    protected float GetClearDistance(Vector3 origin, Vector3 dir, float length)
+    {
+        float distance = length;
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, dir, length, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (hit.collider.GetComponentInParent<Items>() != null) continue;
+            distance = Mathf.Min(distance, hit.distance);
+        }
+        return distance;
+    }
+
+    /// <summary>
+    /// 던진 아이템을 아래 바닥(또는 블록 윗면)에 내려놓는 함수.
+    /// 던지기 경로(Route_Arc)는 던진 손의 높이에서 끝나므로, 그대로 두면 땅 위에 떠 있다
+    /// </summary>
+    protected void SnapToGround()
+    {
+        float bottom = transform.position.y;
+        // 바나나의 감지 범위처럼 모델보다 큰 콜라이더가 있어, 보이는 모델의 아랫면을 기준으로 한다
+        foreach (MeshRenderer model in GetComponentsInChildren<MeshRenderer>())
+        {
+            bottom = Mathf.Min(bottom, model.bounds.min.y);
+        }
+
+        bool found = false;
+        float groundY = 0.0f;
+        foreach (RaycastHit hit in Physics.RaycastAll(transform.position, Vector3.down, 5.0f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (hit.collider.GetComponentInParent<Items>() != null) continue;
+            if (!found || hit.point.y > groundY) groundY = hit.point.y;
+            found = true;
+        }
+        if (!found) return;
+
+        transform.position += Vector3.up * (groundY - bottom);
     }
 
 

@@ -259,18 +259,31 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             // 아이템 효과는 맞은 플레이어 본인의 클라이언트에서만 적용한다
             // (각 클라이언트가 아이템 동작을 똑같이 재생하므로, 다른 클라이언트의 캐릭터에는 적용하지 않는다)
             // 효과로 바뀐 위치와 상태는 본인 클라이언트의 이동 동기화로 전달된다
-            if (Gamemanager.Inst.currentPlayer != this) return;
+            // 승패가 정해진 뒤에는 맞지 않는다 (승패 모션 유지)
+            if (Gamemanager.Inst.IsGameEnd) return;
 
             Items item = component.GetComponent<Items>();
+            if (Gamemanager.Inst.currentPlayer != this)
+            {
+                // 다른 플레이어의 캐릭터는 효과 없이 맞는 모습만 보여 준다
+                if (item.myCode == ItemCode.Bomb || item.myCode == ItemCode.ToyHammer || item.myCode == ItemCode.WhippingMachine) PlayHit();
+                if (item.myCode == ItemCode.InkBomb) PlayLightHit();
+                if (item.myCode == ItemCode.MinimalRazer) GetShrink(item.Value1);
+                if (item.myCode == ItemCode.ToyHammer) StartCoroutine(ShowRemoteStun(item.Value2));
+                if (item.myCode == ItemCode.BananaTrap && !IsHitMotionBlocked) StartCoroutine(ShowRemoteSlip(item.Value3 / item.Value1));
+                return;
+            }
+
             switch (item.myCode)
             {
                 case ItemCode.Bomb:
                     PushedOut(component.transform.position, component.GetComponent<Item_Bomb>().Value3, 10.0f);
                     GetDamaged(component.GetComponent<Item_Bomb>().Value1);
+                    PlayHit();
                     break;
                 case ItemCode.BananaTrap:
-                    //Slide()
-                    Slide(transform.forward,component.GetComponent<Item_BananaTrap>().Value3,component.GetComponent<Item_BananaTrap>().Value1);
+                    // 바라보는 방향이 아니라 움직이던 방향으로 미끄러진다
+                    Slide(GetMoveVector(),component.GetComponent<Item_BananaTrap>().Value3,component.GetComponent<Item_BananaTrap>().Value1);
                     break;
                 case ItemCode.BlockChangeScroll:
                     //미동작
@@ -287,10 +300,19 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
                     break;
                 case ItemCode.InkBomb:
                     GetCrowdControl(StatusCode.Blind, component.GetComponent<Item_InkBomb>().Value2, component.GetComponent<Item_InkBomb>().Value1);
+                    PlayLightHit();
+                    break;
+                case ItemCode.WhippingMachine:
+                    PushedOut(component.transform.position, component.GetComponent<Item_WhippingMachine>().PushDistance, item.Value1);
+                    PlayHit();
+                    break;
+                case ItemCode.MinimalRazer:
+                    GetShrink(item.Value1);
                     break;
                 case ItemCode.ToyHammer:
                     GetDamaged(component.GetComponent<Item_ToyHammer>().Value1);
                     GetCrowdControl(StatusCode.Stun, component.GetComponent<Item_ToyHammer>().Value2);
+                    PlayHit();
                     break;
                 default:
                     break;
@@ -369,9 +391,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             UpdateGrabAlign();
             StatusPolling();
             AutoGiveItem();
+            SendHpIfChanged();
         }
 
         UpdateUpperBodyLayer();
+        UpdateRunDust();
 
     }
     protected override void LateUpdate()
@@ -511,8 +535,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         isRunning = IsRunning;
     }
 
-    // 실제로 달리는지. 달리기 키를 누르고 있어도 마시는 동안은 걷는다
-    bool IsRunActive => isRunning && !isDrinking;
+    // 실제로 달리는지. 달리기 키를 누르고 있어도 마시는 동안과 탈진한 동안은 걷는다
+    bool IsRunActive => isRunning && !isDrinking && !IsExhausted;
+
+    // 달리기, 탈진, 소인화를 모두 반영한 지금 이동 속도
+    float CurMoveSpeed => MoveSpeed
+        * (IsRunActive ? RunSpeedRate : 1.0f)
+        * (IsExhausted ? exhaustSpeedRate : 1.0f)
+        * (IsShrunk ? shrinkRate : 1.0f);
+
     public bool GetIsRunning()
     {
         return isRunning;
@@ -568,7 +599,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     //}
     public void Move()
     {
-        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = CurMoveSpeed;
 
         if (isForceMoving)
             return;
@@ -735,9 +766,14 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         myAnim.CrossFade(toRun ? "Running" : "Walking", duration / Mathf.Max(cur.length, 0.01f), 0, phase);
     }
 
+    /// <summary>
+    /// 지금 입력으로 움직이는 방향(월드). 멈춰 있으면 바라보는 방향
+    /// </summary>
     public Vector3 GetMoveVector()
     {
-        return Vector3.zero;
+        Vector3 axis = new Vector3(AxisX, 0.0f, AxisY);
+        if (axis.sqrMagnitude < 0.01f) return transform.forward;
+        return transform.TransformDirection(axis).normalized;
     }
 
     /// <summary>
@@ -853,7 +889,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
      
     public void BasicMove()
     {
-        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = CurMoveSpeed;
         
         BasicMove(curNetAxis, curNetRot, Time.deltaTime * Speed);
 
@@ -906,7 +942,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         Vector3 Direction = Vector3.Normalize(new Vector3 (AxisX,0,AxisY));
 
-        float Speed = IsRunActive ? MoveSpeed * RunSpeedRate : MoveSpeed;
+        float Speed = CurMoveSpeed;
 
         // 프로토콜 전송용 벡터
         Vector3 Dir = MakeDir(AxisX, AxisY);
@@ -968,6 +1004,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         // 밀려나는 중(폭탄)에는 미끄러지지 않는다. 밀려남이 미끄러짐보다 우선이다
         if (isPushing) return;
+        // 미끄러지면 잡고 있던 블록을 놓는다
+        if (isGrab || isGrabAligning) DeGrab();
 
         if (!isSliding)
         {
@@ -1012,7 +1050,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             duringTime += Time.deltaTime;
             //CharacterMove(false, dir.x, dir.z);
-            transform.position += newDir * Speed * Time.deltaTime;
+            transform.position += newDir * LimitForcedMove(newDir, Speed * Time.deltaTime);
             yield return null;
         }
         
@@ -1025,6 +1063,16 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
 
     /// <summary>
+    /// 밀려나거나 미끄러질 때 벽·블록·다른 캐릭터를 뚫지 않게 이번 프레임의 이동 거리를 줄인다
+    /// </summary>
+    float LimitForcedMove(Vector3 dir, float dist)
+    {
+        if (dir.sqrMagnitude < 0.01f) return 0.0f;
+        if (!CastBody(dir, dist + pushSkin, out RaycastHit hit)) return dist;
+        return Mathf.Clamp(hit.distance - pushSkin, 0.0f, dist);
+    }
+
+    /// <summary>
     /// Pos 기준으로 거리 Dist 만큼까지 밀려나는 함수
     /// Dist 와 Player의 위치의 연관없이 거리만큼만 밀려남 
     /// </summary>
@@ -1034,6 +1082,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// <param name="e"></param>
     public void PushedOut(Vector3 Pos, float Dist, float Speed, UnityAction e = null)
     {
+        // 밀려나면 잡고 있던 블록을 놓는다
+        if (isGrab || isGrabAligning) DeGrab();
+
         // 미끄러지는 중이면 미끄러짐을 끊고 밀려난다. 끊긴 미끄러짐 코루틴은 끝 처리를 못 하므로 여기서 해제한다
         if (isSliding)
         {
@@ -1099,7 +1150,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             duringTime += Time.deltaTime;
 
-            transform.position += Dir * Speed * Time.deltaTime;
+            transform.position += Dir * LimitForcedMove(Dir, Speed * Time.deltaTime);
             //transform.Translate(Dir * Speed * duringTime.deltaTime);
 
             yield return null;
@@ -1163,6 +1214,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (anim == null || anim.runtimeAnimatorController == null) return;
         if (isResultMotion) return;
         anim.SetBool("IsJump", true);
+        AudioManager.Inst.PlayCharacterSound("CharacterJump", transform.position);
         if (anim.HasState(0, Animator.StringToHash("Jump")))
             anim.CrossFadeInFixedTime("Jump", jumpAnimFadeTime, 0, jumpAnimStartTime);
     }
@@ -1215,15 +1267,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         Vector3 dir = Vector3.Normalize(transform.position - target.position); 
         
-        Vector3 StartPos = transform.position;
-
         float duringDist = 0;
 
         while (duringDist < dist)
         {
             duringDist += Speed * Time.deltaTime;
 
-            transform.position += StartPos + dir * Speed * Time.deltaTime;
+            transform.position += dir * Speed * Time.deltaTime;
 
 
             // 물체 또는 벽에 충돌시 중단
@@ -1265,6 +1315,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void Grab()
     {
         if (isGrab) return;
+        // 탈진한 동안에는 블록을 잡지 못한다
+        if (IsExhausted) return;
         // 쓰러졌거나 일어나는 중에는 잡지 않는다
         if (PlayerSM.CurrentState == p_States[pState.Down] || PlayerSM.CurrentState == p_States[pState.Recovery]) return;
 
@@ -1411,6 +1463,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const string upperThrowState = "Throw";
     const string upperCastState = "Cast";
     const string upperSmashState = "Smash";
+    const string upperShootState = "Shoot";
+    // 피격: 약한 피격(먹물)은 Hit, 강한 피격(폭탄·뿅망치)은 HitHeavy, 기절해 있는 동안은 Dizzy
+    const string upperHitState = "Hit";
+    const string upperHitHeavyState = "HitHeavy";
+    const string upperDizzyState = "Dizzy";
     const float upperActionFadeOutTime = 0.25f;
     // Throw(Goalie Throw)는 앞부분이 준비 자세라, 아이템이 손을 떠나는 순간에 맞춰 팔을 젖힌 지점부터 재생한다
     const float throwStartTime = 0.4f;
@@ -1477,6 +1534,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
 
         BeginDrinkHold();
+        AudioManager.Inst.PlayItemSound("Drink(1)", transform.position);
     }
 
     /// <summary>
@@ -1496,11 +1554,72 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
+    /// 앞을 겨누고 쏘는 모션을 재생한다 (WhippingMachine, MinimalRazer)
+    /// </summary>
+    public void PlayShoot()
+    {
+        PlayUpperAction(upperShootState, 0.0f, 1.0f);
+    }
+
+    /// <summary>
     /// 망치를 내리찍는 모션을 재생한다 (ToyHammer)
     /// </summary>
     public void PlaySmash()
     {
         PlayUpperAction(upperSmashState, smashStartTime, smashEndTime);
+    }
+
+    // Hit(Standing React Small From Right)은 몸이 되돌아온 뒤 서 있는 뒷부분을 자른다
+    const float hitEndTime = 0.7f;
+    // HitHeavy(Rifle Hit To Back)는 맞고 몸을 숙이는 앞부분만 쓴다. 뒷부분은 뒤로 넘어지는 동작이라 쓰러짐(Stun)에서 쓴다
+    const float hitHeavyEndTime = 0.42f;
+    // Dizzy(Running Tired, 반복)는 몸을 숙이고 비틀거리는 지점부터 재생하고, 기절이 끝날 때 멈춘다
+    const float dizzyStartTime = 0.3f;
+
+    // 승패 모션 중이거나 쓰러졌거나 일어나는 중에는 피격 모션을 재생하지 않는다
+    bool IsHitMotionBlocked => isResultMotion
+        || PlayerSM.CurrentState == p_States[pState.Down] || PlayerSM.CurrentState == p_States[pState.Recovery];
+
+    /// <summary>
+    /// 강한 피격 모션을 재생한다 (Bomb, ToyHammer). 재생 중에 다시 맞으면 처음부터 다시 재생한다
+    /// </summary>
+    public void PlayHit()
+    {
+        if (IsHitMotionBlocked) return;
+        PlayUpperAction(upperHitHeavyState, 0.0f, hitHeavyEndTime);
+    }
+
+    /// <summary>
+    /// 약한 피격 모션을 재생한다 (InkBomb). 아이템 사용이나 다른 피격 모션은 끊지 않는다
+    /// </summary>
+    public void PlayLightHit()
+    {
+        if (IsHitMotionBlocked) return;
+        if (upperAction != null && upperAction != upperHitState) return;
+        PlayUpperAction(upperHitState, 0.0f, hitEndTime);
+    }
+
+    // 기절해 있는 동안 피격 모션이 끝나면 비틀거린다
+    void PlayDizzy()
+    {
+        if (upperAction != null || IsHitMotionBlocked) return;
+        PlayUpperAction(upperDizzyState, dizzyStartTime, float.PositiveInfinity);
+    }
+
+    void StopDizzy()
+    {
+        if (upperAction == upperDizzyState) StopUpperAction();
+    }
+
+    /// <summary>
+    /// 다른 플레이어가 미끄러져 넘어지는 모습만 보여 준다. 실제 이동은 그 플레이어의 위치 동기화를 따른다
+    /// </summary>
+    IEnumerator ShowRemoteSlip(float time)
+    {
+        myAnim.SetBool("IsSlide", true);
+        myAnim.SetTrigger("Sliding");
+        yield return new WaitForSeconds(time);
+        myAnim.SetBool("IsSlide", false);
     }
 
     // 쓰러짐·일어나기: 기본 레이어의 Stun(Rifle Hit To Back, 뒤로 넘어져 누움)과 WakeUp(Hit On Legs의 일어나는 구간)
@@ -1951,6 +2070,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             // 기절 중에는 아이템을 준비할 수 없다 (준비 해제는 허용)
             if (IsStunned) return;
+            if (IsItemBlockedByExhaustion) return;
 
             ready = true;
             PlayerSM.ChangeState(p_States[pState.ItemReady]);
@@ -2011,6 +2131,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         // 준비한 뒤 기절한 경우에도 사용할 수 없다
         if (IsStunned) return;
+        if (IsItemBlockedByExhaustion) return;
 
         PlayerSM.ChangeState(p_States[pState.ItemUse]);
         curItems.ItemUse();
@@ -2103,6 +2224,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (originItem == null)
             return;
 
+        // 그 플레이어가 새 아이템을 받았다면 이전 아이템은 이미 끝난 것이다. 내 화면에만 남아 있으면
+        // (예: 아직 날아가는 중인 폭탄) 새 아이템을 주지 못해 이후의 준비·사용이 모두 무시되므로, 남은 것을 먼저 반납한다
+        if (curItems != null)
+        {
+            Items oldItem = curItems;
+            bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];
+            oldItem.ReturnItem();
+            curItems = null;
+            if (wasItemReady) MoveStateCheck();
+        }
+
         Items items = ItemSystem.Inst.GiveItem(this, originItem);
 
         if (items == null)
@@ -2170,8 +2302,54 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         else
         {
             CurHP -= Damage;
+            if (CurHP <= 0.0f) KnockOut();
         }
 
+    }
+
+    // 다른 클라이언트에 마지막으로 알린 체력. 처음에는 모두 최대 체력으로 알고 있다
+    float sentHp = -1.0f;
+    float hpSendTimer = 0.0f;
+    const float hpSendInterval = 0.1f;
+
+    /// <summary>
+    /// 체력이 바뀌었으면 다른 클라이언트에 알린다(PlayerHpMessage). 사용자의 캐릭터에서만 호출한다.
+    /// 체력을 바꾸는 곳이 여러 곳이고 지속 피해는 매 프레임 바뀌므로, 값을 비교해 hpSendInterval마다 한 번까지만 보낸다
+    /// </summary>
+    void SendHpIfChanged()
+    {
+        if (sentHp < 0.0f) sentHp = MaxHP;
+        hpSendTimer += Time.deltaTime;
+        if (hpSendTimer < hpSendInterval || Mathf.Approximately(sentHp, CurHP)) return;
+
+        hpSendTimer = 0.0f;
+        sentHp = CurHP;
+        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerHpMessage>(
+            new PlayerHpMessage(BackEndMatchManager.GetInstance().GetMySessionId(), sentHp));
+    }
+
+    // 체력이 0이 되어 기절했는지. 일어날 때 체력을 채운다
+    bool isKnockedOut = false;
+
+    /// <summary>
+    /// 체력이 0이 되면 쓰러진다(기획서: 체력 0이면 일정 시간 기절). 쓰러짐은 방어막이 깨질 때와 같고 다른 클라이언트에도 알린다
+    /// </summary>
+    void KnockOut()
+    {
+        if (isKnockedOut) return;
+        isKnockedOut = true;
+        // 이미 쓰러져 있으면 지금 쓰러짐이 끝날 때 함께 회복한다
+        if (PlayerSM.CurrentState != p_States[pState.Down]) DownAction();
+    }
+
+    /// <summary>
+    /// 체력이 0이 되어 쓰러졌다면 일어나면서 체력을 가득 채운다 (Character_Recovery)
+    /// </summary>
+    public void RecoverFromKnockOut()
+    {
+        if (!isKnockedOut) return;
+        isKnockedOut = false;
+        SetHp(MaxHP, true);
     }
     
     /// <summary>
@@ -2196,24 +2374,70 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         CurShield = Value > MaxShield ? MaxShield : Value;  
     }
 
+    // 탈진: 달리다가 스태미나가 0이 되면 exhaustTime초 동안 달리기, 아이템 사용, 블록 잡기를 못 하고 느리게 걷는다
+    // (기획서: 스태미나 0이면 일정 시간 탈진하고 행동을 취할 수 없다). 시간과 속도 비율은 임시값
+    [SerializeField] float exhaustTime = 3.0f;
+    [SerializeField, Range(0.1f, 1.0f)] float exhaustSpeedRate = 0.6f;
+    float exhaustEndTime = 0.0f;
+    bool isExhaustMotion = false;
+    public bool IsExhausted => Time.time < exhaustEndTime;
+
+    // 탈진 중에 쓸 수 있는 아이템은 스태미나 드링크뿐이다 (마시면 탈진이 바로 풀린다)
+    bool IsItemBlockedByExhaustion => IsExhausted && curItems != null && curItems.myCode != ItemCode.StaminaDrink;
+
+    // 스태미나가 줄어드는 달리기. 달리기 키만 누르고 서 있거나 밀려나는 동안에는 줄지 않는다
+    bool IsSprinting => IsRunActive && isMoving && !IsMoveLocked && !isForceMoving;
+
+    /// <summary>
+    /// 스태미나를 달리면 줄이고 그 밖에는 채운다. 입력을 아는 사용자의 캐릭터에서만 계산한다
+    /// </summary>
     public IEnumerator StaminaWork()
     {
 
         // 항상 동작하게 하기
         while(true)
         {
-            // 스테 감소
-            if (IsRunActive)
+            if (isOwner)
             {
-                CurSP -= Time.deltaTime * SPRecovery;
-            }
-            // 스테 증가
-            else
-            {
-                CurSP += Time.deltaTime * SPRecovery;
+                if (IsSprinting)
+                {
+                    CurSP -= Time.deltaTime * SPConsumption;
+                    if (CurSP <= 0.0f) StartExhaustion();
+                }
+                else
+                {
+                    CurSP += Time.deltaTime * SPRecovery;
+                }
+
+                if (IsExhausted)
+                {
+                    PlayDizzy();
+                    isExhaustMotion = true;
+                }
+                else if (isExhaustMotion)
+                {
+                    isExhaustMotion = false;
+                    if (!IsStunned) StopDizzy();
+                }
             }
             yield return null;
         }
+    }
+
+    void StartExhaustion()
+    {
+        exhaustEndTime = Time.time + exhaustTime;
+        if (isGrab || isGrabAligning) DeGrab();
+        // 준비한 아이템은 내려놓는다 (다른 클라이언트에도 알림)
+        if (PlayerSM.CurrentState == p_States[pState.ItemReady] && IsItemBlockedByExhaustion) ItemReady();
+    }
+
+    /// <summary>
+    /// 탈진을 바로 끝낸다 (스태미나 드링크)
+    /// </summary>
+    public void EndExhaustion()
+    {
+        exhaustEndTime = 0.0f;
     }
 
     /// <summary>
@@ -2308,20 +2532,44 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float myEndTime = Time.time + time;
         stunEndTime = Mathf.Max(stunEndTime, myEndTime);
 
+        AudioManager.Inst.PlayCharacterSound("CharacterStunned", transform.position);
+
         // 별 이펙트: 프리팹 안 EF_Stun을 기절이 끝날 때까지 재생한다 (한 번 재생이 끝나면 다시 튼다)
         PlayStunEffect();
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
             PlayStunEffect();
+            PlayDizzy();
             yield return null;
         }
         // 기절이 겹쳐 더 늦게 끝나는 기절이 남아 있으면 그쪽이 끝낼 때까지 둔다
         if (stunEndTime <= myEndTime)
         {
             StopStunEffect();
+            StopDizzy();
         }
         isAbleMove = true;
+    }
+
+    // 다른 플레이어가 기절한 모습(별, 소리)만 보여 준다. 이동 잠금은 그 플레이어의 클라이언트가 한다
+    float remoteStunEndTime = 0.0f;
+    IEnumerator ShowRemoteStun(float time)
+    {
+        float myEndTime = Time.time + time;
+        remoteStunEndTime = Mathf.Max(remoteStunEndTime, myEndTime);
+        AudioManager.Inst.PlayCharacterSound("CharacterStunned", transform.position);
+        while (Time.time < myEndTime)
+        {
+            PlayStunEffect();
+            PlayDizzy();
+            yield return null;
+        }
+        if (remoteStunEndTime <= myEndTime)
+        {
+            StopStunEffect();
+            StopDizzy();
+        }
     }
 
     void PlayStunEffect()
@@ -2346,38 +2594,70 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    float keyReverseEndTime = 0.0f;
+    Coroutine keyReverseRoutine = null;
+
     public void KeyReverse(float time)
     {
-        StartCoroutine(GetKeyReverse(time));
+        // 반전 중에 다시 걸리면 더 늦게 끝나는 쪽까지 이어진다
+        keyReverseEndTime = Mathf.Max(keyReverseEndTime, Time.time + time);
+        if (keyReverseRoutine == null) keyReverseRoutine = StartCoroutine(GetKeyReverse());
     }
     
-    IEnumerator GetKeyReverse(float time)
+    IEnumerator GetKeyReverse()
     {
-        float duringTime = 0;
         isKeyReverse = true;
 
+        // 키가 반전된 동안 발밑에 저주 이펙트를 반복 재생한다
         // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
         GameObject ReverseEffectObj = EffectManager.Inst.effectPool != null
-            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, null, false)
+            ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, transform, false)
             : null;
-        EffectPlayer ReverseEffect = ReverseEffectObj != null ? ReverseEffectObj.GetComponent<EffectPlayer>() : null;
-
-        //ReverseEffectPoint;
-        if (ReverseEffect != null)
+        if (ReverseEffectObj != null)
         {
-            ReverseEffect.EffectPlayAll();
+            ReverseEffectObj.transform.localPosition = Vector3.zero;
+            ReverseEffectObj.SetActive(true);
         }
 
-        while (duringTime < time)
+        while (Time.time < keyReverseEndTime)
         {
-            duringTime += Time.deltaTime;
-
-
             yield return null;
         }
 
-
         isKeyReverse = false;
+        keyReverseRoutine = null;
+        if (ReverseEffectObj != null)
+        {
+            EffectManager.Inst.effectPool.ReturnObject(ReverseEffectObj);
+        }
+    }
+
+    GameObject runDust;
+    ParticleSystem[] runDustParticles;
+
+    /// <summary>
+    /// 땅에서 달리는 동안 발밑에 먼지를 낸다. 파티클이 이동 거리에 따라 나오므로 켜고 끄기만 한다.
+    /// 다른 클라이언트의 캐릭터도 보이도록 입력이 아니라 애니메이션 상태로 판단한다
+    /// </summary>
+    void UpdateRunDust()
+    {
+        if (myAnim == null || myAnim.runtimeAnimatorController == null) return;
+        bool isEmitting = myAnim.GetBool("IsMoving") && myAnim.GetBool("IsRunning") && !isJump;
+
+        if (runDust == null)
+        {
+            if (!isEmitting || EffectManager.Inst.effectPool == null) return;
+            runDust = EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CharacterRun, transform);
+            if (runDust == null) return;
+            runDust.transform.localPosition = Vector3.zero;
+            runDustParticles = runDust.GetComponentsInChildren<ParticleSystem>(true);
+        }
+
+        foreach (ParticleSystem particle in runDustParticles)
+        {
+            ParticleSystem.EmissionModule emission = particle.emission;
+            if (emission.enabled != isEmitting) emission.enabled = isEmitting;
+        }
     }
 
     /// <summary>
@@ -2434,7 +2714,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         float tempRate = BaseSpeedRate;
 
         BaseSpeedRate = Power;
-        while (duringTime > time)
+        while (duringTime < time)
         {
             duringTime += Time.deltaTime;
             yield return null;
@@ -2476,7 +2756,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         while (duringTime < time)
         {
             duringTime += Time.deltaTime;
-            GetDamaged(Damage / (time * Time.deltaTime));
+            GetDamaged(Damage * Time.deltaTime / time);
             yield return null;
         }
         e?.Invoke();
@@ -2524,6 +2804,48 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
 
+    // 소인화: 크기와 이동 속도가 shrinkRate배가 된다 (기획서: 크기/이속/힘/시야 x 0.5). 카메라도 캐릭터를 따라 작아진다
+    const float shrinkRate = 0.5f;
+    const float shrinkBlendTime = 0.2f;
+    float shrinkEndTime = 0.0f;
+    Coroutine shrinkRoutine = null;
+    Vector3 normalScale = Vector3.one;
+    bool IsShrunk => Time.time < shrinkEndTime;
+
+    /// <summary>
+    /// 평소 크기에 대한 지금 크기의 비율 (소인화 중이면 1보다 작다)
+    /// </summary>
+    public float SizeRate => shrinkRoutine != null ? transform.localScale.x / normalScale.x : 1.0f;
+
+    /// <summary>
+    /// time초 동안 작아진다. 이미 작아져 있으면 더 늦게 끝나는 쪽까지 이어진다
+    /// </summary>
+    public void GetShrink(float time)
+    {
+        // 작아지면 잡고 있던 블록을 놓는다
+        if (isOwner && (isGrab || isGrabAligning)) DeGrab();
+        shrinkEndTime = Mathf.Max(shrinkEndTime, Time.time + time);
+        AudioManager.Inst.PlayItemSound("Scroll_Smaller", transform.position);
+        if (shrinkRoutine != null) return;
+        normalScale = transform.localScale;
+        shrinkRoutine = StartCoroutine(Shrink());
+    }
+
+    IEnumerator Shrink()
+    {
+        float rate = 1.0f;
+        while (IsShrunk || rate < 1.0f)
+        {
+            bool wasFull = rate <= shrinkRate;
+            rate = Mathf.MoveTowards(rate, IsShrunk ? shrinkRate : 1.0f, Time.deltaTime * (1.0f - shrinkRate) / shrinkBlendTime);
+            if (wasFull && !IsShrunk) AudioManager.Inst.PlayItemSound("Scroll_Grow", transform.position);
+            transform.localScale = normalScale * rate;
+            yield return null;
+        }
+        transform.localScale = normalScale;
+        shrinkRoutine = null;
+    }
+
     // 해머 공격시 발동
     public void HammerSmash(float Time)
     {
@@ -2570,6 +2892,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             {
                 JumpEnd();
                 MoveStateCheck();
+                EffectManager.Inst.PlayOnce(EffectCode.E_CharacterJump, transform.position);
+                AudioManager.Inst.PlayCharacterSound("CharacterLand", transform.position);
             }
         }
     }

@@ -30,8 +30,6 @@ public class Item_BananaTrap : Items , IHitScanner
     EffectCode myEffectCode = EffectCode.E_BananaTrap;
 
     [SerializeField]
-    EffectPlayer myEffect;
-    GameObject myEffectObj;
 
     public HitScanner myHitScanner;
 
@@ -174,27 +172,20 @@ public class Item_BananaTrap : Items , IHitScanner
         BattleSystems.Inst.routeMaker.RouteKeys[RouteTypes.Arc].
             GetComponent<IRoute>().RouteStart(transform, dir, Value5, Value4, () =>
             {
+                // 날아가는 동안 반납되었으면(다음 아이템 지급, 연결 끊김) 아무것도 하지 않는다
+                if (!isItemUse) return;
                 NonActiveObj.SetActive(false);
                 ActivedObj.SetActive(true);
-                myHitScanner.Initiate(this, myPlayer.GetEnemyTeam());
+                if (myPlayer != null) myHitScanner.Initiate(this, myPlayer.GetEnemyTeam());
                 isMoveEnd = true;
-                myPlayer.ItemUseEnd();
+                SnapToGround();
+                // 던지기가 끝났으므로 다른 던지는 아이템처럼 새 아이템을 받을 수 있게 칸을 비운다
+                ReleaseSlot();
             });
+        AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
         //myPlayer.SetState()
         float duringTime = 0;
         myHitScanner.SetScanActive(true);
-
-        // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
-        myEffectObj = EffectManager.Inst.effectPool != null
-            ? EffectManager.Inst.effectPool.GetEffectObject(effectCode)
-            : null;
-        myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
-        //EffectManager.Inst.
-
-        if (myEffect != null)
-        {
-            myEffect.EffectPlayAll(myPlayer.StunEffectPoint, 0, true);
-        }
 
         // 바나나 지속시간동안 동작
         while (duringTime < Value2)
@@ -215,34 +206,18 @@ public class Item_BananaTrap : Items , IHitScanner
 
             if(isHit)
             {
+                // 밟힌 자리에서 한 번 재생한다 (밟기 전에는 덫의 위치가 드러나지 않게 이펙트를 내지 않는다)
+                EffectManager.Inst.PlayOnce(EffectCode.E_BananaTrap, transform.position);
+                AudioManager.Inst.PlayItemSound("BananaTrap", transform.position);
                 myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
             Logger.Log($"test3: banana trap hit");
                 break;
             }
             Logger.Log($"test3: banana trap end");
 
-            // 발동시 오브젝트 작동 불능처리
-
-            if (isItemUse)
-            {
-                yield return null;
-            }
-            else
-            {
-                yield return base.ItemActions();
-            }
             yield return null;
         }
         Debug.Log($"{this} ActiveEnd");
-
-        if (myEffect != null)
-        {
-            myEffect.EffectEndAll();
-        }
-        if (myEffectObj != null)
-        {
-            EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
-        }
 
         // 사용이 끝나면 오브젝트 반환
         ReturnItem();

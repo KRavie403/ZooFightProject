@@ -43,6 +43,9 @@ public class Item_PowerDrink : Items
 
     }
 
+    // 속도를 올린 상태인지 (끝날 때 되돌린다)
+    bool isSpeedUp = false;
+
     protected override IEnumerator ItemActions()
     {
 
@@ -50,10 +53,8 @@ public class Item_PowerDrink : Items
 
         float duringTime = 0;
 
-        // 기본 속도값 저장
-        float BaseSpeedRate = 1.0f;
-
         myPlayer.BaseSpeedRate = myPlayer.BaseSpeedRate * (100 + Value1) / 100;
+        isSpeedUp = true;
 
         // 이펙트 출력
 
@@ -85,6 +86,12 @@ public class Item_PowerDrink : Items
 
         }
 
+        ReturnItem();
+    }
+
+    // 속도와 이펙트는 여기서 되돌린다. 지속시간이 끝나기 전에 반납되어도(다음 아이템 지급) 캐릭터에 남지 않게 한다
+    public override void ItemEnd()
+    {
         if (myEffect != null)
         {
             myEffect.EffectEndAll();
@@ -93,10 +100,12 @@ public class Item_PowerDrink : Items
         {
             EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
         }
+        myEffect = null;
+        myEffectObj = null;
 
-        // 지속시간 종료 후 속도 복귀
-        myPlayer.BaseSpeedRate = BaseSpeedRate;
-        ReturnItem();
+        if (isSpeedUp && myPlayer != null) myPlayer.BaseSpeedRate = 1.0f;
+        isSpeedUp = false;
+        base.ItemEnd();
     }
 
 

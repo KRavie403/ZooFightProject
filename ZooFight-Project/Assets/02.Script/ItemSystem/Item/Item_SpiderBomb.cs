@@ -63,9 +63,12 @@ public class Item_SpiderBomb : Items
         BattleSystems.Inst.routeMaker.RouteKeys[RouteTypes.Arc].
             GetComponent<IRoute>().RouteStart(transform, dir, Value5, Value4, () =>
             {
+                // 날아가는 동안 반납되었으면(다음 아이템 지급, 연결 끊김) 아무것도 하지 않는다
+                if (!isItemUse) return;
                 isMoveEnd = true;
                 if (myPlayer != null) myPlayer.ItemUseEnd();
             });
+        AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
 
         // 착지까지 대기
         while (!isMoveEnd)
@@ -73,6 +76,10 @@ public class Item_SpiderBomb : Items
             yield return null;
         }
 
+        SnapToGround();
+
+        // 거미줄이 퍼지는 이펙트 (크기는 잠금 반경 Value3 = 2에 맞춰 만들었다)
+        EffectManager.Inst.PlayOnce(EffectCode.E_SpiderBomb, transform.position);
         LockBlocksInRange(lockTeam);
 
         ReturnItem();

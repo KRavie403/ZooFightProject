@@ -80,12 +80,12 @@ public class Item_GuardDrink : Items
         myEffect = myEffectObj != null ? myEffectObj.GetComponent<EffectPlayer>() : null;
         if (myEffect != null)
         {
-            myEffect.EffectPlayAll(myPlayer.transform);
+            // 실드가 유지되는 동안 반복 재생한다
+            myEffect.EffectPlayAll(myPlayer.transform, 0, true);
         }
 
         // 실드 사운드 출력
 
-        bool isCrashed = false;
         while (duringTime < Value2)
         {
             duringTime += Time.deltaTime;
@@ -95,7 +95,6 @@ public class Item_GuardDrink : Items
             // 실드가 중간에 파괴되면 종료 (쓰러짐은 PlayerController.ShieldCrashed가 처리한다)
             if(!myPlayer.isShield)
             {
-                isCrashed = true;
                 duringTime += Value2;
             }
 
@@ -103,8 +102,15 @@ public class Item_GuardDrink : Items
             yield return null;
         }
 
-        // 지속시간이 끝나면 실드를 조용히 해제한다 (쓰러지지 않음)
-        if (!isCrashed)
+        ReturnItem();
+
+    }
+
+    // 실드와 이펙트는 여기서 정리한다. 지속시간이 끝나기 전에 반납되어도(다음 아이템 지급) 캐릭터에 남지 않게 한다
+    public override void ItemEnd()
+    {
+        // 실드를 조용히 해제한다 (쓰러지지 않음). 이미 깨졌으면 바뀌는 것이 없다
+        if (myPlayer != null)
         {
             myPlayer.CurShield = 0.0f;
             myPlayer.isShield = false;
@@ -113,15 +119,10 @@ public class Item_GuardDrink : Items
         if (myEffect != null)
         {
             myEffect.EffectEndAll();
-        }
-        if (myEffectObj != null)
-        {
-            EffectManager.Inst.effectPool.ReturnObject(myEffectObj);
+            EffectManager.Inst.effectPool.ReturnObject(myEffect.gameObject);
         }
         myEffect = null;
-
-        ReturnItem();
-
+        base.ItemEnd();
     }
 
 

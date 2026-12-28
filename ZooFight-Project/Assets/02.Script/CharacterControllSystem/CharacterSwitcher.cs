@@ -13,18 +13,28 @@ public class CharacterSwitcher : MonoBehaviour
     [SerializeField]private Button _leftButton;
     [SerializeField]private Button _selectButton;       // 캐릭터 선택 버튼
 
+    private BackendGameData _gameData;                  // 이벤트를 해제할 때 쓸 참조 (씬이 끝날 때 Inst를 새로 만들지 않게)
+
     private void Awake()
     {
-        BackendGameData.Inst.onGameDataLoadEvent.AddListener(UpdateGameData);
+        _gameData = BackendGameData.Inst;
+        _gameData.onGameDataLoadEvent.AddListener(UpdateGameData);
         if (currentCharacter != null)
         {
             spawnPoint = currentCharacter.transform.position;
         }
 
     }
+    private void OnDestroy()
+    {
+        // BackendGameData는 씬이 바뀌어도 남으므로, 사라진 메뉴에서 캐릭터를 만들지 않게 해제한다
+        if (_gameData != null) _gameData.onGameDataLoadEvent.RemoveListener(UpdateGameData);
+    }
+
     private void Start()
     {
-        // 처음 캐릭터를 스폰
+        // 처음 캐릭터를 스폰 (이미 불러온 값이 있으면 그 캐릭터로)
+        _curIndex = GetSavedIndex();
         SpawnCharacter(_curIndex);
 
         //// 버튼 클릭 이벤트에 메서드 연결
@@ -82,7 +92,16 @@ public class CharacterSwitcher : MonoBehaviour
 
     public void UpdateGameData()
     {
-        _curIndex = BackendGameData.Inst.UserGameData.character;
+        // 저장된 캐릭터를 화면에도 보여 준다. 번호만 바꾸면 보이는 캐릭터와 선택 버튼으로 저장되는 캐릭터가 달라진다
+        _curIndex = GetSavedIndex();
+        SpawnCharacter(_curIndex);
         Debug.Log($"업데이트 된 캐릭터 번호: {_curIndex}");
+    }
+
+    // 저장된 캐릭터 번호. 목록 범위를 벗어나면 0번
+    private int GetSavedIndex()
+    {
+        int saved = BackendGameData.Inst.UserGameData.character;
+        return saved >= 0 && saved < characterPrefabs.Length ? saved : 0;
     }
 }

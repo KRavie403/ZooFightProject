@@ -5,18 +5,14 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-using TMPro;
-using BackEnd;
-
 public class WorldManager : MonoBehaviour
 {
     static public WorldManager Inst;
 
     public PlayerController player;
 
-
     const int START_COUNT = 10;
-    const int GAME_TIMER = 90;    //1200
+    const int GAME_TIMER = 90;
 
     private SessionId myPlayerIndex = SessionId.None;
 
@@ -24,11 +20,9 @@ public class WorldManager : MonoBehaviour
     public GameObject playerPool;
     public GameObject[] playerPrefeb;
     public int numOfPlayer = 0;
-    //public GameObject particle;               // (수정)
     private const int MAXPLAYER = 6;
     public int alivePlayer { get; set; }
-    //private Dictionary<SessionId, PlayerController> players;
-    private Dictionary<SessionId, Player> players;  // (수정필요)
+    private Dictionary<SessionId, Player> players;
     private Dictionary<int, string> playersList;
     private Dictionary<int, int> playersModelNum;
     // 세션별로 실제 생성한 캐릭터 모델 번호. 상대가 보낸 모델 번호와 다르면 캐릭터를 교체한다
@@ -38,15 +32,13 @@ public class WorldManager : MonoBehaviour
     private const int fallbackModelNum = 0;
     private Dictionary<SessionId, int> playerSessionId;
     private HashSet<SessionId> commanderSessions;
+    private List<SessionId> statSessions = new List<SessionId>();     // 상태 창에 보여 주는 세션 (창 순서)
     public GameObject startPointObject;
     private List<Vector4> statringPoints;
     #endregion
 
     #region 결과값
-    private List<int> escapeRecord;
     private int result = 0;         // 0: None, 1: Win, 2: Lose, 3: Draw
-    private int winnerTeam;     // 0: Red, 1: Blue
-    private int endTime;
 
     private Stack<SessionId> gameRecord;
     public delegate void PlayerDie(SessionId index);
@@ -69,7 +61,6 @@ public class WorldManager : MonoBehaviour
         if (matchInstance.isReconnectProcess)
         {
             GameSceneManager.GetInstance().SetStartCount(0, false);
-            //GameSceneManager.GetInstance().SetReconnectBoard(BackEndServerManager.GetInstance().myNickName);
         }
     }
 
@@ -92,7 +83,6 @@ public class WorldManager : MonoBehaviour
         Gamemanager.Inst.IsGameEnd = false;
         Gamemanager.Inst.IsGameEndSent = false;
         isMatchEndRequested = false;
-        //Gamemanager.Inst.IsGameStart = true;
         SetPlayerAttribute();
         OnGameStart();
         return true;
@@ -111,71 +101,8 @@ public class WorldManager : MonoBehaviour
             point.w = child.transform.rotation.eulerAngles.y;
             statringPoints.Add(point);
         }
-
-        //dieEvent += PlayerDieEvent;
     }
 
-    private void PlayerEndEvent(SessionId index) // 캐릭터 죽음 이벤트를 종료 이벤트로 바꿔야하나? <<
-    {
-        alivePlayer -= 1;
-        //players[index].gameObject.SetActive(false);
-
-        //파티클
-        //var expObject = Instantiate(particle, players[index].GetPosition(), Quaternion.identity);
-        //Destroy(expObject, 5);
-
-        //InGameUiManager.GetInstance().SetScoreBoard(alivePlayer);
-        gameRecord.Push(index);
-
-        //Debug.Log(string.Format("Player Die : " + players[index].GetNickName()));
-
-        // 호스트가 아니면 바로 리턴
-        if (!BackEndMatchManager.GetInstance().IsHost())
-        {
-            return;
-        }
-
-        if (BackEndMatchManager.GetInstance().nowModeType == MatchModeType.TeamOnTeam)
-        {
-            //if (alivePlayer == 2)
-            //{
-            //    int remainTeamNumber = -1;
-            //    SessionId remainSession = SessionId.None;
-            //    foreach (var player in players)
-            //    {
-            //        if (player.Value.GetIsLive() == false)
-            //        {
-            //            continue;
-            //        }
-            //        if (remainTeamNumber == -1)
-            //        {
-            //            remainTeamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(player.Key);
-            //            remainSession = player.Key;
-            //        }
-            //        else if (remainTeamNumber == BackEndMatchManager.GetInstance().GetTeamInfo(player.Key))
-            //        {
-            //            //남은 플레이어들이 같은편이면 그대로 게임종료 메시지를 보냄
-            //            gameRecord.Push(remainSession);
-            //            gameRecord.Push(player.Key);
-            //            SendGameEndOrder();
-            //            return;
-            //        }
-            //    }
-            //}
-        }
-        // 1명 이하로 플레이어가 남으면 바로 종료 체크
-        if (alivePlayer <= 1)
-        {
-            SendGameEndOrder();
-        }
-    }
-
-    /// <summary>
-    /// 게임 종료 조건
-    ///  1) 팀 블록이 먼저 탈출한 경우
-    ///  2) 탈출구에 더 가까운 경우
-    /// </summary>
-    /// 
     private void OnEnable()
     {
         VictoryDecision.OnGameVictory += HandleGameVictory;
@@ -186,6 +113,9 @@ public class WorldManager : MonoBehaviour
         VictoryDecision.OnGameVictory -= HandleGameVictory;
     }
 
+    /// <summary>
+    /// 팀 블록이 골에 들어갔을 때(VictoryDecision.OnGameVictory) 게임을 끝내는 함수
+    /// </summary>
     private void HandleGameVictory(Team winnerTeam)
     {
         Logger.Log($"게임 승리 팀: {winnerTeam}");
@@ -209,16 +139,13 @@ public class WorldManager : MonoBehaviour
 
         foreach (SessionId session in sessions)
         {
-            //if(BackEndMatchManager.GetInstance().GetTeamInfo(session) ==)
             gameRecord.Push(session);
         }
         GameEndMessage message = new GameEndMessage(gameRecord);
         // 호스트가 판정한 승리 팀을 함께 보낸다 (시간 종료면 NotSetting = 무승부)
         message.winnerTeam = (int)Gamemanager.Inst.VictoryTeam;
 
-        //GameEndMessage message = new GameEndMessage(result, winnerTeam, endTime, seesionList);
         BackEndMatchManager.GetInstance().SendDataToInGame<GameEndMessage>(message);
-
     }
 
     public SessionId GetMyPlayerIndex()
@@ -249,34 +176,16 @@ public class WorldManager : MonoBehaviour
             return;
         }
 
-        //players = new Dictionary<SessionId, PlayerController>();
-        players = new Dictionary<SessionId, Player>();
-        playersList = new Dictionary<int, string>();
-        playersModelNum = new Dictionary<int, int>();
-        spawnedModelNum = new Dictionary<SessionId, int>();
-        playerSessionId = new Dictionary<SessionId, int>();
-        commanderSessions = new HashSet<SessionId>();
+        ResetPlayerTables();
         BackEndMatchManager.GetInstance().SetPlayerSessionList(gamers);
 
         int index = 0;
-        int startPointIndex = 0;
         // 상대의 모델은 아직 모르므로 우선 내 모델로 생성하고, 상대가 보낸 PlayerModelIdMessage로 교체한다
         // 저장된 캐릭터가 아직 플레이할 수 없는 프리팹이면 기본 캐릭터로 생성하고, 상대에게도 기본 모델 번호를 보낸다
         int modelNum = GetPlayableModelNum(BackendGameData.Inst.UserGameData.character);
         myModelNum = modelNum;
         foreach (var sessionId in gamers)
         {
-            var teamNumber = BackEndMatchManager.GetInstance().GetTeamInfo(sessionId);
-
-
-            //임시
-            var nick = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
-            Logger.Log($"!sessionId: {index} : {sessionId}");
-            Logger.Log($"!index: {index}, teamNumber:  {teamNumber}, nickname: {nick}");
-            Logger.Log($"!sessionId startingPoint: {statringPoints.Count}");
-
-            if (index >= MAXPLAYER) break;
-
             // 지시자는 캐릭터 없이 위에서 내려다보는 시점으로 참여한다 (역할은 호스트가 RoleAssignMessage로 정해 보냈다)
             // 플레이어 번호(UI 순서)와 시작 위치 번호는 세션 순서를 그대로 쓰므로 지시자도 번호 하나를 차지한다
             if (BackEndMatchManager.GetInstance().IsCommander(sessionId))
@@ -286,25 +195,14 @@ public class WorldManager : MonoBehaviour
                 {
                     myPlayerIndex = sessionId;
                 }
-
-                index++;
-                playersList[index] = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
-                playerSessionId[sessionId] = index;
-                playersModelNum[index] = modelNum;
-                Logger.Log($"!!지시자 playerSessionId[{sessionId}]: index: {index} - nickname: {playersList[index]}");
-                continue;
+            }
+            else
+            {
+                SpawnPlayer(sessionId, index, modelNum);
             }
 
-            SpawnPlayer(sessionId, index, modelNum);
-
             index++;
-
-            playersList[index] = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
-            playerSessionId[sessionId] = index;
-            playersModelNum[index] = modelNum;
-            spawnedModelNum[sessionId] = modelNum;
-            Logger.Log($"!!playersModelNum[{index}] = {modelNum}");
-            Logger.Log($"!!playerSessionId[{sessionId}]: index: {index} - nickname: {playersList[index]}");
+            RegisterPlayer(sessionId, index, modelNum);
         }
 
         // 프로필 UI는 우선 생성한 모델로 표시 (상대 모델은 메시지를 받으면 갱신)
@@ -324,75 +222,35 @@ public class WorldManager : MonoBehaviour
             SendMyModelId();
         }
 
-        // 필요없으면 지우기
-#region players 0,3/1,2,4,5 분리
-
-        //foreach (var sessionId in gamers)
-        //{
-        //    Logger.Log($"!sessionId: {index} : {sessionId}");
-        //    Logger.Log($"!sessionId startingPoint: {statringPoints.Count}");
-
-        //    Logger.Log($"Current index: {index}");
-        //    if (index >= MAXPLAYER) break;
-
-        //    Logger.Log($"num: {index + 1} - modelId: {modelNum}");
-        //    PlayerModelIdMessage msg = new PlayerModelIdMessage(sessionId, modelNum);
-        //    Logger.Log("!!msg-modelId: " + msg.modelId);
-        //    BackEndMatchManager.GetInstance().SendDataToInGame<PlayerModelIdMessage>(msg);
-
-        //    if (index == 0 || index == 3)
-        //    {
-        //        index++;
-        //        commanderSessions.Add(sessionId);
-        //        players.Add(sessionId, null); // null로 저장
-        //        playersList[index] = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
-        //        playerSessionId[sessionId] = index;
-        //        Logger.Log($"playerSessionId[{sessionId}]: index: {index} - nickname: {playersList[index]}");
-        //        continue;
-        //    }
-
-        //    GameObject player = Instantiate(playerPrefeb[modelNum], new Vector3(statringPoints[startPointIndex].x, statringPoints[startPointIndex].y, statringPoints[startPointIndex].z), Quaternion.identity, playerPool.transform);
-        //    //players.Add(sessionId, player.GetComponent<PlayerController>());
-        //    players.Add(sessionId, player.GetComponent<Player>());
-
-        //    if (BackEndMatchManager.GetInstance().IsMySessionId(sessionId))
-        //    {
-        //        Logger.Log($"!IsMySessionId: {sessionId}");
-        //        myPlayerIndex = sessionId;
-        //        players[sessionId].Initialize(true, myPlayerIndex, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), statringPoints[startPointIndex].w);
-        //    }
-        //    else
-        //    {
-        //        Logger.Log($"!JustSessionId: {sessionId}");
-        //        players[sessionId].Initialize(false, sessionId, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), statringPoints[startPointIndex].w);
-        //    }
-
-        //    index++;
-        //    startPointIndex++;
-
-
-
-        //    playersList[index] = BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId);
-        //    playerSessionId[sessionId] = index;
-        //    playersModelNum[index] = modelNum;
-        //    Logger.Log($"playersModelNum[{index}] = {modelNum}");
-        //    Logger.Log($"playerSessionId[{sessionId}]: index: {index} - nickname: {playersList[index]}");
-        //}
-#endregion // <<<<필요없으면 지우기
-
         Logger.Log("Num Of Current Player : " + size);
 
-        // 스코어 보드 설정
         alivePlayer = size;
-        //InGameUiManager.GetInstance().SetScoreBoard(alivePlayer);
+    }
+
+    private void ResetPlayerTables()
+    {
+        players = new Dictionary<SessionId, Player>();
+        playersList = new Dictionary<int, string>();
+        playersModelNum = new Dictionary<int, int>();
+        spawnedModelNum = new Dictionary<SessionId, int>();
+        playerSessionId = new Dictionary<SessionId, int>();
+        commanderSessions = new HashSet<SessionId>();
+    }
+
+    // 플레이어 번호(1부터)로 닉네임과 모델 번호를 찾을 수 있게 등록한다. 지시자도 등록한다
+    private void RegisterPlayer(SessionId sessionId, int index, int modelNum)
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        playersList[index] = match.GetNickNameBySessionId(sessionId);
+        playerSessionId[sessionId] = index;
+        playersModelNum[index] = modelNum;
+        Logger.Log($"플레이어 등록 {index}: {sessionId}, {playersList[index]}, 팀 {match.GetTeamInfo(sessionId)}, 모델 {modelNum}, 지시자 {commanderSessions.Contains(sessionId)}");
     }
 
     public void OnGameStart()
     {
         if (BackEndMatchManager.GetInstance() == null)
         {
-            // 카운트 다운 : 종료
-            //InGameUiManager.GetInstance().SetStartCount(0, false);
             return;
         }
         if (BackEndMatchManager.GetInstance().IsHost())
@@ -406,7 +264,6 @@ public class WorldManager : MonoBehaviour
                 List<SessionId> seesionList = BackEndMatchManager.GetInstance().sessionIdList;
 
                 GameEndMessage gameEndMessage = new GameEndMessage(gameRecord);
-                //GameEndMessage gameEndMessage = new GameEndMessage(result, winnerTeam, endTime, seesionList);
                 BackEndMatchManager.GetInstance().SendDataToInGame<GameEndMessage>(gameEndMessage);
                 return;
             }
@@ -414,7 +271,7 @@ public class WorldManager : MonoBehaviour
         SetPlayerInfo();
     }
 
-#region 타이머 설정
+    #region 타이머 설정
     public IEnumerator StartCount()
     {
         StartCountMessage msg = new StartCountMessage(START_COUNT);
@@ -436,7 +293,6 @@ public class WorldManager : MonoBehaviour
 
     public IEnumerator GameTimer()
     {
-
         GameTimerMessage msg = new GameTimerMessage(GAME_TIMER);
 
         // 카운트 다운
@@ -445,7 +301,6 @@ public class WorldManager : MonoBehaviour
             if (Gamemanager.Inst.IsGameEnd) yield break;
 
             msg.time = GAME_TIMER - i;
-            endTime = GAME_TIMER - i;
             BackEndMatchManager.GetInstance().SendDataToInGame<GameTimerMessage>(msg);
             yield return new WaitForSeconds(1); //1초 단위
         }
@@ -457,8 +312,7 @@ public class WorldManager : MonoBehaviour
         BackEndMatchManager.GetInstance().SendDataToInGame<GameTimeOverMessage>(gameTimeOverMessage);
     }
 
-#endregion
-
+    #endregion
 
     public void PreInGame()
     {
@@ -570,10 +424,6 @@ public class WorldManager : MonoBehaviour
                 KeyMessage keyMessage = DataParser.ReadJsonData<KeyMessage>(args.BinaryUserData);
                 ProcessKeyEvent(args.From.SessionId, keyMessage);
                 break;
-            //case Protocol.Type.PlayerMove:
-            //    PlayerMoveMessage moveMessage = DataParser.ReadJsonData<PlayerMoveMessage>(args.BinaryUserData);
-            //    ProcessPlayerData(moveMessage);
-            //    break;
             case Protocol.Type.PlayerAttack:
                 PlayerAttackMessage attackMessage = DataParser.ReadJsonData<PlayerAttackMessage>(args.BinaryUserData);
                 ProcessPlayerData(attackMessage);
@@ -623,9 +473,12 @@ public class WorldManager : MonoBehaviour
                 if (downedMessage.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(downedMessage);
                 break;
-            //case DataScripts.Type.BlockData:
-            //    BlockData blockDataMessage = DataParser.ReadJsonData<BlockData>(args.BinaryUserData);
-            //    break;
+            case Protocol.Type.PlayerHp:
+                PlayerHpMessage hpMessage = DataParser.ReadJsonData<PlayerHpMessage>(args.BinaryUserData);
+                // 자기 세션의 체력만 알릴 수 있다
+                if (hpMessage.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(hpMessage);
+                break;
             case Protocol.Type.GameSync:
                 GameSyncMessage syncMessage = DataParser.ReadJsonData<GameSyncMessage>(args.BinaryUserData);
                 ProcessSyncData(syncMessage);
@@ -648,7 +501,6 @@ public class WorldManager : MonoBehaviour
         {
             case DataScripts.DataTypes.CharacterData:
                 CharacterData moveMessage = DataParser.ReadJsonData<CharacterData>(args.BinaryUserData);
-                //ProcessPlayerData(moveMessage);
                 break;
             case DataScripts.DataTypes.PlayerBasicData:
                 C_MovementData data = DataParser.ReadJsonData<C_MovementData>(args.BinaryUserData);
@@ -667,20 +519,6 @@ public class WorldManager : MonoBehaviour
                 // 위 Protocol.Type switch의 default와 같은 이유로 로그를 남기지 않는다
                 return;
         }
-        //switch (bda.type)
-        //{
-        //    case DataScripts.DataTypes.CharacterData:
-        //        CharacterData moveMessage = DataParser.ReadJsonData<CharacterData>(args.BinaryUserData);
-        //        ProcessPlayerData(moveMessage);
-        //        break;
-        //    case DataScripts.DataTypes.ItemData:
-        //        break;
-        //    case DataScripts.DataTypes.BlockData:
-        //        break;
-        //    default:
-        //        Logger.Log("Unknown datascript type");
-        //        return;
-        //}
     }
 
     public void OnRecieveForLocal(KeyMessage keyMessage)
@@ -693,119 +531,25 @@ public class WorldManager : MonoBehaviour
         ProcessPlayerData(message);
     }
 
+    // 키 입력을 호스트가 대신 처리하던 자리. 이동은 각 클라이언트가 C_MovementData로 직접 알리므로 지금은 처리하지 않는다
     private void ProcessKeyEvent(SessionId index, KeyMessage keyMessage)
     {
-        if (BackEndMatchManager.GetInstance().IsHost() == false)
-        {
-            //호스트만 수행
-            return;
-        }
-        bool isMove = false;
-        bool isAttack = false;
-        bool isNoMove = false;
-
-        int keyData = keyMessage.keyData;
-
-        Vector3 moveVector = Vector3.zero;
-        Vector3 attackPos = Vector3.zero;
-        // 모르는 세션이면 처리하지 않는다 (index는 송신자 세션 args.From.SessionId)
-        Player keyPlayer = GetPlayer(index);
-        if (keyPlayer == null) return;
-        Vector3 playerPos = keyPlayer.GetPosition();
-        if ((keyData & KeyEventCode.MOVE) == KeyEventCode.MOVE)
-        {
-            moveVector = new Vector3(keyMessage.x, keyMessage.y, keyMessage.z);
-            moveVector = Vector3.Normalize(moveVector);
-            isMove = true;
-        }
-        //if ((keyData & KeyEventCode.ATTACK) == KeyEventCode.ATTACK)
-        //{
-        //    attackPos = new Vector3(keyMessage.x, keyMessage.y, keyMessage.z);
-        //    players[index].Attack(attackPos);
-        //    isAttack = true;
-        //}
-
-        if ((keyData & KeyEventCode.NO_MOVE) == KeyEventCode.NO_MOVE)
-        {
-            isNoMove = true;
-        }
-
-        if (isMove)
-        {
-            //players[index].SetMoveVector(moveVector);
-            //PlayerMoveMessage msg = new PlayerMoveMessage(index, playerPos, moveVector);
-            //BackEndMatchManager.GetInstance().SendDataToInGame<PlayerMoveMessage>(msg);
-        }
-        if (isNoMove)
-        {
-            //PlayerNoMoveMessage msg = new PlayerNoMoveMessage(index, playerPos);
-            //BackEndMatchManager.GetInstance().SendDataToInGame<PlayerNoMoveMessage>(msg);
-        }
-        //if (isAttack)
-        //{
-        //    PlayerAttackMessage msg = new PlayerAttackMessage(index, attackPos);
-        //    BackEndMatchManager.GetInstance().SendDataToInGame<PlayerAttackMessage>(msg);
-        //}
     }
 
     private void ProcessPlayerData(C_MovementData data)
     {
-        if (data.playerId == BackEndMatchManager.GetInstance().GetMySessionId())
-            return;
-
-        PlayerController controller = GetRemoteController(data.playerId);
-        if (controller == null)
-            return;
+        if (!TryGetSenderController(data.playerId, out PlayerController controller)) return;
 
         controller.curNetPos = data.curPos;
         controller.curNetRot = data.curRot;
 
         controller.curNetAxis = new Vector2(
-    data.curAxis.x,
-    data.curAxis.z);
+            data.curAxis.x,
+            data.curAxis.z);
 
         // 이동 정보는 초당 수십 번 오므로 로그를 남기지 않는다 (에디터 프레임 저하 원인)
-
     }
 
-    private void ProcessAttackKeyData(SessionId session, Vector3 pos)
-    {
-        //players[session].Attack(pos);
-        PlayerAttackMessage msg = new PlayerAttackMessage(session, pos);
-        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerAttackMessage>(msg);
-    }
-
-    private void ProcessPlayerData(PlayerMoveMessage data)
-    {
-        if (BackEndMatchManager.GetInstance().IsHost() == true)
-        {
-            //호스트면 리턴
-            return;
-        }
-        Vector3 moveVector = new Vector3(data.xDir, data.yDir, data.zDir);
-        //moveVector가 같으면 방향 & 이동량 같으므로 적용 굳이 안함
-        if (!moveVector.Equals(players[data.playerSession].moveVector))
-        {
-            players[data.playerSession].SetPosition(data.xPos, data.yPos, data.zPos);
-            players[data.playerSession].SetMoveVector(moveVector);
-        }
-    }
-
-    //private void ProcessPlayerData(CharacterData data)
-    //{
-    //    //if (BackEndMatchManager.GetInstance().IsHost() == true)
-    //    //{
-    //    //    //호스트면 리턴
-    //    //    return;
-    //    //}
-    //    //Vector3 moveVector = new Vector3(data.xDir, data.yDir, data.zDir);
-    //    ////moveVector가 같으면 방향 & 이동량 같으므로 적용 굳이 안함
-    //    //if (!moveVector.Equals(players[data.playerSession].moveVector))
-    //    //{
-    //    //    players[data.playerSession].SetPosition(data.xPos, data.yPos, data.zPos);
-    //    //    players[data.playerSession].SetMoveVector(moveVector);
-    //    //}
-    //}
     private void ProcessPlayerData(PlayerNoMoveMessage data)
     {
         // 호스트가 다른 플레이어 대신 보내는 구조라 송신자 일치는 확인하지 않고, 세션 존재만 확인한다
@@ -815,7 +559,6 @@ public class WorldManager : MonoBehaviour
         player.SetPosition(data.xPos, data.yPos, data.zPos);
         player.SetMoveVector(Vector3.zero);
     }
-
 
     // 블록 위치 동기화: 블록을 잡은 클라이언트가 보낸 위치를 나머지 클라이언트가 따라간다
     private void ProcessBlockPosition(SessionId from, int blockId, Vector3 pos, bool isStop)
@@ -849,8 +592,7 @@ public class WorldManager : MonoBehaviour
     }
     private void ProcessPlayerData(PlayerDamegedMessage data)
     {
-        //players[data.playerSession].Damaged();
-        //EffectManager.instance.EnableEffect(data.hit_x, data.hit_y, data.hit_z);
+        // 지금은 이 메시지를 보내는 코드가 없고, 받아도 처리하지 않는다
     }
 
     private void SendMyModelId()
@@ -864,32 +606,52 @@ public class WorldManager : MonoBehaviour
     {
         GameSceneManager.GetInstance().SetPlayerProfile(index, playersList[index], modelId);
         GameSceneManager.GetInstance().GetUser(index, modelId);
-        if (commanderSessions != null && commanderSessions.Contains(myPlayerIndex))
+        // 상태 창: 수행자는 나와 같은 팀 동료, 지시자는 같은 팀 수행자들
+        statSessions = GetMyTeamPerformers();
+        GameSceneManager.GetInstance().SetTeamStatUI(statSessions.ConvertAll(session => playersModelNum[playerSessionId[session]]));
+    }
+
+    // 상태 창의 체력 바와 아이템 칸. 아이템은 지급, 사용, 제거되는 곳이 여러 곳이고 캐릭터도 다시 생성될 수 있어, 매 프레임 지금 값을 읽는다
+    private void LateUpdate()
+    {
+        if (statSessions.Count == 0) return;
+        GameSceneManager ui = GameSceneManager.GetInstance();
+        if (ui == null) return;
+
+        for (int i = 0; i < statSessions.Count; i++)
         {
-            // 지시자 화면: 같은 팀 수행자들의 캐릭터 (플레이어 번호 순서)
-            GameSceneManager.GetInstance().SetCommanderStatUI(GetMyTeamPerformerModels());
-        }
-        else
-        {
-            GameSceneManager.GetInstance().UpdateCharacterUI(index, playersModelNum);
+            PlayerController controller = GetRemoteController(statSessions[i]);
+            if (controller == null) continue;
+
+            // 동료의 체력은 그 플레이어의 클라이언트가 바뀔 때마다 보낸 값이다 (PlayerHpMessage)
+            ui.SetStatHp(i, controller.MaxHP > 0.0f ? controller.CurHP / controller.MaxHP : 0.0f);
+
+            // 스태미나는 본인 화면에서만 계산하므로 동료의 바는 가득 찬 채로 보인다
+            ui.SetStatSp(i, controller.MaxSP > 0.0f ? controller.CurSP / controller.MaxSP : 0.0f);
+
+            Items item = controller.curItems;
+            // 이미 쓴 아이템은 효과가 끝날 때까지 curItems에 남아 있으므로 빈 칸으로 보여 준다
+            bool hasItem = item != null && !item.IsItemUsed;
+            ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null);
         }
     }
 
-    // 내 팀 수행자들의 모델 번호 (플레이어 번호 순서)
-    private List<int> GetMyTeamPerformerModels()
+    // 내 팀 수행자들 (내가 수행자면 내가 맨 앞, 나머지는 플레이어 번호 순서). 지시자는 캐릭터가 없어 빠진다
+    private List<SessionId> GetMyTeamPerformers()
     {
         BackEndMatchManager match = BackEndMatchManager.GetInstance();
         int myTeam = match.GetTeamInfo(myPlayerIndex);
         List<KeyValuePair<SessionId, int>> members = new List<KeyValuePair<SessionId, int>>(playerSessionId);
         members.Sort((x, y) => x.Value.CompareTo(y.Value));
 
-        List<int> models = new List<int>();
+        List<SessionId> performers = new List<SessionId>();
         foreach (var member in members)
         {
             if (commanderSessions.Contains(member.Key) || match.GetTeamInfo(member.Key) != myTeam) continue;
-            models.Add(playersModelNum[member.Value]);
+            if (member.Key == myPlayerIndex) performers.Insert(0, member.Key);
+            else performers.Add(member.Key);
         }
-        return models;
+        return performers;
     }
 
     private void ProcessPlayerData(PlayerModelIdMessage data)
@@ -960,7 +722,6 @@ public class WorldManager : MonoBehaviour
         return null;
     }
 
-    // 상대 캐릭터를 받은 모델 번호의 프리팹으로 다시 생성한다. players 딕셔너리의 값만 바뀌므로 다른 처리는 그대로 동작한다
     /// <summary>
     /// 캐릭터를 시작 위치(pointIndex)에 생성하는 함수. 내 세션이면 내 캐릭터로 지정한다
     /// </summary>
@@ -1056,7 +817,6 @@ public class WorldManager : MonoBehaviour
             Commander.GetOrCreate().SetCommanderView(amICommander);
             if (amICommander == false)
             {
-                GameSceneManager.GetInstance().ResetStatUI();
                 // 새로 만든 내 캐릭터의 모델을 다른 클라이언트에 알린다
                 SendMyModelId();
             }
@@ -1064,6 +824,7 @@ public class WorldManager : MonoBehaviour
         return changed;
     }
 
+    // 상대 캐릭터를 받은 모델 번호의 프리팹으로 다시 생성한다. players 딕셔너리의 값만 바뀌므로 다른 처리는 그대로 동작한다
     private void ReplaceRemotePlayerModel(SessionId session, int modelId)
     {
         if (spawnedModelNum.TryGetValue(session, out int spawned) && spawned == modelId) return;
@@ -1086,7 +847,7 @@ public class WorldManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 수신한 세션 ID로 다른 플레이어의 PlayerController를 찾는 함수
+    /// 세션 ID로 플레이어의 PlayerController를 찾는 함수
     /// 모르는 세션이거나 컨트롤러가 없으면 null (릴레이 데이터는 신뢰하지 않는다)
     /// </summary>
     private PlayerController GetRemoteController(SessionId session)
@@ -1094,6 +855,18 @@ public class WorldManager : MonoBehaviour
         Player player = GetPlayer(session);
         if (player == null) return null;
         return player.GetComponent<PlayerController>();
+    }
+
+    /// <summary>
+    /// 메시지를 보낸 다른 플레이어의 PlayerController를 찾는 함수. 처리할 필요가 없는 메시지면 false.
+    /// 서버는 보낸 클라이언트에게도 다시 보내므로(호스트는 자기 메시지를 거르지 않는다), 이미 처리한 내 메시지는 거른다
+    /// </summary>
+    private bool TryGetSenderController(SessionId session, out PlayerController controller)
+    {
+        controller = null;
+        if (session == BackEndMatchManager.GetInstance().GetMySessionId()) return false;
+        controller = GetRemoteController(session);
+        return controller != null;
     }
 
     /// <summary>
@@ -1110,29 +883,17 @@ public class WorldManager : MonoBehaviour
     private void ProcessPlayerData(GetItem data)
     {
         Logger.Log($"Item Test (생성) / dataPlayerID: {data.playerSession}, thisPlayerId:{BackEndMatchManager.GetInstance().GetMySessionId()}");
-        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
-            return;
-
-        Logger.Log($"Item Test / 여기?");
-        PlayerController controller = GetRemoteController(data.playerSession);
-        if (controller == null)
-            return;
-        Logger.Log($"Item Test / 아님 여기??");
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
 
         controller.GetItem(data.itemCode);
         Logger.Log($"Item Test / {playerSessionId[data.playerSession]} player - ID: {data.playerSession} / 아이템 생성");
     }
 
-
     // 플레이어 아이템 준비
     private void ProcessPlayerData(ItemReady data)
     {
         Logger.Log($"Item Test (준비) / dataPlayerID: {data.playerSession}, thisPlayerId:{BackEndMatchManager.GetInstance().GetMySessionId()}");
-        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
-            return;
-        PlayerController controller = GetRemoteController(data.playerSession);
-        if (controller == null)
-            return;
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
 
         controller.ExecuteItemReady(data.isReady);
 
@@ -1143,27 +904,18 @@ public class WorldManager : MonoBehaviour
     private void ProcessPlayerData(ImmediateUseItem data)
     {
         Logger.Log($"Item Test (사용) / dataPlayerID: {data.playerSession}, thisPlayerId:{BackEndMatchManager.GetInstance().GetMySessionId()}");
-        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
-            return;
-        PlayerController controller = GetRemoteController(data.playerSession);
-        if (controller == null)
-            return;
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
 
         controller.ExecuteItemUse();
 
         Logger.Log($"Item Test / {playerSessionId[data.playerSession]} player - ID: {data.playerSession} / 아이템 사용중");
     }
 
-
     // 뿅망치 내리찍기 확인 (휘두른 플레이어 본인의 클라이언트가 보낸다)
     private void ProcessPlayerData(HammerImpactMessage data)
     {
         // 서버는 보낸 클라이언트에게도 다시 보내므로, 자기 망치는 이미 판정했다
-        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
-            return;
-        PlayerController controller = GetRemoteController(data.playerSession);
-        if (controller == null)
-            return;
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
 
         // 휘두르는 중인 망치가 없으면 무시한다
         Item_ToyHammer hammer = controller.curItems as Item_ToyHammer;
@@ -1199,11 +951,7 @@ public class WorldManager : MonoBehaviour
     private void ProcessPlayerData(PlayerDownedMessage data)
     {
         // 서버는 보낸 클라이언트에게도 다시 보내므로, 자기 쓰러짐은 이미 처리했다
-        if (data.playerSession == BackEndMatchManager.GetInstance().GetMySessionId())
-            return;
-        PlayerController controller = GetRemoteController(data.playerSession);
-        if (controller == null)
-            return;
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
 
         // 쓰러진 위치를 원격 캐릭터의 목표 위치로 두고 따라가게 한다 (이동 동기화와 같은 방식).
         // 쓰러진 동안은 움직이지 않으므로 이동 입력도 0으로 둔다
@@ -1213,6 +961,16 @@ public class WorldManager : MonoBehaviour
         controller.ExecuteDownAction();
     }
 
+    // 플레이어의 현재 체력 (체력이 바뀐 플레이어 본인의 클라이언트가 보낸다). 상태 창의 체력 바에 쓰인다
+    private void ProcessPlayerData(PlayerHpMessage data)
+    {
+        // 서버는 보낸 클라이언트에게도 다시 보내므로, 자기 체력은 이미 반영되어 있다
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
+        if (float.IsNaN(data.hp)) return;
+
+        // 표시할 값만 바꾼다. 쓰러짐은 PlayerDownedMessage로 따로 온다
+        controller.CurHP = data.hp;
+    }
 
     private void ProcessSyncData(GameSyncMessage syncMessage)
     {
@@ -1236,7 +994,6 @@ public class WorldManager : MonoBehaviour
                 var y = player.GetPosition().y;
                 player.SetPosition(new Vector3(syncMessage.xPos[index], y, syncMessage.zPos[index]));
             }
-            //player.SetHP(syncMessage.hpValue[index]);
             index++;
         }
         BackEndMatchManager.GetInstance().SetHostSession(syncMessage.host);
@@ -1280,13 +1037,6 @@ public class WorldManager : MonoBehaviour
         float[] hp = new float[numOfClient];
         bool[] online = new bool[numOfClient];
         int index = 0;
-        //foreach (var player in players)
-        //{
-        //    xPos[index] = player.Value.GetPosition().x;
-        //    zPos[index] = player.Value.GetPosition().z;
-        //    //hp[index] = player.Value.hp;
-        //    index++;
-        //}
         // 받는 쪽(ProcessSyncData)과 같은 세션 순서로 보낸다
         List<SessionId> sessions = new List<SessionId>(players.Keys);
         sessions.Sort();
@@ -1297,8 +1047,6 @@ public class WorldManager : MonoBehaviour
             {
                 xPos[index] = player.GetPosition().x;
                 zPos[index] = player.GetPosition().z;
-                //hp[index] = player.Value.hp;
-                //online[index] = true;
             }
             else
             {
@@ -1306,7 +1054,6 @@ public class WorldManager : MonoBehaviour
                 xPos[index] = 0f;
                 zPos[index] = 0f;
                 hp[index] = 0f;
-                //online[index] = true;
             }
             index++;
         }
@@ -1317,6 +1064,4 @@ public class WorldManager : MonoBehaviour
     {
         return players[myPlayerIndex].GetPosition();
     }
-
-
 }

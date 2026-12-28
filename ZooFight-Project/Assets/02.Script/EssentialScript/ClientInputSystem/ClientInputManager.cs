@@ -26,8 +26,12 @@ public class ClientInputManager : Singleton<ClientInputManager>
     // Update is called once per frame
     void Update()
     {
+        // 내 캐릭터가 정해지기 전이거나 캐릭터가 없는 씬이면 입력을 보낼 곳이 없다
+        if (Gamemanager.Inst.currentPlayer == null) return;
+
         // 테스트용
-        InputKeyDown();
+        // 승패가 정해진 뒤에는 새 동작을 시작하지 않는다 (승패 모션 유지). 누르고 있던 키를 떼는 것은 처리한다
+        if (!IsPlayEnded) InputKeyDown();
         InputKeyStay();
         InputKeyUp();
         UpdateMoveAxis();
@@ -55,6 +59,29 @@ public class ClientInputManager : Singleton<ClientInputManager>
         #endregion
     }
 
+    // 승패가 정해졌거나 결과 화면으로 넘어갔는지
+    bool IsPlayEnded
+    {
+        get
+        {
+            Gamemanager.GameState state = Gamemanager.Inst.GetGameState();
+            return Gamemanager.Inst.IsGameEnd
+                || state == Gamemanager.GameState.Over
+                || state == Gamemanager.GameState.Result;
+        }
+    }
+
+    // 테스트 키(ItemCreate)로 아이템을 받을 수 있는지. 매치에서는 게임이 진행 중일 때만 받는다
+    // 매치 없이 바로 연 테스트 씬은 상태가 처음 값(Login)에 머무르므로 그대로 허용한다
+    bool CanCreateItem
+    {
+        get
+        {
+            Gamemanager.GameState state = Gamemanager.Inst.GetGameState();
+            return state == Gamemanager.GameState.InGame || state == Gamemanager.GameState.Login;
+        }
+    }
+
     // 같은 축의 두 키가 함께 눌렸을 때 나중에 누른 쪽 (+1: 앞/오른쪽, -1: 뒤/왼쪽)
     int lastPressedY = 0;
     int lastPressedX = 0;
@@ -68,6 +95,14 @@ public class ClientInputManager : Singleton<ClientInputManager>
     {
         PlayerController player = Gamemanager.Inst.currentPlayer;
         if (player == null) return;
+
+        // 승패 모션을 하는 채로 미끄러지지 않게 멈춘다
+        if (IsPlayEnded)
+        {
+            player.AxisX = 0;
+            player.AxisY = 0;
+            return;
+        }
 
         bool forward = Input.GetKey(KeySetting.keys[KeyAction.Forward]);
         bool backward = Input.GetKey(KeySetting.keys[KeyAction.Backward]);
@@ -95,8 +130,11 @@ public class ClientInputManager : Singleton<ClientInputManager>
 
     public void MouseAxis()
     {
-        Gamemanager.Inst.currentPlayer.TargetCamera.AxisX = Input.GetAxis("Mouse X");
-        Gamemanager.Inst.currentPlayer.TargetCamera.AxisY = Input.GetAxis("Mouse Y");
+        CharacterCamera targetCamera = Gamemanager.Inst.currentPlayer.TargetCamera;
+        if (targetCamera == null) return;
+
+        targetCamera.AxisX = Input.GetAxis("Mouse X");
+        targetCamera.AxisY = Input.GetAxis("Mouse Y");
 
         //Gamemanager.Inst.currentPlayer.GetComponentInChildren<CharacterCamera>().AxisX
         //    = Input.GetAxis("Mouse X");
@@ -168,7 +206,7 @@ public class ClientInputManager : Singleton<ClientInputManager>
         {
             Gamemanager.Inst.currentPlayer.SetRunning(true);
         }
-        if (Input.GetKeyDown(KeySetting.keys[KeyAction.ItemCreate]))
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.ItemCreate]) && CanCreateItem)
         {
             Logger.Log("key check: 아이템 생성 버튼 눌리는 중");
             Gamemanager.Inst.currentPlayer.GetItem();

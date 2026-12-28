@@ -2,108 +2,61 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-
 /// <summary>
 /// 아이템명 : 휘핑기
-/// Value 1 미는 힘
-/// Value 2 미는 시간
-/// Value 3 미는 반경
-/// Value 4 미는 길이
+/// Value 1 밀려나는 속도
+/// Value 2 바람을 내는 시간
+/// Value 3 바람의 반경
+/// Value 4 바람의 길이
+/// 앞에 있는 적을 바람으로 날려 보낸다. 한 번 쓸 때 적마다 한 번만 맞고, 블록은 밀리지 않는다
 /// </summary>
 
-public class Item_WhippingMachine : Items, IHitScanner
+public class Item_WhippingMachine : Items
 {
     public Item_WhippingMachine(PlayerController player) : base(player)
     {
 
     }
 
-    #region 히트스캔 코드
-    bool isHit = false;
+    // 총구에서 나오는 바람 이펙트. 바람을 내는 동안만 켠다
+    [SerializeField] GameObject wind;
 
-    public Component[] myTarget;
+    /// <summary>
+    /// 맞은 적이 밀려나는 지점까지의 거리 (바람 끝보다 조금 더 멀리)
+    /// </summary>
+    public float PushDistance => Value4 + 1.0f;
 
-    Component IHitScanner.myComp => this as Component;
-
-    Component[] IHitScanner.myTargets
+    protected override IEnumerator ItemActions()
     {
-        get => myTarget;
-    }
+        yield return base.ItemActions();
 
-    void IHitScanner.AddTarget(Component[] target)
-    {
-        myTarget = target;
-    }
+        if (wind != null) wind.SetActive(true);
+        AudioManager.Inst.PlayItemSound("Whipping Gun", transform.position);
 
-    void IHitScanner.Hit()
-    {
-        //foreach (Component target in myTarget)
-        //{
-        //    target.GetComponent<IHitScanTarget>().Hit(this as Component);
-        //}
-        isHit = true;
-    }
-
-    #endregion
-
-    EffectPlayer myEffect;
-
-    protected override void Awake()
-    {
-        base.Awake();
-
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-    }
-
-    public void MachineSetting(Vector3 pos)
-    {
-        ItemAction = MachineActive(pos);
-
-    }
-
-    public IEnumerator MachineActive(Vector3 pos)
-    {
-        // 방향 지정
-        Vector3 dir = Vector3.Normalize(pos - myPlayer.transform.position) * Value4;
-
-        // 이펙트 출력대기
-
-        // 사운드 재생대기
-
+        HashSet<PlayerController> hitTargets = new HashSet<PlayerController>();
         float duringTime = 0;
-        // 지속시간동안 동작
-        while (duringTime < Value2) 
+        // 쓰던 플레이어가 쓰러지거나 나가면 바람도 멈춘다
+        while (duringTime < Value2 && myPlayer != null && !myPlayer.IsDown)
         {
             duringTime += Time.deltaTime;
-            // 지속시간 카운트
-
-            HitScan.Inst.HitScans(this.gameObject, 0.5f, ScanTarget.Player, ScanType.Sphere);
-
-            if (isHit)
+            foreach (PlayerController target in ScanEnemiesAhead(Value4, Value3))
             {
-                myTarget[0].GetComponent<IHitScanTarget>().Hit(this);
-                break;
+                if (hitTargets.Add(target)) ((IHitScanTarget)target).Hit(this);
             }
-
-            // 피격대상 감지
-
-            // 피격대상 감지시 이펙트 사운드 출력 & 밀어내기
-
             yield return null;
         }
+
+        ReturnItem();
     }
 
+    public override void ItemEnd()
+    {
+        if (wind != null) wind.SetActive(false);
+        base.ItemEnd();
+    }
 
-
-
+    protected override void PlayUseMotion()
+    {
+        myPlayer.PlayShoot();
+    }
 }

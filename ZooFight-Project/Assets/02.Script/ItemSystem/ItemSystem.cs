@@ -12,6 +12,7 @@ public enum ItemCode
     // 100 ~ 199 자체버프형
     GuardDrink = 100,
     PowerDrink,
+    StaminaDrink,
 
 
     // 200 ~ 299 적대작용형
@@ -23,6 +24,8 @@ public enum ItemCode
 
     // 300 ~ 399 착용장비형
     ToyHammer = 300,
+    WhippingMachine,
+    MinimalRazer,
 
 
 }
@@ -130,7 +133,11 @@ public class ItemSystem : Singleton<ItemSystem>
         if (player.curItems != null) return null;
         //Item item = RandomItemSelect();
 
-        return ObjectPoolingManager.instance.GetObject<Items>(item.name, Vector3.zero, Quaternion.identity, player.ItemPoint,false);
+        Items given = ObjectPoolingManager.instance.GetObject<Items>(item.name, Vector3.zero, Quaternion.identity, player.ItemPoint,false);
+        // 풀이 모자라 새로 만든 오브젝트는 풀 아래에 남아 있으므로 손으로 옮긴다
+        if (given != null && given.transform.parent != player.ItemPoint) given.transform.SetParent(player.ItemPoint);
+        if (given != null) given.RememberScale();
+        return given;
     }
 
     public Items GetItemOrigin(Items item)

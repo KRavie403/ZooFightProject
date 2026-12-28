@@ -593,10 +593,10 @@ public class BlockManager : MonoBehaviour
 
     private void ProcessMapData(MapIdMessage data)
     {
-        // 생성 도중에 맵 번호가 다시 오면 같은 블록이 겹쳐 생기므로 무시한다
-        if (isPlacingBlocks)
+        // 생성 도중이나 생성이 끝난 뒤에 맵 번호가 다시 오면 같은 블록이 겹쳐 생기므로 무시한다 (맵은 씬마다 한 번만 만든다)
+        if (isPlacingBlocks || IsMapReady)
         {
-            Logger.LogWarning($"블록 생성 중이라 맵 번호를 무시함: {data.mapId}");
+            Logger.LogWarning($"이미 맵을 만들었거나 만드는 중이라 맵 번호를 무시함: {data.mapId}");
             return;
         }
 

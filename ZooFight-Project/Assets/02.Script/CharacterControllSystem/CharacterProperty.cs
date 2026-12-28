@@ -65,7 +65,8 @@ public class CharacterProperty : MonoBehaviour
             UpdateSp?.Invoke(Mathf.Approximately(MaxSP, 0.0f) ? 0.0f : _curSP);
         }
     }
-    public float SPRecovery = 10.0f;
+    public float SPRecovery = 10.0f;     // 초당 회복량 (달리지 않을 때)
+    public float SPConsumption = 15.0f;  // 초당 소모량 (달릴 때)
 
     public bool isShield = false;
     public UnityEvent<float> UpdateShield;

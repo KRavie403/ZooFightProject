@@ -22,11 +22,10 @@ namespace Protocol
         MapId,
 
         bulletInfo, 
-        //ItemInfo,       //플레이어가 가지고 있는 아이템 정보
 
         ItemDrop,   //아이템 드랍
-        GetItem,   //아이템 드랍
-        ItemReady,    //아이템 얻음
+        GetItem,   //아이템 얻음
+        ItemReady,    //아이템 준비 또는 준비 해제
 
         ImmediateUseItem,   //즉시 사용 아이템 사용
         ProjectileUseItem,     //투사체 아이템 사용
@@ -34,7 +33,6 @@ namespace Protocol
 
         BlockMove,      //블럭 이동
         BlockNoMove,    //블럭 이동 멈춤
-
 
         AIPlayerInfo,   // AI가 존재하는 경우 AI 정보
         LoadRoomScene,      // 룸 씬으로 전환
@@ -48,20 +46,9 @@ namespace Protocol
         HammerImpact,   // 뿅망치가 바닥을 내리찍음 (휘두른 플레이어 본인이 보낸다)
         RoleAssign,     // 지시자 역할 배정 (호스트가 게임 씬 전환 직전에 보낸다)
         BlockOrder,     // 지시자의 블록 지시 (지시자 본인이 보낸다)
+        PlayerHp,       // 플레이어의 현재 체력 (체력이 바뀐 플레이어 본인이 보낸다)
         Max
     }
-
-    // 애니메이션 싱크는 사용하지 않습니다.
-    /*
-    public enum AnimIndex
-    {
-        idle = 0,
-        walk,
-        walkBack,
-        stop,
-        max
-    }
-    */
 
     //조이스틱 키 이벤트 코드
     public static class KeyEventCode
@@ -71,8 +58,6 @@ namespace Protocol
         public const int ATTACK = 2;    // 공격 메시지
         public const int NO_MOVE = 4;   // 이동 멈춤 메시지
     }
-
-
 
     public class Message
     {
@@ -172,7 +157,6 @@ namespace Protocol
         public float down_x;
         public float down_y;
         public float down_z;
-        //enum 타입 추가
         public PlayerDownedMessage(SessionId session, float x, float y, float z) : base(Type.PlayerDowned)
         {
             this.playerSession = session;
@@ -188,7 +172,6 @@ namespace Protocol
         public float hit_x;
         public float hit_y;
         public float hit_z;
-        //enum 타입 추가
         public PlayerCrowdControlMessage(SessionId session, float x, float y, float z) : base(Type.PlayerCrowdControl)
         {
             this.playerSession = session;
@@ -226,7 +209,6 @@ namespace Protocol
         }
     }
 
-
     public class ItemReady : Message
     {
         public SessionId playerSession;
@@ -260,6 +242,21 @@ namespace Protocol
         public HammerImpactMessage(SessionId session) : base(Type.HammerImpact)
         {
             this.playerSession = session;
+        }
+    }
+
+    /// <summary>
+    /// 플레이어의 현재 체력. 피해와 회복은 본인 클라이언트에서만 계산하므로, 바뀔 때마다 본인이 남은 체력을 알린다
+    /// </summary>
+    public class PlayerHpMessage : Message
+    {
+        public SessionId playerSession;
+        public float hp;
+
+        public PlayerHpMessage(SessionId session, float hp) : base(Type.PlayerHp)
+        {
+            this.playerSession = session;
+            this.hp = hp;
         }
     }
 
@@ -419,7 +416,6 @@ namespace Protocol
     {
         public LoadRoomSceneMessage() : base(Type.LoadRoomScene)
         {
-
         }
     }
 
@@ -427,7 +423,6 @@ namespace Protocol
     {
         public LoadGameSceneMessage() : base(Type.LoadGameScene)
         {
-
         }
     }
 
@@ -463,7 +458,6 @@ namespace Protocol
         public GameStartMessage() : base(Type.GameStart) { }
     }
 
-
     public class GameEndMessage : Message
     {
         public int count;
@@ -480,21 +474,6 @@ namespace Protocol
             }
         }
     }
-
-    //public class GameEndMessage : Message
-    //{
-    //    public int result;          // 0: None, 1: Win, 2: Lose, 3: Draw
-    //    public int winnerTeamId;
-    //    public float endTime;
-    //    public int[] sessionList;
-    //    public GameEndMessage(int result, int winnerTeamId, float endTime, List<SessionId> sessionList) : base(Type.GameEnd)
-    //    {
-    //        this.result = result;
-    //        this.winnerTeamId = winnerTeamId;
-    //        this.endTime = endTime;
-    //        //sessionList는 어따 쓸까
-    //    }
-    //}
 
     public class GameSyncMessage : Message
     {

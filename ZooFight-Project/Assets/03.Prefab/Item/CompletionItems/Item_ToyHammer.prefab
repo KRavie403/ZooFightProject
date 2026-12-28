@@ -45,18 +45,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1e799f402d6ca80428698d1f7973e85f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  myType: 0
+  myObjectId: 0
   Value1: 0
   Value2: 0
   Value3: 0
   Value4: 0
   Value5: 0
-  myItemType: 0
+  myCode: 0
   effectCode: 107
   soundCode: 107
+  myPrefab: {fileID: 0}
   Targets: []
+  isTarget: 0
+  myPlayer: {fileID: 0}
   InputCount: 0
+  dir: {x: 0, y: 0, z: 0}
+  holdPosition: {x: 0.0582, y: 0.0143, z: 0.053}
+  holdEuler: {x: 281.58, y: 197.04, z: 210.14}
   ItemEffect: 107
+  aimForward: 0
   myEffect: {fileID: 0}
+  mySound: {fileID: 0}
 --- !u!1001 &943159487208289696
 PrefabInstance:
   m_ObjectHideFlags: 0

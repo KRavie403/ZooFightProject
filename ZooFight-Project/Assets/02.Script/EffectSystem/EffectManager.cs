@@ -72,6 +72,15 @@ public class EffectManager : Singleton<EffectManager>
 
     }
 
+    /// <summary>
+    /// 한 번 터지고 끝나는 이펙트를 position에서 재생하고 returnTime초 뒤 풀로 돌려보낸다.
+    /// 프리팹의 파티클이 Play On Awake라 꺼내는 순간 재생된다. 이펙트 풀이 없는 씬에서는 아무것도 하지 않는다
+    /// </summary>
+    public void PlayOnce(EffectCode code, Vector3 position, float returnTime = 2.0f)
+    {
+        if (effectPool == null) return;
+        effectPool.GetEffectObject(code, position, Quaternion.identity, returnTime);
+    }
 
     #region 몰?루
 

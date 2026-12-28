@@ -32,6 +32,10 @@ public class GameSceneManager : MonoBehaviour
     public Image[] characterStatImages = new Image[2];                // 게임 시작 후 상태 프로필 이미지
     public TMP_Text[] nameObjects = new TMP_Text[6];                // 유저 닉네임 텍스트
     public GameObject[] characterStats = new GameObject[2];     // 캐릭터 상태 
+    public Image[] characterStatHpImages = new Image[2];           // 상태 창의 체력 바
+    public Image[] characterStatSpImages = new Image[2];           // 상태 창의 스태미나 바
+    public Image[] characterStatItemImages = new Image[2];         // 상태 창의 아이템 칸
+    [SerializeField] private ItemInfo[] itemInfos;                      // 아이템 아이콘 (에셋 이름 = ItemCode 이름)
     public GameObject minimapUI;                                                // 미니맵
 
     //public GameObject hpObject;
@@ -44,6 +48,7 @@ public class GameSceneManager : MonoBehaviour
     //[SerializeField] private Sprite[] _textSprite = new Sprite[2];
     [SerializeField] private int _character = 0;         // 유저 캐릭터 종류
 
+    private readonly Dictionary<ItemCode, Sprite> itemIcons = new Dictionary<ItemCode, Sprite>();
     private TMP_Text startCountText;
     private TMP_Text gameTimerText;
     private TMP_Text reconnectBoardText;
@@ -75,6 +80,12 @@ public class GameSceneManager : MonoBehaviour
         if (characterStats[1] == null)
         {
             characterStats[1] = GameObject.Find("User1Stat");
+        }
+
+        foreach (ItemInfo info in itemInfos)
+        {
+            // ItemCode에 없는 아이템(아직 구현되지 않은 아이템)의 아이콘은 쓰지 않는다
+            if (info != null && Enum.TryParse(info.name, out ItemCode code)) itemIcons[code] = info.icon;
         }
 
         startCountText = startCountObject.GetComponentInChildren<TMP_Text>();
@@ -126,44 +137,10 @@ public class GameSceneManager : MonoBehaviour
 
 
     /// <summary>
-    /// 1번 유저 - 맵X / 2번, 3번 유저 - 맵O
+    /// 상태 창에 같은 팀 수행자들(최대 상태 창 수만큼)의 캐릭터를 순서대로 보여 주고, 남는 창은 숨긴다
+    /// 수행자 화면은 내 캐릭터가 첫 번째, 지시자 화면은 캐릭터가 없는 자신을 빼고 보여 준다. 미니맵은 모두 쓴다
     /// </summary>
-    /// <param name="curUser"></param>
-    public void UpdateCharacterUI(int curUser, Dictionary<int, int> modelNum)
-    {
-        Logger.Log($"!! curUser: {curUser} ModelNum: {modelNum[curUser]}");
-
-        // 수행자 화면. 지시자 화면은 SetCommanderStatUI가 그린다
-        #region 지시자 X
-        switch (curUser % 3)
-        {
-            case 0:     // 3번 유저
-                minimapUI.SetActive(true);
-                characterStats[0].SetActive(true);
-                characterStatImages[0].sprite = modelImages[modelNum[3]];
-                break;
-            case 1:     // 1번 유저
-                minimapUI.SetActive(true);
-                characterStats[0].SetActive(true);
-                characterStatImages[0].sprite = modelImages[modelNum[1]];
-                break;
-            case 2:     // 2번 유저
-                minimapUI.SetActive(true);
-                characterStats[0].SetActive(true);
-                characterStatImages[0].sprite = modelImages[modelNum[2]];
-                break;
-            default:
-                Logger.LogError("유저 번호가 할당되지 않았습니다.");
-                break;
-        }
-        #endregion
-    }
-
-    /// <summary>
-    /// 지시자 화면의 상태 창. 지시자는 캐릭터가 없으므로 같은 팀 수행자들(최대 상태 창 수만큼)의 캐릭터를 보여 준다
-    /// 미니맵은 지시자도 쓴다
-    /// </summary>
-    public void SetCommanderStatUI(List<int> performerModelNums)
+    public void SetTeamStatUI(List<int> performerModelNums)
     {
         if (minimapUI != null) minimapUI.SetActive(true);
         for (int i = 0; i < characterStats.Length; i++)
@@ -183,13 +160,55 @@ public class GameSceneManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 지시자에서 수행자로 바뀌었을 때 상태 창을 씬의 처음 상태(모두 보임)로 되돌린다. 이미지는 UpdateCharacterUI가 채운다
+    /// 상태 창의 체력 바를 남은 체력 비율(0~1)만큼 채운다
     /// </summary>
-    public void ResetStatUI()
+    public void SetStatHp(int statIndex, float ratio)
     {
-        foreach (GameObject stat in characterStats)
+        if (statIndex < 0 || statIndex >= characterStatHpImages.Length) return;
+        if (characterStatHpImages[statIndex] != null) characterStatHpImages[statIndex].fillAmount = ratio;
+    }
+
+    /// <summary>
+    /// 상태 창의 스태미나 바를 남은 스태미나 비율(0~1)만큼 채운다
+    /// </summary>
+    public void SetStatSp(int statIndex, float ratio)
+    {
+        if (statIndex < 0 || statIndex >= characterStatSpImages.Length) return;
+        if (characterStatSpImages[statIndex] != null) characterStatSpImages[statIndex].fillAmount = ratio;
+    }
+
+    /// <summary>
+    /// 상태 창의 아이템 칸에 아이템 아이콘을 보여 준다. 아이템이 없으면(null) 비운다
+    /// </summary>
+    public void SetStatItem(int statIndex, ItemCode? itemCode)
+    {
+        if (statIndex < 0 || statIndex >= characterStatItemImages.Length) return;
+        Image slot = characterStatItemImages[statIndex];
+        if (slot == null) return;
+
+        Sprite icon = null;
+        if (itemCode.HasValue) itemIcons.TryGetValue(itemCode.Value, out icon);
+        slot.sprite = icon;
+        slot.enabled = icon != null;
+    }
+
+    // 매칭 대기가 끝난 뒤 맵 생성을 더 기다리는 최대 시간(초). 맵을 불러오지 못해도 게임이 멈추지 않게 한다
+    const float MapReadyTimeout = 20.0f;
+
+    /// <summary>
+    /// 이 클라이언트의 맵 블록이 모두 생성될 때까지 기다린다 (이미 끝났으면 바로 돌아온다)
+    /// </summary>
+    private async UniTask WaitMapReadyAsync(System.Threading.CancellationToken token)
+    {
+        float startTime = Time.realtimeSinceStartup;
+        while (BlockManager.instance != null && !BlockManager.instance.IsMapReady)
         {
-            if (stat != null) stat.SetActive(true);
+            if (Time.realtimeSinceStartup - startTime >= MapReadyTimeout)
+            {
+                Logger.LogWarning($"맵 생성이 {MapReadyTimeout}초 안에 끝나지 않아 기다리지 않고 진행함");
+                return;
+            }
+            await UniTask.Yield(token);
         }
     }
 
@@ -203,7 +222,11 @@ public class GameSceneManager : MonoBehaviour
 
         matchingImage.SetActive(true);
 
-        await UniTask.Delay(TimeSpan.FromSeconds(10), DelayType.Realtime);
+        // 기다리는 동안 씬을 나가면 여기서 끝낸다
+        System.Threading.CancellationToken token = this.GetCancellationTokenOnDestroy();
+        await UniTask.Delay(TimeSpan.FromSeconds(10), DelayType.Realtime, cancellationToken: token);
+        // 블록이 다 생기기 전에 시작 카운트가 돌지 않게 한다
+        await WaitMapReadyAsync(token);
 
         matchingImage.SetActive(false);
 

@@ -1,9 +1,6 @@
-using BackEnd;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.SceneManagement;
 
 public class VictoryDecision : MonoBehaviour
 {
@@ -12,8 +9,6 @@ public class VictoryDecision : MonoBehaviour
     [Header("Victory / Lose Effect")]
     [SerializeField] private GameObject victoryEffect;
     [SerializeField] private GameObject loseEffect;
-
-    private Coroutine movingNextSceneCoroutine;
 
     // 게임 종료 알림 이벤트 (단순 Action)
     public static event System.Action<Team> OnGameVictory;
@@ -147,8 +142,6 @@ public class VictoryDecision : MonoBehaviour
         }
     }
 
-
-
     // 테두리 이펙트는 Eff Camera가 그리는 파티클이라, 모든 카메라 뒤에 그려지는 Overlay 캔버스(타이머, 프로필, 미니맵)에 가린다.
     // 결과가 나오면 UI 캔버스를 같은 카메라로 옮기고 이펙트보다 낮은 순서로 두어 이펙트가 앞에 보이게 한다
     private static void PlaceUIBehindEffect(GameObject effect)
@@ -202,122 +195,3 @@ public class VictoryDecision : MonoBehaviour
         }
     }
 }
-
-
-
-
-//using System.Collections;
-//using System.Collections.Generic;
-//using Unity.VisualScripting;
-//using UnityEngine;
-//using UnityEngine.SceneManagement;
-
-//public class VictoryDecision : MonoBehaviour
-//{
-//    [SerializeField]
-//    Team DecisionTeam = Team.NotSetting;
-
-//    BlockObject enterBlock;
-
-//    private Coroutine movingNextSceneCoroutine;
-
-//    private void Update()
-//    {
-//        if (Gamemanager.Inst.IsGameEnd) return;
-//        if (DecisionTeam == Team.NotSetting) return;
-//        if (enterBlock != null)
-//        {
-//            if (enterBlock.myTeam == Team.NotSetting) return;
-
-//            if (enterBlock.myTeam == DecisionTeam) 
-//            {
-//                // 승리팀 정보 & 게임 종료 정보 저장
-//                Gamemanager.Inst.IsGameEnd = true;
-//                Gamemanager.Inst.VictoryTeam = enterBlock.myTeam;
-
-//                // 승리 & 패배 애니메이션 등등 출력
-//                WinnerTeamAction(Gamemanager.Inst.VictoryTeam);
-//                LoseTeamAction(Gamemanager.Inst.VictoryTeam);
-
-//                // 씬 전환 실행
-//                //if (movingNextSceneCoroutine != null)
-//                //{
-//                //    StopCoroutine(movingNextSceneCoroutine);
-//                //}
-//                movingNextSceneCoroutine = StartCoroutine(MovingNextScene());
-//            }
-//        }
-//    }
-
-
-//    private void OnTriggerEnter(Collider other)
-//    {
-//        if(other.GetComponent<BlockObject>() != null)
-//        {
-//            enterBlock = other.GetComponent<BlockObject>();
-//        }
-
-//    }
-//    private void OnTriggerExit(Collider other)
-//    {
-//        if(other.GetComponent <BlockObject>() != null)
-//        {
-//            if(other.GetComponent<BlockObject>() == enterBlock)
-//            {
-//                enterBlock = null;
-//            }
-//        }
-//    }
-//    private void OnTriggerStay(Collider other)
-//    {
-//        if(other.GetComponent<BlockObject>() != null)
-//        {
-//            if(enterBlock == null)
-//            {
-//                enterBlock = other.GetComponent<BlockObject>();
-//            }
-//        }
-//    }
-
-//    public void WinnerTeamAction(Team WinnerTeam)
-//    {
-//        //Gamemanager.Inst.GetTeam(WinnerTeam);
-//        if (WinnerTeam == Team.NotSetting) return;
-//        Gamemanager.Inst.currentPlayer.WinAction();
-//        // 서버 업로드시 사용할 부분
-//        //for (int i = 0; i < Gamemanager.Inst.GetTeamId(WinnerTeam).Count; i++)
-//        //{
-//        //    // 승리 애니메이션 동작
-//        //    //if (Gamemanager.Inst.)
-//        //    Gamemanager.Inst.GetTeam(WinnerTeam)
-//        //        [Gamemanager.Inst.GetWinnerTeamId()[i]].WinAction();
-//        //}
-
-//    }
-//    public void LoseTeamAction(Team WinnerTeam)
-//    {
-//        //Gamemanager.Inst.GetEnemyTeam(WinnerTeam);
-//        if (WinnerTeam == Team.NotSetting) return;
-//        Gamemanager.Inst.currentPlayer.LoseAction();
-
-//        // 서버 업로드시 사용할부분
-//        //for (int i = 0; i < Gamemanager.Inst.GetTeamId((myHitScanner.Team)((int)WinnerTeam*-1)).Count; i++)
-//        //{
-//        //    // 승리 애니메이션 동작
-//        //    Gamemanager.Inst.GetEnemyTeam(WinnerTeam)
-//        //        [Gamemanager.Inst.GetLoserTeamId()[i]].LoseAction();
-//        //}
-//    }
-
-//    IEnumerator MovingNextScene()
-//    {
-//        Debug.Log("MovingNextScene");
-
-//        yield return new WaitForSeconds(1.0f);
-//        SceneManager.LoadScene(3);
-
-//        //  씬 로드 후 코루틴 참조를 초기화
-//        movingNextSceneCoroutine = null;
-//    }
-
-//}
