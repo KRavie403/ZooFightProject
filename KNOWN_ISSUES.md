@@ -85,6 +85,9 @@
 | KI-087 | `SoundSystems/AudioManager.cs:135` (`GetClipForScene`) | GameScene 시작 때마다(`AudioManager.Start`, `GameSceneManager.SetGameTimer` → `PlayBackgroundMusic`) NRE가 난다. 배경음이 재생되지 않는다. NRE는 없앴다(2026-12-23). LoginScene을 거치지 않고 시작하면 클립이 없어 소리는 나지 않는다 | 재확인 | 일부 수정 |
 | KI-089 | `PlayerController.cs` (`CharacterJump`, `JumpEnd`), `ItemSystem/Items.cs` (`Initate`), `Item/Item_Bomb.cs` | **수정됨.** 점프 모션이 재생되지 않았다(`Jump`/`IsJump`를 켜는 코드가 없음). 손에 든 아이템 방향이 지급 순간 캐릭터가 보던 방향에 따라 달랐다(풀에서 월드 회전 identity로 꺼냄). Bomb은 중력 없는 일반 Rigidbody라 손에서 밀려나 계속 흘러가 손에 보이지 않았다. 점프 모션 재생, 준비 때 `ItemPoint` 기준 회전 0, 손에 든 동안 Bomb Kinematic으로 고쳤다 | 재확인 | 수정됨 |
 | KI-092 | `GameScene` `MatchingImages/UserImages`, `ResultUI`, `MainMenuScene` `Loading UI Canvas`, `CameraSystem/CameraSwitch.cs` | 16:9가 아닌 화면에서 UI 배치가 틀어졌다. 매칭 카드는 21:9에서 겹치고 4:3에서 어긋났고, 결과창은 왼쪽 위 기준이라 21:9에서 왼쪽으로 치우쳤다(둘 다 화면 가운데 기준으로 변경). 로딩 화면은 크기 조절이 없고 배경 그림이 찌그러졌다(1920×1080 `Expand`, `AspectRatioFitter`로 비율 유지). 메인 메뉴는 좁은 화면에서 캐릭터가 화살표와 어긋나고 잘렸다(`CameraSwitch`가 가로 시야를 유지). 남은 것: `LoginScene` `Settings Canvas/Menu`는 화면을 다 채우지 못하고 ESC 안내가 화면 밖에 있지만, 꺼진 채 켜는 코드가 없는 미사용 UI다 | 재확인 | 수정됨 |
+| KI-093 | `Server/BackEnd/BackEndInGame.cs` (`SendRoleAssign`) | 샌드박스 모드에서 빈자리를 채운 AI가 지시자로 뽑혀, 그 팀에 사람 지시자가 없었다. AI를 지시자 후보와 사람 수에서 뺐다 | 재확인 | 수정됨 (63bf02d5) |
+| KI-094 | `GameScene`의 `/Red`, `/Blue` | 맵이 만드는 팀 블록과 같은 자리에 렌더러 없는 `BlockObject`가 씬에 남아 있다(BlockId -1). 걸어서 팀 블록을 밀면 두 블록이 번갈아 밀려 속도가 절반(약 0.5 m/s)이 된다. 사람과 AI 모두 해당한다. 지우면 AI 시험 경기에서 승리 시각이 73초에서 56초로 빨라졌다 | 재확인 | 미수정(게임 속도가 바뀌므로 결정 필요) |
+| KI-095 | `UISystems/LoadResultUI.cs` (`LoadUserName`) | 무승부 이름 표시가 `m_draws[i + 3]`으로 3:3만 가정한다. 인원이 6명보다 적은 팀전이 시간 초과로 비기면 `ArgumentOutOfRangeException`이 나서 `MatchGameOver`의 남은 처리(`RemoveAISessionInGameResult`)가 실행되지 않는다. 2명 시험 경기에서 발생을 확인했다 | 재확인 | 미수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 

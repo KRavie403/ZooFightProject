@@ -123,7 +123,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 ### 5-3. 권한
 | 주체 | 담당 |
 |---|---|
-| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, 지시자 역할 배정, 동기화 메시지, AI 플레이어 설정 |
+| 호스트(SuperGamer) | 시작 카운트, 게임 타이머, 맵 ID, 지시자 역할 배정, 동기화 메시지, AI 플레이어 설정, 샌드박스 AI 캐릭터의 이동·체력·쓰러짐(AI 세션으로 대신 보낸다, 6-8) |
 | 각 클라이언트 | 자기 캐릭터 이동(`C_MovementData`), 아이템 획득과 사용. 수신 측은 보낸 사람이 자신이면 무시한다 |
 | 원격 캐릭터 | 수신한 `curNetPos`로 Lerp 이동한다 |
 | 블록 | 블록을 잡은 클라이언트가 위치를 결정한다. `BlockObject.BlockMove`가 이동 중 0.05초 간격(`blockSendInterval`, 플레이어 상태 전송 간격과 같음)으로 `BlockMoveMessage`(blockId는 맵의 `blockNum`, int)를, 멈추거나 놓을 때 `BlockNoMove`를 보낸다. 수신 측은 `WorldManager.ProcessBlockPosition` → `BlockManager.GetBlockDict()`로 블록을 찾아 Lerp로 따라가고, `BlockNoMove`는 그 위치로 맞춘다. 자기 메시지와 없는 blockId는 무시한다 |
@@ -190,7 +190,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - 맵 크기 60x40과 팀 블록 좌표 (20.5, 10.5) / (40.5, 10.5)가 `CharacterPlacement`, `SpawnItem`, JSON에 중복으로 하드코딩되어 있다.
 
 ### 6-7. 지시자 역할 (`Server/Commander.cs`)
-- **배정:** 호스트가 게임 씬 전환 직전(`SendChangeGameScene`)에 `SendRoleAssign`으로 팀마다 한 명을 랜덤으로 골라 `RoleAssignMessage`(`commanderSessions`, int 배열)를 보낸다. 접속한 사람이 1명인 팀은 지시자를 두지 않는다(1:1 매치는 지시자 없음). 샌드박스 모드에서 호스트가 빈자리에 채운 AI(`SetAIPlayer`, 세션 번호가 `SessionId.Reserve`보다 작다)는 움직이지도 지시하지도 않으므로 지시자로 뽑지 않고 사람 수에도 넣지 않는다(`IsAISession`). 받은 쪽은 `PrevGameMessage`에서 송신자가 호스트일 때만(아래 재접속 참고), 매치에 있는 세션만 `BackEndMatchManager.commanderSessions`에 넣는다(`IsCommander`, `AmICommander`). 새 매치의 `GameSetup`에서 비운다. 배정 방식은 `SendRoleAssign` 한 곳에 있다.
+- **배정:** 호스트가 게임 씬 전환 직전(`SendChangeGameScene`)에 `SendRoleAssign`으로 팀마다 한 명을 랜덤으로 골라 `RoleAssignMessage`(`commanderSessions`, int 배열)를 보낸다. 접속한 사람이 1명인 팀은 지시자를 두지 않는다(1:1 매치는 지시자 없음). 샌드박스 모드에서 호스트가 빈자리에 채운 AI(`SetAIPlayer`, 세션 번호가 `SessionId.Reserve`보다 작다)는 지시하지 않으므로 지시자로 뽑지 않고 사람 수에도 넣지 않는다(`IsAISession`). 받은 쪽은 `PrevGameMessage`에서 송신자가 호스트일 때만(아래 재접속 참고), 매치에 있는 세션만 `BackEndMatchManager.commanderSessions`에 넣는다(`IsCommander`, `AmICommander`). 새 매치의 `GameSetup`에서 비운다. 배정 방식은 `SendRoleAssign` 한 곳에 있다.
 - **캐릭터 없음:** `WorldManager.SetPlayerInfo`는 지시자 세션의 캐릭터를 만들지 않는다. 플레이어 번호(UI 순서), 닉네임, 시작 위치 번호는 그대로 하나를 차지한다. 내가 지시자면 `myPlayerIndex`를 내 세션으로 두고(자기 에코 필터용), `PlayerModelIdMessage`를 보내지 않으며, `Commander.SetCommanderView(true)`로 시점을 바꾼다. 지시자 세션의 `PlayerModelIdMessage`는 무시한다. `Gamemanager.currentPlayer`는 null이다.
 - **지시자 시점(`SetCommanderView`):** 캐릭터 카메라(있으면), `ClientInputManager`, `InputManager`를 끄고, 씬의 `Main Camera`(`CameraMovement`)를 켜고, 미니맵 시야를 그 카메라로 바꾼다(`SetViewCamera`). `InputManager`는 `Gamemanager.InGame`/`AfterInGame` 이벤트로 불리므로 꺼져 있으면 키 메시지를 보내지 않게 했고, `WorldManager.IsMyPlayerMove`/`IsMyPlayerRotate`는 내 캐릭터가 없으면 false다. 캐릭터가 없으면 미니맵은 마커 없이 시야만 그린다(바닥 높이는 마지막 캐릭터 높이, 기본 0). 승패 이펙트(`VictoryDecision`)는 캐릭터가 없는 지시자의 팀을 매치 팀 정보(`GetTeamInfo`)로 정한다.
 - **블록 지시:** 지시자 시점에서 블록을 누르고(카메라 광선 → `BlockObject`, UI 위는 무시) 끌었다 놓으면(0.5 이상) 동서남북 중 가까운 방향으로 `BlockOrderMessage`(`playerSession`, `blockId`=맵 `blockNum`, `dirX`/`dirZ`)를 보낸다. 인게임(`InGame`, 종료 전)에서만 동작한다.
@@ -201,6 +201,13 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - **탈주:** 모든 클라이언트가 접속이 끊긴 세션을 기록한다(`offlineSessions`, `OnSessionOffline`/`OnSessionOnline`). 게임 중(`Start`, `InGame`) 세션이 끊기면 호스트가 `ReleaseCommandersWithoutPerformer`로 팀마다 접속한 수행자가 남았는지 보고, 없으면 그 팀 지시자를 수행자로 바꿔 역할을 다시 보낸다. 새 호스트도 `SendGameSyncMessage`에서 같은 확인을 한다. 나간 지시자는 그대로 두고(돌아오면 다시 지시자), 새 지시자를 뽑지 않는다. 처음 배정할 때도 끊긴 세션은 고르지 않는다. 진행 중인 매치에 매칭 대기 유저를 채워 넣는 기능은 뒤끝 매치에 없다(매치메이킹은 새 방만 만들고, 샌드박스는 매칭 시점에 AI로 채운다). AI 플레이어(테스트용)는 끊기지 않는 수행자로 센다.
 - **게임 중 역할 반영(`ApplyCommanderRoles`):** 지시자가 된 세션은 캐릭터를 지우고(내 캐릭터면 `currentPlayer`를 비운다), 수행자가 된 세션은 그 세션의 시작 위치에 캐릭터를 만든다(`SpawnPlayer`, 내 캐릭터는 내 모델, 다른 세션은 알고 있는 모델). 내 역할이 바뀌면 시점을 바꾸고, 수행자가 되면 내 모델 번호(`PlayerModelIdMessage`)를 보낸다.
 - 블록 선택과 끈 방향 계산은 `Commander.PickBlock`, `Commander.GetDragDirection`(static)으로 나뉘어 있다. 선 셰이더 `Sprites/Default`는 `GraphicsSettings`의 Always Included Shaders에 있어 빌드에서도 쓸 수 있다.
+
+### 6-8. 샌드박스 AI 플레이어 (`CharacterControllSystem/SandboxAI/`)
+- **조종:** `WorldManager.SpawnPlayer`가 AI 세션(`IsAISession`)의 캐릭터에 `SandboxAIPlayer`를 붙인다. 호스트에서만 `PlayerController.SetAIControl`로 조종하고(`IsAIControlled`), 다른 클라이언트는 받은 위치를 따라간다. 호스트가 바뀌면 새 호스트가 이어받는다. AI는 `AxisX`/`AxisY`, 달리기, 몸 방향만 정하고 이동·충돌·블록 밀기·스태미나·기절은 사람과 같은 `PlayerController` 코드가 처리한다. `GameState.InGame`이고 승패가 정해지기 전에만 움직인다.
+- **네트워크:** 메시지 형식은 그대로다. 호스트가 AI의 세션 번호로 `C_MovementData`, `PlayerHpMessage`, `PlayerDownedMessage`, `RunEffect`를 보낸다. 받는 쪽은 `WorldManager.IsAllowedSender`로 "본인" 또는 "AI 세션을 호스트가 대신 보낸 것"만 받는다. 움직이는 AI는 사람과 같이 0.05초마다, 멈춘 AI는 1초마다 보낸다.
+- **길 찾기(`SandboxAIMap`):** 걷는 길은 0.25 격자 A*, 팀 블록을 미는 순서는 1칸 격자에서 (블록 칸, 미는 방향) 단위로 찾는다. 방향 전환과 일반 블록 치우기는 비용으로 치고, 벽·상대 팀 블록·치우지 못한 블록은 막힌 칸이다. 골대는 `VictoryDecision.TryGetGoalBounds`로 얻는다.
+- **판단(`SandboxAIPlayer`):** 팀마다 한 명이 팀 블록을 밀고(운반 담당), 나머지는 길을 막는 일반 블록을 치우거나 길 밖에서 따라간다. 사람 팀원이 팀 블록을 밀거나 잡고 있으면 AI는 운반을 맡지 않는다. 실패한 방향은 잠시 기억해 다시 시도하지 않는다.
+- **아직 없는 것:** 아이템 지급과 사용, 상대 방해.
 
 ### 6-6. 오브젝트 ID
 `IObjectId`(`Gamemanager.cs`): 플레이어 100~999, 아이템 1000~9999, 블록 10000~99999.

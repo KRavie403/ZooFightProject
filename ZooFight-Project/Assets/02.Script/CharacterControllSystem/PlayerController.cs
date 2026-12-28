@@ -6,6 +6,7 @@ using UnityEngine.Events;
 using DataScripts;
 using Protocol;
 using BackEnd;
+using BackEnd.Tcp;
 using Unity.Mathematics;
 
 public class PlayerController : MovementController, IHitScanTarget , IHitScanner , IObjectId
@@ -113,7 +114,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         get
         {
-            if (isPlayersConrtol)
+            if (isPlayersConrtol || IsAIControlled)
             {
                 if (AxisX == 0 && AxisY == 0)
                 {
@@ -181,12 +182,47 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     bool isSlow = false;
     bool isStun = false;
     
-    // 사용자의 캐릭터 여부
+    // 샌드박스 모드의 AI 캐릭터를 이 클라이언트(호스트)가 조종하는지. 내 캐릭터와 같은 규칙으로 여기서 움직이고 판정한다
+    public bool IsAIControlled { get; private set; } = false;
+    SessionId aiSession;
+
+    /// <summary>
+    /// 이 클라이언트가 AI 캐릭터를 조종할지 정한다 (SandboxAIPlayer가 호스트일 때만 켠다)
+    /// </summary>
+    public void SetAIControl(bool isControlled, SessionId session)
+    {
+        aiSession = session;
+        if (IsAIControlled == isControlled) return;
+        IsAIControlled = isControlled;
+        // 조종을 넘기면 지금 자리에서 받은 위치를 따라가기 시작한다
+        curNetPos = transform.position;
+        curNetRot = transform.eulerAngles;
+    }
+
+    // 이 캐릭터의 상태를 알릴 때 쓰는 세션. AI는 호스트가 AI의 세션으로 대신 알린다
+    SessionId MySession => IsAIControlled ? aiSession : BackEndMatchManager.GetInstance().GetMySessionId();
+
+    /// <summary>
+    /// 지금 입력으로 움직일 수 있는지 (기절, 속박, 쓰러짐, 밀려남이면 false)
+    /// </summary>
+    public bool CanControlMove => !IsMoveLocked && !isForceMoving;
+
+    /// <summary>
+    /// 이동 입력의 방향(월드, 수평). 입력이 없으면 zero. 다른 플레이어의 캐릭터는 받은 입력을 쓴다
+    /// </summary>
+    public Vector3 GetMoveIntent()
+    {
+        Vector2 axis = isOwner ? new Vector2(AxisX, AxisY) : curNetAxis;
+        if (axis == Vector2.zero) return Vector3.zero;
+        return MakeDir(axis.x, axis.y);
+    }
+
+    // 사용자의 캐릭터 여부 (호스트가 조종하는 AI 포함)
     bool isOwner 
     { 
         get
         {
-            if(Gamemanager.Inst.currentPlayer == this)
+            if(Gamemanager.Inst.currentPlayer == this || IsAIControlled)
             {
                 return true;
             }
@@ -263,7 +299,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             if (Gamemanager.Inst.IsGameEnd) return;
 
             Items item = component.GetComponent<Items>();
-            if (Gamemanager.Inst.currentPlayer != this)
+            if (!isOwner)
             {
                 // 다른 플레이어의 캐릭터는 효과 없이 맞는 모습만 보여 준다
                 if (item.myCode == ItemCode.Bomb || item.myCode == ItemCode.ToyHammer || item.myCode == ItemCode.WhippingMachine) PlayHit();
@@ -291,7 +327,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
                 case ItemCode.CurseScroll:
                     GetCrowdControl(StatusCode.Reverse,component.GetComponent<Item_CurseScroll>().Value1);
 
-                    RunEffect msg = new RunEffect(BackEndMatchManager.GetInstance().GetMySessionId(),EffectCode.E_CurseScroll);
+                    RunEffect msg = new RunEffect(MySession,EffectCode.E_CurseScroll);
                     BackEndMatchManager.GetInstance().SendDataToInGame<RunEffect>(msg);
 
                     break;
@@ -390,7 +426,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             UpdateGrabAlign();
             StatusPolling();
-            AutoGiveItem();
+            // AI는 아직 아이템을 쓰지 않으므로 받지 않는다
+            if (!IsAIControlled) AutoGiveItem();
             SendHpIfChanged();
         }
 
@@ -432,6 +469,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// <summary>
     /// 현재 이 캐릭터의 상태정보 전송
     /// </summary>
+    Vector3 sentAIPos, sentAIRot, sentAIAxis;
+    float nextAIIdleSendTime = 0.0f;
+
     public void StatusPolling()
     {
         sendTimer += Time.deltaTime;
@@ -442,12 +482,22 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         sendTimer = 0;
 
         C_MovementData data =
-            new C_MovementData(BackEndMatchManager.GetInstance().GetMySessionId());
+            new C_MovementData(MySession);
 
         data.curPos = transform.position;
         data.curRot = transform.eulerAngles;
 
         data.curAxis = new Vector3(AxisX, 0f, AxisY);
+
+        // AI는 여러 명을 호스트 한 명이 보내므로, 가만히 있으면 1초에 한 번만 보낸다
+        if (IsAIControlled)
+        {
+            if (data.curPos == sentAIPos && data.curRot == sentAIRot && data.curAxis == sentAIAxis && Time.time < nextAIIdleSendTime) return;
+            sentAIPos = data.curPos;
+            sentAIRot = data.curRot;
+            sentAIAxis = data.curAxis;
+            nextAIIdleSendTime = Time.time + 1.0f;
+        }
 
         Logger.Log($"캐릭터 정보 보내는 중: curPos: {data.curPos}, curRot: {data.curRot}, curAxis: {data.curAxis}");
         BackEndMatchManager.GetInstance()
@@ -2325,7 +2375,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         hpSendTimer = 0.0f;
         sentHp = CurHP;
         BackEndMatchManager.GetInstance().SendDataToInGame<PlayerHpMessage>(
-            new PlayerHpMessage(BackEndMatchManager.GetInstance().GetMySessionId(), sentHp));
+            new PlayerHpMessage(MySession, sentHp));
     }
 
     // 체력이 0이 되어 기절했는지. 일어날 때 체력을 채운다
@@ -2668,9 +2718,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         ExecuteDownAction();
 
-        if (Gamemanager.Inst.currentPlayer != this) return;
+        if (!isOwner) return;
         PlayerDownedMessage msg = new PlayerDownedMessage(
-            BackEndMatchManager.GetInstance().GetMySessionId(),
+            MySession,
             transform.position.x, transform.position.y, transform.position.z);
         BackEndMatchManager.GetInstance().SendDataToInGame<PlayerDownedMessage>(msg);
     }

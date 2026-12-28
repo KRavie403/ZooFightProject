@@ -252,9 +252,10 @@ public partial class BackEndMatchManager : MonoBehaviour
     /// <summary>
     /// 샌드박스 모드에서 호스트가 빈자리에 채운 AI인지. AI의 세션 번호는 Reserve보다 작다 (SetAIPlayer)
     /// </summary>
-    private static bool IsAISession(SessionId session)
+    public bool IsAISession(SessionId session)
     {
-        return (int)session < (int)SessionId.Reserve;
+        // 싱글 테스트의 내 세션(None)도 Reserve보다 작으므로 뺀다
+        return (int)session < (int)SessionId.Reserve && !(IsOfflineMode && IsMySessionId(session));
     }
 
     /// <summary>
@@ -376,7 +377,7 @@ public partial class BackEndMatchManager : MonoBehaviour
     }
 
     // 세션이 현재 방장(SuperGamer)인지. 재접속한 클라이언트는 hostSession이 갱신되기 전이므로 받은 매치 정보로도 확인한다
-    private bool IsHostSession(SessionId session)
+    public bool IsHostSession(SessionId session)
     {
         if (session == hostSession)
         {

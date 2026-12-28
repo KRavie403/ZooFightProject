@@ -43,6 +43,23 @@ public class VictoryDecision : MonoBehaviour
         target.HandleVictory(winnerTeam, false);
     }
 
+    /// <summary>
+    /// team 블록이 들어가야 하는 골대의 범위. 없으면 false
+    /// </summary>
+    public static bool TryGetGoalBounds(Team team, out Bounds bounds)
+    {
+        foreach (var decision in activeDecisions)
+        {
+            if (decision == null || decision.DecisionTeam != team) continue;
+            Collider col = decision.GetComponent<Collider>();
+            if (col == null) continue;
+            bounds = col.bounds;
+            return true;
+        }
+        bounds = new Bounds();
+        return false;
+    }
+
     private void Start() 
     { 
         if (victoryEffect != null) 
