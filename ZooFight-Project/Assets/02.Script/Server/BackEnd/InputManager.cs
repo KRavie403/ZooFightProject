@@ -27,6 +27,9 @@ public class InputManager : MonoBehaviour
         // 이동 입력을 처리할 때는 키보드 입력을 받는다.
         isMove = false;
 
+        // 메뉴가 열린 동안에는 이동하지 않은 것으로 본다
+        if (MenuUI.IsOpen) return;
+
         // WASD 키 또는 방향키를 사용한 이동 입력 처리
         float horizontal = Input.GetAxisRaw("Horizontal");  // A/D 또는 좌우 화살표
         float vertical = Input.GetAxisRaw("Vertical");      // W/S 또는 상하 화살표

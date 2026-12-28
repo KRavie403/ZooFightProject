@@ -196,7 +196,7 @@ public class Commander : MonoBehaviour
         {
             return;
         }
-        if (Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame || Gamemanager.Inst.IsGameEnd)
+        if (Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame || Gamemanager.Inst.IsGameEnd || MenuUI.IsOpen)
         {
             pressedBlock = null;
             return;

@@ -17,6 +17,15 @@ public class KeyController : Singleton<KeyController>
     private KeyAction duplicatedAction;
     private KeyCode pendingKeyCode;
 
+    private int escUsedFrame = -1;
+
+    private bool IsConfirmingDuplicate => keyBindingPopup != null && keyBindingPopup.Length > 2 && keyBindingPopup[2].activeSelf;
+
+    /// <summary>
+    /// 이번 프레임의 ESC를 키 설정이 쓰는지(입력 대기나 중복 확인 취소). 이때 설정 창은 닫지 않는다
+    /// </summary>
+    public bool IsUsingEsc => isListeningForKey || IsConfirmingDuplicate || escUsedFrame == Time.frameCount;
+
     private void Start()
     {
 #if DEBUG || UNITY_EDITOR
@@ -42,13 +51,20 @@ public class KeyController : Singleton<KeyController>
 
     private void Update()
     {
+        if (IsConfirmingDuplicate && Input.GetKeyDown(KeyCode.Escape))
+        {
+            escUsedFrame = Time.frameCount;
+            CancelBinding();
+            return;
+        }
+
         if (isListeningForKey)
         {
             // ESC 키 처리: 팝업창 닫기 및 대기 해제
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                keyBindingPopup[0].SetActive(false); // 키 변경 팝업 비활성화
-                isListeningForKey = false;
+                escUsedFrame = Time.frameCount;
+                CancelBinding();
                 return;
             }
 
@@ -57,25 +73,7 @@ public class KeyController : Singleton<KeyController>
             {
                 if (Input.GetKeyDown(keyCode))
                 {
-                    // 중복 → 확인 팝업
-                    if (IsKeyCodeAlreadyAssigned(keyCode))
-                    {
-                        Debug.LogWarning($"{keyCode} 키는 이미 할당된 키입니다.");
-                        ShowKeyOwnPopupAsync().Forget();
-                        return;
-                    }
-
-                    // 키 설정을 변경하고 UI 텍스트 업데이트
-                    KeySetting.keys[currentKeyAction] = keyCode;
-                    keyButtons[(int)currentKeyAction].GetComponentInChildren<TMP_Text>().text = keyCode.ToString();
-
-                    // 변경된 키 저장
-                    SaveAllKeyBindings();
-
-                    // 팝업 처리: 키 변경 완료 팝업 활성화
-                    ShowKeyChangePopupAsync().Forget();
-
-                    isListeningForKey = false;
+                    AssignKey(keyCode);
                     break;
                 }
             }
@@ -83,6 +81,50 @@ public class KeyController : Singleton<KeyController>
     }
 
 
+
+    // 입력 대기 중에 누른 키를 지금 고른 동작에 지정한다
+    private void AssignKey(KeyCode keyCode)
+    {
+        // 이미 이 동작에 지정된 키면 바꿀 것이 없다
+        if (KeySetting.keys[currentKeyAction] == keyCode)
+        {
+            CancelBinding();
+            return;
+        }
+
+        isListeningForKey = false;
+
+        // 중복 → 변경/취소를 고를 때까지 확인 팝업을 띄워 둔다
+        if (IsKeyCodeAlreadyAssigned(keyCode))
+        {
+            keyBindingPopup[0].SetActive(false);
+            keyBindingPopup[2].SetActive(true);
+            return;
+        }
+
+        KeySetting.keys[currentKeyAction] = keyCode;
+        UpdateKeyText(currentKeyAction);
+        SaveAllKeyBindings();
+        ShowKeyChangePopupAsync().Forget();
+    }
+
+    // 버튼이 없는 동작(ItemCreate)도 있다
+    private void UpdateKeyText(KeyAction action)
+    {
+        if ((int)action >= keyButtons.Length) return;
+        keyButtons[(int)action].GetComponentInChildren<TMP_Text>().text = KeySetting.keys[action].ToString();
+    }
+
+    /// <summary>
+    /// 키 입력 대기와 중복 확인을 취소하고 팝업을 닫는다
+    /// </summary>
+    public void CancelBinding()
+    {
+        isListeningForKey = false;
+        if (keyBindingPopup == null || keyBindingPopup.Length < 3) return;
+        keyBindingPopup[0].SetActive(false);
+        keyBindingPopup[2].SetActive(false);
+    }
 
     // PlayerPrefs 기반으로 모든 키 바인딩 저장
     private void SaveAllKeyBindings()
@@ -103,9 +145,6 @@ public class KeyController : Singleton<KeyController>
                 continue;
 
             string key = $"KeyBinding_{action}";
-
-            if ((int)action >= keyButtons.Length)
-                continue;
 
             if (PlayerPrefs.HasKey(key))
             {
@@ -163,20 +202,16 @@ public class KeyController : Singleton<KeyController>
         KeySetting.keys[currentKeyAction] = pendingKeyCode;
 
         // UI 갱신
-        keyButtons[(int)duplicatedAction]
-            .GetComponentInChildren<TMP_Text>().text = "None";
-
-        keyButtons[(int)currentKeyAction]
-            .GetComponentInChildren<TMP_Text>().text = pendingKeyCode.ToString();
+        UpdateKeyText(duplicatedAction);
+        UpdateKeyText(currentKeyAction);
 
         SaveAllKeyBindings();
+        ShowKeyChangePopupAsync().Forget();
     }
 
     public void CancelDuplicateKey()
     {
-        keyBindingPopup[2].SetActive(false);
-
-        isListeningForKey = false;
+        CancelBinding();
     }
 
 
@@ -196,17 +231,6 @@ public class KeyController : Singleton<KeyController>
         await UniTask.Delay(2000); // 2초 대기
 
         keyBindingPopup[1].SetActive(false); // 팝업 비활성화
-    }
-
-    // 비동기 팝업 처리 함수 (2: 중복 키 경고)
-    private async UniTaskVoid ShowKeyOwnPopupAsync()
-    {
-        keyBindingPopup[0].SetActive(false); // 키 입력 대기 팝업 비활성화
-        keyBindingPopup[2].SetActive(true);  // 중복 경고 팝업 활성화
-
-        await UniTask.Delay(2000); // 2초 대기
-
-        keyBindingPopup[2].SetActive(false); // 중복 경고 팝업 비활성화
     }
 
     private void OnKeyButtonClick(KeyAction action)

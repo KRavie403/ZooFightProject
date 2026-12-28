@@ -123,7 +123,7 @@ public class CharacterCamera : BasicCamera
             Time.deltaTime * 10.0f);
 
         myZoomData.desireDist = Mathf.Clamp(myZoomData.desireDist -
-            Input.GetAxis("Mouse ScrollWheel") * myZoomData.ZoomSpeed, 
+            (MenuUI.IsOpen ? 0.0f : Input.GetAxis("Mouse ScrollWheel")) * myZoomData.ZoomSpeed, 
             myZoomData.ZoomRange.x, myZoomData.ZoomRange.y);
 
 

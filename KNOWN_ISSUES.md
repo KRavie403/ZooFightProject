@@ -68,7 +68,7 @@
 | KI-044 | `PuzzleSystem/SpawnItem.cs:52,83` | 루프마다 `FindObjectsOfType<GameObject>()`를 호출한다. `Random.Range(1, spawnItems.Count)`로 다른 배열의 길이를 써서 인덱싱한다 | 분석 | 미수정 |
 | KI-045 | `SoundSystems/AudioManager.cs:98,110,124` | 효과음 범위 검사를 `sfxUI.Length`로 한다. `PlayItemUseEffect`가 `sfxBasic`을 재생한다. 각 배열의 길이로 검사하고 맞는 배열을 재생하게 고쳤다(2026-12-23) | 분석 | 수정됨 |
 | KI-046 | `EffectSystem/EffectManager.cs:31-33, 60-66`, `EffectSystem/EffectPool.cs:179-212` | 이전에는 static `EffectSetting.keys.Add`를 비우지 않아 `Awake` 재실행 시 중복 키 예외 위험이 있었다. 현재 `Add` 코드가 주석 처리되어 예외는 나지 않는 대신 `EffectSetting.keys`는 항상 비어 있다. 이 값을 읽는 `EffectPool`의 옛 메서드(`GetClones`, `CreateClones(EffectCode)`, `CloneEffectPlay`)는 호출하는 곳이 없다. 다시 쓰려면 `keys`를 채우는 코드부터 필요하다(`GetClones`, `CloneEffectPlay`는 인덱서로 읽어 `KeyNotFoundException`이 난다) | 재확인(2026-12-19) | 미수정 |
-| KI-047 | `UISystems/Graphics/GraphicManager.cs` (`LoadSettings`) | `Brightness`를 저장만 하고 불러오지 않았다. 시작할 때 불러와 슬라이더와 화면 덮개에 적용한다(저장값이 없으면 씬 값 유지). 저장된 해상도 번호가 목록을 벗어나면(모니터 변경) `ApplyResolution`에서 범위 초과 예외가 나던 것도 가장 높은 해상도를 쓰게 고쳤다 | 재확인 | 수정됨 |
+| KI-047 | `UISystems/Graphics/GraphicManager.cs` (`LoadSettings`) | `Brightness`를 저장만 하고 불러오지 않았다. 시작할 때 불러와 적용한다. 이후 밝기는 검은 덮개 대신 노출값으로 바꾸고 `BrightnessExposure`에 저장한다(저장값이 없으면 원래 밝기). 저장된 해상도 번호가 목록을 벗어나면(모니터 변경) `ApplyResolution`에서 범위 초과 예외가 나던 것도 가장 높은 해상도를 쓰게 고쳤다 | 재확인 | 수정됨 |
 | KI-048 | `UISystems/StyledText.cs:28-29` | 런타임에 `fontSharedMaterial`을 수정해서 같은 머티리얼을 쓰는 모든 텍스트와 에셋 원본이 바뀐다 . 2026-12-24에 스타일 에셋 값을 확인한 결과, 외곽선 색이나 두께가 기본값과 다르면 TMP가 먼저 머티리얼 복사본을 만들어 공유 머티리얼은 바뀌지 않는다. 기본값과 같은 스타일은 `ConnectionStatus` 하나이고 0을 쓰므로 지금은 영향이 거의 없다 | 재확인 | 미수정 |
 | KI-049 | `EssentialScript/ClientInputSystem/KeySettingDecoder.cs:30` | `SavedCodeDecode`가 매개변수 `ints`를 무시한다(미완성) | 분석 | 미수정 |
 | KI-077 | `Server/UI&ServerTest/MainMenu/MainMenuManager.cs` (`MatchRequestCallback`), `Server/BackEnd/BackEndMatch.cs` (`ProcessMatchMakingResponse`) | 매칭 실패(매치 타입·모드 오류, 잘못된 요청 등)와 매칭 취소 응답에서 쓰는 `MatchRequestCallback(false)`가 화면만 되돌리고 `_isMatchmaking`을 초기화하지 않는다. 버튼은 "플레이"로 보이지만 다음 클릭이 `StopMatchmaking`으로 처리되어, 다시 매칭하려면 두 번 눌러야 한다. 실패·취소 응답에서 `ResetMatchmakingState`로 타이머, 로딩 UI, `_isMatchmaking`/`_isMatchDone`까지 초기화하도록 고쳤다(서버 호출 없음) | 분석 | 수정됨 |
@@ -95,6 +95,8 @@
 | KI-100 | `SandboxAIMap.cs`, `SandboxAIPlayer.cs` | **수정됨.** 막는 줄이 많은 맵에서 AI가 멈췄다. 바깥벽(고정된 Rigidbody가 있음)을 장애물에서 빼서 맵 밖으로 돌아가려 했고, 벽 앞에 팀 블록을 붙여 막는 블록을 밀 자리를 스스로 없앴고, 멀리 돌아가는 동안 운반 담당과 치울 블록이 계속 바뀌었다. 생성 직후에는 원점 쪽으로 끌려가 시작 지점을 벗어났다 | 재확인 | 수정됨 |
 | KI-101 | `PlayerController.cs` `NetworkMove` | 다른 사람의 캐릭터는 첫 위치 메시지를 받기 전까지 `curNetPos`의 초기값 `(0,0,0)` 쪽으로 끌려간다. AI는 KI-100에서 고쳤고 사람 캐릭터는 그대로다 | 분석 | 미수정 |
 | KI-102 | `PlayerController.cs` (`BasicMove`, `LimitWalk`) | 밀리지 않는 블록 두 개의 틈이나 블록과 벽 사이로 파고들면 캐릭터가 점점 위로 올라갔다. 막혔는데도 이동 거리만큼 몸을 밀어 넣어, 물리 겹침 해소가 위로 밀어 올린 것이다. 이제 벽과 블록 앞에서 멈추고 면을 따라 미끄러진다 | 재현 | 수정함 (2026-12-29) |
+| KI-103 | `UISystems/MenuUI.cs`, `SettingsController.cs`, `KeyController.cs`, `Graphics/GraphicManager.cs`, `SoundSystems/AudioManager.cs`, LoginScene `Settings Canvas` | 환경설정 문제 7건을 고쳤다. 게임 중 ESC 메뉴가 꺼진 채 투명도만 바뀌어 열리지 않던 것(설정 창도 게임 UI 아래에 그려졌다), 키 버튼이 `KeyAction` 순서와 어긋나 다른 키를 바꾸던 것, 중복 키를 고르면 답할 버튼 없이 입력 대기가 남던 것, 전체 음량이 두 번 곱해지던 것, `ResolutionManager`가 가장 낮은 해상도를 적용할 수 있던 것(컴포넌트를 껐다), 전체 화면에서 효과 없는 해상도를 고를 수 있던 것, 키 입력을 ESC로 취소하면 설정 창까지 닫히던 것 | 재현(해상도 적용과 ESC 취소는 분석) | 수정함 (2026-12-29) |
+| KI-104 | `KeySetting.cs` (`Discard`, `Map`, `Menu`) | 설정에서 아이템 버림·미니맵·메뉴 키를 바꿀 수 있지만 적용되지 않는다. 버림과 미니맵은 이 키를 읽는 코드가 없고, 메뉴는 ESC로 고정돼 있다 | 분석 | 미수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
@@ -130,7 +132,7 @@
 | 백엔드 초기화 | `BackEndServerManager`(LoginScene) | `BackendManager`(TestServer에만 있음) |
 | 메시지 체계 | `Protocol` / `DataScripts` 병행 | |
 | 아이템 베이스 | `Items` | `ItemBase`(`TestItem`만 사용) |
-| 해상도 | `GraphicManager` | `ResolutionManager`(LoginScene에 함께 배치, 항상 `resolutions[0]` 적용) |
+| 해상도 | `GraphicManager` | `ResolutionManager`(LoginScene에 함께 배치, 컴포넌트는 꺼 둠) |
 | 매치 요청 | `RoomUI.RequestMatch` | `MainMenuManager.RequestMatch(int)`/`RequestGroupMatch(int)`(본문 동일), `MatchingTest`(씬에 없음) |
 | 사용자/맵 정보 | `UserInfo` | `MapInfo`(UserInfo를 복사해 만듦) |
 | 이펙트 풀 | `EffectPool` "신규코드" 경로 | "기존코드" 경로(삭제예정 주석이 있지만 `ReturnToPool`에서 아직 사용) |
