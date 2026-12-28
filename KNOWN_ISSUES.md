@@ -100,6 +100,7 @@
 | KI-106 | `CharacterSwitcher.cs` (MainMenuScene) | 캐릭터를 바꾸면 다음 캐릭터가 화면에서 사라지고, 고양이가 아니면 T포즈였다. 강아지 프리팹의 `PlayerController`가 받은 위치가 없어 `(0,0,0)`으로 끌고 갔고, 그다음 캐릭터도 그 자리에 생겼다. 강아지와 도마뱀 모델에는 `Animator`가 없었다. 항상 씬에 놓인 자리에 만들고, 게임용 스크립트를 끄고, 고양이의 컨트롤러로 `Happy Idle`을 재생한다 | 재현 | 수정함 (2026-12-29) |
 | KI-107 | `BackEndMatchManager.cs` (`OnMatchResult`), `BackEndInGame.cs` | 게임이 끝나기 전에 서버가 매치를 끝내면(사용자 로그: 남은 시간 456초에 `Exception` 응답) 결과 화면 없이 메인 메뉴로 나갔다. 이제 `ProcessMatchResult`가 결과 화면(골 판정이 없으면 무승부)을 보여 주고 나가기 버튼으로 나간다. **콘솔의 매치 제한 시간이 게임 시간(대기 10초 + 카운트 10초 + 600초)보다 짧으면 게임이 중간에 끝나는 것은 그대로다.** 콘솔 설정 확인이 필요하다 | 로그, 재현 | 코드 수정함, 콘솔 확인 필요 (2026-12-29) |
 | KI-108 | `ItemSystem/Items.cs`와 파생 클래스 | 매개변수 없는 생성자가 없어 필드 초기값(`= new ...`, `= delegate { }`)이 실행되지 않는다. 직렬화되지 않는 참조 필드는 처음에 `null`이므로 쓰기 전에 만들어야 한다 | 재현 | 미수정(주의) |
+| KI-109 | GameScene `Main Camera` (`AudioListener`) | 매칭 후 GameScene으로 넘어가면 소리가 전혀 나지 않았다. 씬의 `AudioListener`가 꺼져 있고 캐릭터 프리팹에도 없어 듣는 쪽이 하나도 없었다(사용자 로그: `There are no audio listeners in the scene`이 게임 내내 반복). 씬의 `AudioListener`를 켰다. 배경음과 효과음은 모두 2D라 위치는 상관없다 | 로그, 재현 | 수정함 (2026-12-29) |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
