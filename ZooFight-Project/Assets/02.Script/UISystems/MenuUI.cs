@@ -16,6 +16,16 @@ public class MenuUI : MonoBehaviour
     // 각자 값을 따로 들고 있으면 어긋나므로 메뉴 오브젝트의 상태로 판단한다
     private bool IsMenuOpen => Menu.activeSelf && MenuGroup.alpha > 0;
 
+    private static MenuUI current;
+
+    // 게임 중 메뉴가 열려 있는지 (메뉴에서 연 설정 창 포함). 열려 있는 동안 캐릭터와 카메라 입력을 받지 않는다
+    public static bool IsOpen => current != null && current.IsMenuOpen;
+
+    private void Awake()
+    {
+        current = this;
+    }
+
     // Start is called before the first frame update
     private void Start()
     {

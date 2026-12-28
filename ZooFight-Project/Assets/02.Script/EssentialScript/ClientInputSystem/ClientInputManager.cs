@@ -31,7 +31,8 @@ public class ClientInputManager : Singleton<ClientInputManager>
 
         // 테스트용
         // 승패가 정해진 뒤에는 새 동작을 시작하지 않는다 (승패 모션 유지). 누르고 있던 키를 떼는 것은 처리한다
-        if (!IsPlayEnded) InputKeyDown();
+        // 메뉴가 열린 동안에도 같다
+        if (!IsPlayEnded && !MenuUI.IsOpen) InputKeyDown();
         InputKeyStay();
         InputKeyUp();
         UpdateMoveAxis();
@@ -96,8 +97,8 @@ public class ClientInputManager : Singleton<ClientInputManager>
         PlayerController player = Gamemanager.Inst.currentPlayer;
         if (player == null) return;
 
-        // 승패 모션을 하는 채로 미끄러지지 않게 멈춘다
-        if (IsPlayEnded)
+        // 승패 모션을 하는 채로 미끄러지지 않게 멈춘다. 메뉴가 열린 동안에도 멈춘다
+        if (IsPlayEnded || MenuUI.IsOpen)
         {
             player.AxisX = 0;
             player.AxisY = 0;
@@ -132,6 +133,13 @@ public class ClientInputManager : Singleton<ClientInputManager>
     {
         CharacterCamera targetCamera = Gamemanager.Inst.currentPlayer.TargetCamera;
         if (targetCamera == null) return;
+
+        if (MenuUI.IsOpen)
+        {
+            targetCamera.AxisX = 0;
+            targetCamera.AxisY = 0;
+            return;
+        }
 
         targetCamera.AxisX = Input.GetAxis("Mouse X");
         targetCamera.AxisY = Input.GetAxis("Mouse Y");

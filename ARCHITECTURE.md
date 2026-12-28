@@ -159,6 +159,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - `KeySetting`(`KeyInputMapper.cs`)은 static 클래스로 기본 키를 가지고 있다. 키 변경은 `KeyController`(LoginScene)가 PlayerPrefs `KeyBinding_{action}`에 저장한다. 불러올 때 한 키가 두 동작에 걸려 있으면 `KeySetting.ResolveDuplicateKeys`가 기본 키가 아닌 쪽을 기본 키로 되돌려 다시 저장한다.
 - 별도로 `Server/BackEnd/InputManager`가 WASD를 `KeyMessage`로 송신한다. 호스트는 로컬 큐에 넣는다.
 - ESC는 `SettingsController`, `KeyController`, `ResultUI`가 각각 따로 처리한다. GameScene에서는 `SettingsController`가 `MenuUI.ESC`를 불러 메뉴를 열고 닫는다. 키 입력 대기나 중복 확인을 취소하는 ESC(`KeyController.IsUsingEsc`)에는 창을 닫지 않는다.
+- 게임 중 메뉴(메뉴에서 연 설정 창 포함)가 열려 있으면 `MenuUI.IsOpen`이 참이고, 캐릭터 조작, 카메라 회전과 확대, 지시자 카메라 이동과 블록 지시 입력을 받지 않는다. 누르고 있던 키를 떼는 것은 처리한다. 게임과 다른 플레이어는 멈추지 않는다.
 
 ### 6-3. 아이템 (`ItemSystem/`)
 - `Items`(현재 사용하는 베이스)를 `Item_*` 12종이 상속한다. `ItemProperty`가 `Value1~5`, `ItemCode`, `EffectCode`, `SoundCode`를 가진다.

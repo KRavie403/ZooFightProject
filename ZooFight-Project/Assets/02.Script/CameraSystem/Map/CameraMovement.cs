@@ -23,6 +23,8 @@ public class CameraMovement : MonoBehaviour
 
     private void Update()
     {
+        if (MenuUI.IsOpen) return;
+
         CameraHandler();
         HandleKeyboardInput();
     }

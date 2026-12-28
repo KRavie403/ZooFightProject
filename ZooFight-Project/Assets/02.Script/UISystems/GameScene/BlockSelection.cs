@@ -21,7 +21,7 @@ public class BlockSelection : MonoBehaviour
     void Update()
     {
         // 마우스 왼쪽 버튼을 클릭했을 때
-        if (Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0) && !MenuUI.IsOpen)
         {
             HandleClick();
         }
