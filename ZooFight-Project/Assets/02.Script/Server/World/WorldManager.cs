@@ -12,7 +12,7 @@ public class WorldManager : MonoBehaviour
     public PlayerController player;
 
     const int START_COUNT = 10;
-    const int GAME_TIMER = 90;
+    const int GAME_TIMER = 600;
 
     private SessionId myPlayerIndex = SessionId.None;
 
@@ -416,6 +416,7 @@ public class WorldManager : MonoBehaviour
                 Gamemanager.Inst.VictoryTeam = ToVictoryTeam(endMessage.winnerTeam);
                 // 이 클라이언트에서 아직 골 판정이 나지 않았으면 승리 연출만 실행
                 VictoryDecision.ApplyRemoteVictory(Gamemanager.Inst.VictoryTeam);
+                if (Gamemanager.Inst.VictoryTeam == Team.NotSetting) VictoryDecision.ShowDrawEffect();
                 SetGameRecord(endMessage.count, endMessage.sessionList);
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Over);
                 break;
@@ -470,13 +471,13 @@ public class WorldManager : MonoBehaviour
             case Protocol.Type.PlayerDowned:
                 PlayerDownedMessage downedMessage = DataParser.ReadJsonData<PlayerDownedMessage>(args.BinaryUserData);
                 // 자기 세션의 쓰러짐만 알릴 수 있다
-                if (downedMessage.playerSession != args.From.SessionId) break;
+                if (!IsAllowedSender(downedMessage.playerSession, args.From.SessionId)) break;
                 ProcessPlayerData(downedMessage);
                 break;
             case Protocol.Type.PlayerHp:
                 PlayerHpMessage hpMessage = DataParser.ReadJsonData<PlayerHpMessage>(args.BinaryUserData);
                 // 자기 세션의 체력만 알릴 수 있다
-                if (hpMessage.playerSession != args.From.SessionId) break;
+                if (!IsAllowedSender(hpMessage.playerSession, args.From.SessionId)) break;
                 ProcessPlayerData(hpMessage);
                 break;
             case Protocol.Type.GameSync:
@@ -505,7 +506,7 @@ public class WorldManager : MonoBehaviour
             case DataScripts.DataTypes.PlayerBasicData:
                 C_MovementData data = DataParser.ReadJsonData<C_MovementData>(args.BinaryUserData);
                 // 자기 세션의 이동만 알릴 수 있다 (PlayerController가 자기 세션 ID로 보낸다)
-                if (data.playerId != args.From.SessionId) break;
+                if (!IsAllowedSender(data.playerId, args.From.SessionId)) break;
                 ProcessPlayerData(data);
                 break;
             case DataScripts.DataTypes.ItemData:
@@ -745,6 +746,11 @@ public class WorldManager : MonoBehaviour
         {
             Logger.Log($"!JustSessionId: {sessionId}");
             players[sessionId].Initialize(false, sessionId, BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessionId), point.w);
+            // 샌드박스 모드의 AI는 호스트가 조종한다
+            if (BackEndMatchManager.GetInstance().IsAISession(sessionId))
+            {
+                player.AddComponent<SandboxAIPlayer>().Initialize(sessionId);
+            }
         }
     }
 
@@ -866,7 +872,27 @@ public class WorldManager : MonoBehaviour
         controller = null;
         if (session == BackEndMatchManager.GetInstance().GetMySessionId()) return false;
         controller = GetRemoteController(session);
-        return controller != null;
+        // 내가 호스트로서 조종하는 AI의 메시지도 이미 처리했다
+        return controller != null && !controller.IsAIControlled;
+    }
+
+    // 자기 세션의 상태만 알릴 수 있다. 샌드박스 모드의 AI는 접속한 클라이언트가 없으므로 호스트가 대신 알린다
+    private bool IsAllowedSender(SessionId session, SessionId from)
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        return session == from || (match.IsAISession(session) && match.IsHostSession(from));
+    }
+
+    /// <summary>
+    /// 화면에 있는 모든 캐릭터의 PlayerController (지시자는 캐릭터가 없어 빠진다)
+    /// </summary>
+    public IEnumerable<PlayerController> GetPlayerControllers()
+    {
+        if (players == null) yield break;
+        foreach (Player player in players.Values)
+        {
+            if (player != null) yield return player.GetComponent<PlayerController>();
+        }
     }
 
     /// <summary>

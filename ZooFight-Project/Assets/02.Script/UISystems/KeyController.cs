@@ -124,8 +124,14 @@ public class KeyController : Singleton<KeyController>
                 //KeySetting.keys[action] = defaultKey;
                 //PlayerPrefs.SetInt(key, (int)defaultKey); // 기본값도 저장
             }
+        }
 
-            keyButtons[(int)action].GetComponentInChildren<TMP_Text>().text = KeySetting.keys[action].ToString();
+        // 저장된 설정에서 한 키가 두 동작에 걸려 있으면 바로잡아 다시 저장한다
+        if (KeySetting.ResolveDuplicateKeys()) SaveAllKeyBindings();
+
+        for (int i = 0; i < keyButtons.Length; i++)
+        {
+            keyButtons[i].GetComponentInChildren<TMP_Text>().text = KeySetting.keys[(KeyAction)i].ToString();
         }
 
         PlayerPrefs.Save();

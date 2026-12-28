@@ -54,7 +54,7 @@
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다. 세 아이템을 구현하고 GameScene의 지급 목록에 등록했다(2026-12-23) | 분석 | 수정됨 (feat/dog-lizard-player) |
-| KI-033 | `PuzzleSystem/BlockManager.cs:101` | 호스트가 맵 ID를 5(테스트 맵)로 고정한다 | 재확인 | 미수정(의도된 임시 코드) |
+| KI-033 | `PuzzleSystem/BlockManager.cs:121` | 호스트가 맵 ID를 1로 고정한다. 5번(테스트 맵)에서 바꿨다. 2~4번 맵은 블록이 약 70%를 차지해 AI가 시작 지점에서 움직이지 못한다. 다듬은 뒤 무작위 선택으로 되돌려야 한다 | 재확인 | 미수정(의도된 임시 코드) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
 | KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
@@ -85,6 +85,15 @@
 | KI-087 | `SoundSystems/AudioManager.cs:135` (`GetClipForScene`) | GameScene 시작 때마다(`AudioManager.Start`, `GameSceneManager.SetGameTimer` → `PlayBackgroundMusic`) NRE가 난다. 배경음이 재생되지 않는다. NRE는 없앴다(2026-12-23). LoginScene을 거치지 않고 시작하면 클립이 없어 소리는 나지 않는다 | 재확인 | 일부 수정 |
 | KI-089 | `PlayerController.cs` (`CharacterJump`, `JumpEnd`), `ItemSystem/Items.cs` (`Initate`), `Item/Item_Bomb.cs` | **수정됨.** 점프 모션이 재생되지 않았다(`Jump`/`IsJump`를 켜는 코드가 없음). 손에 든 아이템 방향이 지급 순간 캐릭터가 보던 방향에 따라 달랐다(풀에서 월드 회전 identity로 꺼냄). Bomb은 중력 없는 일반 Rigidbody라 손에서 밀려나 계속 흘러가 손에 보이지 않았다. 점프 모션 재생, 준비 때 `ItemPoint` 기준 회전 0, 손에 든 동안 Bomb Kinematic으로 고쳤다 | 재확인 | 수정됨 |
 | KI-092 | `GameScene` `MatchingImages/UserImages`, `ResultUI`, `MainMenuScene` `Loading UI Canvas`, `CameraSystem/CameraSwitch.cs` | 16:9가 아닌 화면에서 UI 배치가 틀어졌다. 매칭 카드는 21:9에서 겹치고 4:3에서 어긋났고, 결과창은 왼쪽 위 기준이라 21:9에서 왼쪽으로 치우쳤다(둘 다 화면 가운데 기준으로 변경). 로딩 화면은 크기 조절이 없고 배경 그림이 찌그러졌다(1920×1080 `Expand`, `AspectRatioFitter`로 비율 유지). 메인 메뉴는 좁은 화면에서 캐릭터가 화살표와 어긋나고 잘렸다(`CameraSwitch`가 가로 시야를 유지). 남은 것: `LoginScene` `Settings Canvas/Menu`는 화면을 다 채우지 못하고 ESC 안내가 화면 밖에 있지만, 꺼진 채 켜는 코드가 없는 미사용 UI다 | 재확인 | 수정됨 |
+| KI-093 | `Server/BackEnd/BackEndInGame.cs` (`SendRoleAssign`) | 샌드박스 모드에서 빈자리를 채운 AI가 지시자로 뽑혀, 그 팀에 사람 지시자가 없었다. AI를 지시자 후보와 사람 수에서 뺐다 | 재확인 | 수정됨 (63bf02d5) |
+| KI-094 | `GameScene`의 `/Red`, `/Blue` | **수정됨.** 맵이 만드는 팀 블록과 같은 자리에 보이지 않는 `BlockObject`가 씬에 남아 있어(BlockId -1), 걸어서 팀 블록을 밀면 두 블록이 번갈아 밀려 속도가 절반(약 0.5 m/s)이었다. 사람과 AI 모두 해당했다. 씬에서 두 블록을 지웠다(2026-12-28). AI 3명 시험 경기의 승리 시각이 71초에서 53초로 빨라졌다 | 재확인 | 수정됨 |
+| KI-095 | `UISystems/LoadResultUI.cs` (`LoadUserName`) | 무승부 이름 표시가 `m_draws[i + 3]`으로 3:3만 가정한다. 인원이 6명보다 적은 팀전이 시간 초과로 비기면 `ArgumentOutOfRangeException`이 나서 `MatchGameOver`의 남은 처리(`RemoveAISessionInGameResult`)가 실행되지 않는다. 2명 시험 경기에서 발생을 확인했다 | 재확인 | 미수정 |
+| KI-096 | `EssentialScript/ClientInputSystem/KeySetting.cs`, `UISystems/KeyController.cs` | 예전 버전이 저장한 키 설정에서 달리기가 잡기와 같은 `Mouse1`이면 그대로 불러와 Shift로 달릴 수 없었다. 불러올 때 겹친 키를 기본 키로 되돌린다 | 재확인 | 수정됨 |
+| KI-097 | `CharacterControllSystem/PlayerController.cs` (`UpdateMoveAnimation`), `BattleSystems/Decision/VictoryDecision.cs` | 달리며 블록을 밀면 `Running` 상태에 미는 모션이 없어 그냥 달리는 모습이었다(사람과 AI 공통). 무승부에는 테두리 이펙트를 켜는 코드가 없었다 | 재확인 | 수정됨 |
+| KI-098 | `UISystems/KeyController.cs` (`Update`, `ConfirmDuplicateKey`) | 겹친 키 경고가 떠도 키 입력 대기가 끝나지 않는다. 확인 버튼을 누르는 좌클릭이 다시 새 키로 잡혀, 고른 동작에 `Mouse0`이 들어가고 공격 키가 비워질 수 있다 | 분석 | 미수정 |
+| KI-099 | `GameScene` `Eff Camera` | **수정됨.** 승패 테두리 이펙트(`Eff Canvas (1)`)는 `Eff Camera` 앞 90에 놓이는 폭 2560의 판인데, 카메라가 z=97이라 판이 맵 가운데(z=7)를 지나갔다. 레이어를 가리지 않는 캐릭터 카메라에 옆모습이 붉은 줄로 보였다. `Eff Camera`를 z=-5000으로 옮겨 다른 카메라의 시야(1000) 밖에 두었다. 폭탄(`Item_Bomb`)도 `Effect` 레이어라 캐릭터 카메라에서 레이어를 빼는 방법은 쓰지 않는다 | 재확인 | 수정됨 |
+| KI-100 | `SandboxAIMap.cs`, `SandboxAIPlayer.cs` | **수정됨.** 막는 줄이 많은 맵에서 AI가 멈췄다. 바깥벽(고정된 Rigidbody가 있음)을 장애물에서 빼서 맵 밖으로 돌아가려 했고, 벽 앞에 팀 블록을 붙여 막는 블록을 밀 자리를 스스로 없앴고, 멀리 돌아가는 동안 운반 담당과 치울 블록이 계속 바뀌었다. 생성 직후에는 원점 쪽으로 끌려가 시작 지점을 벗어났다 | 재확인 | 수정됨 |
+| KI-101 | `PlayerController.cs` `NetworkMove` | 다른 사람의 캐릭터는 첫 위치 메시지를 받기 전까지 `curNetPos`의 초기값 `(0,0,0)` 쪽으로 끌려간다. AI는 KI-100에서 고쳤고 사람 캐릭터는 그대로다 | 분석 | 미수정 |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
@@ -96,7 +105,7 @@
 | KI-063 | `EssentialScript/ClientInputSystem/ClientInputManager.cs` | **수정됨.** `Gamemanager.Inst.currentPlayer`를 null 확인 없이 매 프레임 써서, 내 캐릭터가 지정되기 전 프레임과 캐릭터가 없는 씬에서 NRE가 났다. 승패가 정해진 뒤에도 이동·점프·잡기·아이템 키가 먹어 승패 모션인 채로 미끄러졌고, 테스트 키 Q(`ItemCreate`)는 시작 전이나 종료 후에도 아이템을 지급했다. 캐릭터가 없으면 입력을 건너뛰고, 승패가 정해지면(`IsPlayEnded`) 키를 떼는 처리와 시점 회전만 남긴다. Q는 `InGame`과 매치 없이 연 테스트 씬(`Login` 상태)에서만 지급한다. 게임 시작 전 대기 중의 이동은 막지 않았다 | 재확인 |
 | KI-064 | 문자열 `Invoke` | 호스트 진행 순서를 `Invoke("Method", t)`로 제어한다(`BackEndInGame.cs:52,189,381,477`, `BackEndMatchManager.cs:537`). 메서드 이름을 바꾸면 런타임에 조용히 실패한다 | 분석 |
 | KI-065 | `async void` | `BackEndServerManager.cs:51`, `MainMenuManager.cs:178,257,540`: 예외가 호출자에게 전달되지 않는다 | 분석 |
-| KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 90`(주석은 1200), 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
+| KI-066 | 하드코딩 | `numOfClient = 2`, `GAME_TIMER = 600`, 테이블명 `USER_DATA`/`MAP_DATA_1`, 맵 크기와 팀 블록 좌표 중복, 고정 대기 시간(`Gamemanager.cs:399` 5초, `:442` 20초) | 일부 재확인 |
 | KI-067 | `UISystems/Graphics/GraphicManager.cs` | **수정됨.** `user32.dll` P/Invoke에 `#if UNITY_STANDALONE_WIN` 가드가 없었다. 선언과 `SetBorderlessWindowedMode` 본문을 가드로 감쌌다. Windows 외 플랫폼에서는 테두리 없는 창 모드가 일반 창 모드로 동작한다 | 재확인 |
 | KI-068 | 매 프레임 로그 | **일부 수정.** 상태 머신(`StateMachine.ChangeState`, `BaseState.Enter`/`act`), `ClientInputManager`의 "Stay"/"Down"/"Up", `PlayerController.Update`의 `transform.forward`, `Server/BackEnd/InputManager`의 이동 로그를 제거했다. 상태 전환 로그는 실제로 상태가 바뀔 때만 `Logger.Log`로 남는다. 남은 것: `EffTest.Update`(GameScene, `Logger.Log`라 에디터·개발 빌드에서만) | 분석 |
 | KI-069 | `StateMachine.cs:20` | `ChangeState`에 같은 상태 검사가 없어서 같은 상태로도 Exit/Enter가 반복된다 로그는 KI-068에서 제거했지만, `Idle`/`Move`가 `MoveStateCheck`로 매 프레임 Exit/Enter를 반복하는 동작은 그대로다 | 분석 |
