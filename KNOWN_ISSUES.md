@@ -54,7 +54,7 @@
 | KI-030 | `CharacterControllSystem/State/Character_ItemUse.cs:50,57` | `ItemData`를 두 번 보내고, 첫 번째는 `curTeam`이 설정되기 전에 보낸다. 현재는 `Gamemanager.isOnline`이 두 씬 모두 0이고 켜는 코드가 없어서 송신되지 않는다. 켜면 수신 측 `WorldManager.OnRecieve`의 `ItemData` case가 씬에서 비어 있는 `WorldManager.player`를 써서 NRE가 나고, 이미 `ImmediateUseItem`으로 처리된 사용이 한 번 더 일어난다. `DataTypes.ItemData`(2)는 `Protocol.Type.PlayerRotate`(2)와 번호가 같다 | 분석 | 미수정 |
 | KI-031 | `ItemSystem/ItemSystem.cs:118` | `RandomItemSelect()`가 테스트용으로 고정된 아이템만 반환하고, 무작위 범위를 `ItemList.Count`로 잡았다 | 재확인 | 수정됨: `ItemBase` 전체에서 무작위 선택 |
 | KI-032 | `ItemSystem/ItemSystem.cs:6-28` | `ItemCode`에 `StaminaDrink`, `WhippingMachine`, `MinimalRazer`가 없다. 세 아이템을 구현하고 GameScene의 지급 목록에 등록했다(2026-12-23) | 분석 | 수정됨 (feat/dog-lizard-player) |
-| KI-033 | `PuzzleSystem/BlockManager.cs:121` | 호스트가 맵 ID를 1로 고정한다. 5번(테스트 맵)에서 바꿨다. 2~4번 맵은 블록이 약 70%를 차지해 AI가 시작 지점에서 움직이지 못한다. 다듬은 뒤 무작위 선택으로 되돌려야 한다 | 재확인 | 미수정(의도된 임시 코드) |
+| KI-033 | `PuzzleSystem/BlockManager.cs:121` | 호스트가 맵 ID를 1로 고정한다. 5번(테스트 맵)에서 바꿨다. 2~4번 맵도 다시 배치했으므로(2026-12-29) 무작위 선택으로 되돌릴 수 있다 | 재확인 | 미수정(의도된 임시 코드) |
 | KI-034 | `PuzzleSystem/BlockManager.cs:144` vs `:477` | `PlaceBlocks`는 type 2~4를, `LoadAndPlaceBlocks`는 type 5~7을 회전시킨다. 두 경로가 다르게 동작한다 | 분석 | 미수정 |
 | KI-035 | `PuzzleSystem/MapManager.cs:99,115` | 내보내기는 `Map{index+1}`, 로드는 `Map{i}`로 번호 체계가 다르다 | 분석 | 미수정 |
 | KI-036 | `ItemSystem/Items.cs` (`OnEnable`, `ItemUse`) | `StopCoroutine(Method())`에 새 열거자를 넘겨서 코루틴이 멈추지 않는다. `BlockObject.cs`는 코루틴 핸들로 정지하도록 수정했다. `Items.cs`는 `OnEnable`이 저장한 것과 다른 열거자를 시작해 `ItemUse`의 `StopCoroutine(ItemAction)`이 아무것도 멈추지 않는데, 아이템 동작이 이 상태에 기대고 있다(시작만 고치면 `ItemUse`가 실행 중인 동작을 멈추고 다시 시작하지 않는다). `ItemEnd`는 `StopAllCoroutines`로 정리한다 | 분석 | 일부 수정 |
