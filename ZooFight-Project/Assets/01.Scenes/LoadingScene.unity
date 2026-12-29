@@ -351,8 +351,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\uACFC\uC790 \uB098\uB77C"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: f495a2165056a344cb7bdd2a6063e223, type: 2}
-  m_sharedMaterial: {fileID: -8127814136976576388, guid: f495a2165056a344cb7bdd2a6063e223, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 633d7495cb313c943944bfa58a312585, type: 2}
+  m_sharedMaterial: {fileID: 2100000, guid: e05783ad33e634844932767f61bc046a, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

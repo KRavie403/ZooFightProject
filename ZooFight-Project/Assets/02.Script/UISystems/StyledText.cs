@@ -18,6 +18,7 @@ public class StyledText : MonoBehaviour
         if (tmp == null || style == null) return;
 
         tmp.font = style.fontAsset;
+        tmp.fontSharedMaterial = style.baseMaterial != null ? style.baseMaterial : style.fontAsset.material;
         tmp.fontSize = style.fontSize;
         tmp.color = style.color;
         tmp.fontStyle = style.fontStyle;
@@ -26,7 +27,9 @@ public class StyledText : MonoBehaviour
         tmp.outlineColor = style.outlineColor;
         tmp.outlineWidth = style.useOutline ? style.outlineWidth : 0;
 
-        tmp.fontSharedMaterial.SetFloat(ShaderUtilities.ID_OutlineSoftness, style.softness);
-        tmp.fontSharedMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, style.dilate);
+        // 폰트 하나를 여러 글자가 함께 쓰므로 공유 머티리얼이 아니라 이 글자의 복사본만 바꾼다
+        Material material = tmp.fontMaterial;
+        material.SetFloat(ShaderUtilities.ID_OutlineSoftness, style.softness);
+        material.SetFloat(ShaderUtilities.ID_FaceDilate, style.dilate);
     }
 }
