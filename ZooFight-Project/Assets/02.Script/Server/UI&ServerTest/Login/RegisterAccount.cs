@@ -44,6 +44,8 @@ public class RegisterAccount : LoginBase
 
     // 계정은 만들어졌지만 닉네임이 거절된 아이디. 이 아이디로 다시 누르면 닉네임만 다시 보낸다
     private string nicknamePendingID = null;
+    // 계정은 만들어졌지만 이메일 등록에 실패한 아이디. 이 아이디로 다시 누르면 이메일부터 다시 보낸다
+    private string emailPendingID = null;
 
     private void Awake()
     {
@@ -150,6 +152,14 @@ public class RegisterAccount : LoginBase
 
         btnRegisterAccount.interactable = false;
 
+        // 계정은 이미 만들어졌으므로 실패한 이메일 등록부터 이어서 한다
+        if (emailPendingID == inputFieldID.text)
+        {
+            SetMessage("이메일 등록 중입니다. . .");
+            SendEmail();
+            return;
+        }
+
         // 계정은 이미 만들어졌으므로 거절된 닉네임만 다시 보낸다
         if (nicknamePendingID == inputFieldID.text)
         {
@@ -169,17 +179,10 @@ public class RegisterAccount : LoginBase
         {
             if (callback.IsSuccess())
             {
-                Backend.BMember.UpdateCustomEmail(inputFieldEmail.text, callback =>
-                {
-                    if (callback.IsSuccess())
-                    {
-                        SendNickname(true);
-                    }
-                    else
-                    {
-                        btnRegisterAccount.interactable = true;
-                    }
-                });
+                // 이제 새 계정으로 로그인된 상태이므로, 이전 계정에서 남은 재시도는 버린다
+                nicknamePendingID = null;
+                emailPendingID = null;
+                SendEmail();
             }
             else
             {
@@ -207,6 +210,26 @@ public class RegisterAccount : LoginBase
                 {
                     SetMessage(message);
                 }
+            }
+        });
+    }
+
+    // 만들어진 계정에 이메일을 등록하고 닉네임으로 넘어간다. 실패하면 이유를 보여 주고, 같은 버튼으로 이어서 할 수 있게 한다
+    private void SendEmail()
+    {
+        string id = inputFieldID.text;
+        Backend.BMember.UpdateCustomEmail(inputFieldEmail.text, callback =>
+        {
+            if (callback.IsSuccess())
+            {
+                emailPendingID = null;
+                SendNickname(true);
+            }
+            else
+            {
+                btnRegisterAccount.interactable = true;
+                emailPendingID = id;
+                GuideForIncorrectlyEnteredData(imageEmail, $"{callback.GetMessage()}\n계정은 만들어졌으니 이메일을 확인하고 다시 눌러 주세요.");
             }
         });
     }
