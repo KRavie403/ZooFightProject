@@ -540,6 +540,12 @@ public class WorldManager : MonoBehaviour
                 if (!IsAllowedSender(hpMessage.playerSession, args.From.SessionId)) break;
                 ProcessPlayerData(hpMessage);
                 break;
+            case Protocol.Type.PlayerGrab:
+                PlayerGrabMessage grabMessage = DataParser.ReadJsonData<PlayerGrabMessage>(args.BinaryUserData);
+                // 자기 세션의 잡기와 놓기만 알릴 수 있다
+                if (!IsAllowedSender(grabMessage.playerSession, args.From.SessionId)) break;
+                ProcessPlayerData(grabMessage);
+                break;
             case Protocol.Type.GameSync:
                 GameSyncMessage syncMessage = DataParser.ReadJsonData<GameSyncMessage>(args.BinaryUserData);
                 ProcessSyncData(syncMessage);
@@ -1074,6 +1080,24 @@ public class WorldManager : MonoBehaviour
 
         // 표시할 값만 바꾼다. 쓰러짐은 PlayerDownedMessage로 따로 온다
         controller.CurHP = data.hp;
+    }
+
+    // 캐릭터 잡기와 놓기 (잡은 플레이어 또는 잡힌 플레이어 본인의 클라이언트가 보낸다)
+    private void ProcessPlayerData(PlayerGrabMessage data)
+    {
+        // 서버는 보낸 클라이언트에게도 다시 보내므로, 내가 보낸 잡기는 이미 처리했다
+        if (!TryGetSenderController(data.playerSession, out _)) return;
+
+        // 잡는 것은 잡은 플레이어만, 놓는 것은 둘 중 한 명만 알릴 수 있다
+        bool isFromGrabber = data.playerSession == data.grabberSession;
+        if (!isFromGrabber && (data.isGrab || data.playerSession != data.targetSession)) return;
+
+        PlayerController grabber = GetRemoteController(data.grabberSession);
+        PlayerController target = GetRemoteController(data.targetSession);
+        if (grabber == null || target == null || grabber == target) return;
+
+        if (data.isGrab) grabber.ReceiveCharacterGrab(target);
+        else grabber.ReceiveCharacterRelease(target);
     }
 
     private void ProcessSyncData(GameSyncMessage syncMessage)

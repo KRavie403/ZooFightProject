@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 블록을 미는 동안의 자세. 애니메이션이 적용된 뒤 상체를 블록 쪽으로 돌리고 두 손을 블록 면에 붙인다.
+/// 블록을 밀거나 캐릭터를 잡는 동안의 자세. 애니메이션이 적용된 뒤 상체를 그쪽으로 돌리고 두 손을 블록 면이나 캐릭터의 몸에 붙인다.
 /// 뼈만 돌리므로 캐릭터의 방향, 카메라, 충돌, 이동에는 영향이 없다. PlayerController가 Update에서 Restore, LateUpdate에서 Apply를 부른다
 /// </summary>
 public class PushPose
@@ -18,6 +18,7 @@ public class PushPose
     private const float HandDrop = 0.02f;           // 어깨보다 이만큼 아래를 짚는다
     private const float NearDistance = 0.4f;        // 밀지 않을 때도 블록 면에서 이 거리 안에 있으면 흔드는 손이 블록을 뚫지 않게 한다
     private const float EdgeMargin = 0.05f;         // 블록 모서리에서 이만큼 안쪽을 짚는다
+    private const float HoldRadiusRate = 0.6f;      // 캐릭터를 잡을 때 손이 닿는 자리. 옷을 입은 몸은 충돌 캡슐보다 가늘다
     private const float HeadFront = 0.21f;          // 머리 뼈에서 얼굴 앞까지의 거리. 얼굴이 블록에 묻히지 않게 몸을 뒤로 물릴 때 쓴다
 
     // 블록 그림은 충돌 상자보다 조금 튀어나와 있다. 보이는 면을 기준으로 하되, 이보다 더 튀어나온 것은 일부에만 있는 장식으로 보고 무시한다
@@ -45,6 +46,9 @@ public class PushPose
     private Vector3 _animatedHips;
     private bool _isApplied;
 
+    private float _holdWeight;
+    private Transform _holdTarget;                  // 잡고 있는 (또는 방금 놓은) 캐릭터
+    private float _holdRadius;
     private float _weight;
     private float _angle;
     private BlockObject _block;
@@ -122,9 +126,13 @@ public class PushPose
     /// <param name="block">밀고 있는 블록. 밀지 않으면 null (자세를 천천히 푼다)</param>
     /// <param name="isUpperAction">마시기, 던지기 같은 상체 모션 중인지. 그동안은 손 위치를 고치지 않는다</param>
     /// <param name="isRightHandFree">오른손에 아이템이 없는지. 들고 있으면 오른손은 블록에 붙이지 않는다</param>
-    public void Apply(BlockObject block, bool isUpperAction, bool isRightHandFree)
+    /// <param name="holdTarget">잡고 있는 캐릭터. 없으면 null</param>
+    /// <param name="holdRadius">잡고 있는 캐릭터의 몸 반지름</param>
+    public void Apply(BlockObject block, bool isUpperAction, bool isRightHandFree, Transform holdTarget, float holdRadius)
     {
         if (!IsValid) return;
+
+        if (ApplyHold(holdTarget, holdRadius, isRightHandFree)) return;
 
         _weight = Mathf.MoveTowards(_weight, block != null ? 1.0f : 0.0f, Time.deltaTime / BlendTime);
         if (_weight <= 0.0f)
@@ -152,21 +160,64 @@ public class PushPose
         // 새로 밀기 시작할 때는 바로 그 방향으로, 미는 중에 방향이 바뀌면 따라 돌게 한다
         if (block != null) _angle = _weight * BlendTime <= Time.deltaTime ? target : Mathf.MoveTowards(_angle, target, TurnSpeed * Time.deltaTime);
 
-        for (int i = 0; i < _bones.Count; i++) _animated[i] = _bones[i].localRotation;
-        _animatedHips = _hips.localPosition;
-        _isApplied = true;
+        SaveAnimated();
 
         float weight = Mathf.SmoothStep(0.0f, 1.0f, _weight);
-        Turn(_hips, _angle * HipRatio * weight);
-        foreach (Transform spine in _spines) Turn(spine, _angle * (1.0f - HipRatio) / _spines.Length * weight);
+        TurnBody(_angle * weight);
 
         // 머리가 커서 블록을 마주보면 얼굴이 블록에 묻힌다. 묻히는 만큼 몸을 뒤로 물린다
         float headOver = Vector3.Dot(_head.position - facePoint, pushDir) + HeadFront * _root.lossyScale.y;
         if (headOver > 0.0f) _hips.position -= pushDir * (headOver * weight);
 
         if (isUpperAction) return;
-        PlaceHand(_left, bounds, facePoint, pushDir, weight, true);
-        PlaceHand(_right, bounds, facePoint, pushDir, weight, isRightHandFree);
+        float halfWidth = Mathf.Abs(Vector3.Dot(bounds.extents, Vector3.Cross(Vector3.up, pushDir)));
+        PlaceHand(_left, bounds.center, halfWidth, bounds.max.y, facePoint, pushDir, weight, true);
+        PlaceHand(_right, bounds.center, halfWidth, bounds.max.y, facePoint, pushDir, weight, isRightHandFree);
+    }
+
+    // 잡은 캐릭터 쪽으로 상체를 돌리고 손을 뻗는다. 적용했으면 true
+    private bool ApplyHold(Transform target, float radius, bool isRightHandFree)
+    {
+        if (target != null)
+        {
+            _holdTarget = target;
+            _holdRadius = radius * HoldRadiusRate;
+        }
+        _holdWeight = _holdTarget == null ? 0.0f : Mathf.MoveTowards(_holdWeight, target != null ? 1.0f : 0.0f, Time.deltaTime / BlendTime);
+        if (_holdWeight <= 0.0f)
+        {
+            _holdTarget = null;
+            return false;
+        }
+
+        Vector3 dir = Vector3.ProjectOnPlane(_holdTarget.position - _root.position, Vector3.up).normalized;
+        if (dir == Vector3.zero) return false;
+
+        SaveAnimated();
+        _weight = 0.0f;
+        float weight = Mathf.SmoothStep(0.0f, 1.0f, _holdWeight);
+        Vector3 forward = Vector3.ProjectOnPlane(_root.forward, Vector3.up);
+        TurnBody(Mathf.Clamp(Vector3.SignedAngle(forward, dir, Vector3.up), -MaxAngle, MaxAngle) * weight);
+
+        Vector3 center = _holdTarget.position;
+        Vector3 facePoint = center - dir * _holdRadius;
+        PlaceHand(_left, center, _holdRadius, float.MaxValue, facePoint, dir, weight, true);
+        PlaceHand(_right, center, _holdRadius, float.MaxValue, facePoint, dir, weight, isRightHandFree);
+        return true;
+    }
+
+    private void SaveAnimated()
+    {
+        for (int i = 0; i < _bones.Count; i++) _animated[i] = _bones[i].localRotation;
+        _animatedHips = _hips.localPosition;
+        _isApplied = true;
+    }
+
+    // 상체를 angle만큼 돌린다. 골반과 허리 세 마디가 나눠 돈다
+    private void TurnBody(float angle)
+    {
+        Turn(_hips, angle * HipRatio);
+        foreach (Transform spine in _spines) Turn(spine, angle * (1.0f - HipRatio) / _spines.Length);
     }
 
     // 캐릭터가 옆면 바로 앞에 서 있는 가장 가까운 블록. 블록 위나 아래에 있으면 해당하지 않는다
@@ -201,7 +252,8 @@ public class PushPose
         bone.rotation = Quaternion.AngleAxis(angle, Vector3.up) * bone.rotation;
     }
 
-    private void PlaceHand(Arm arm, Bounds bounds, Vector3 facePoint, Vector3 pushDir, float weight, bool isOnBlock)
+    // 면의 가운데(center), 절반 폭, 윗면 높이로 정해지는 면 안쪽을 짚는다
+    private void PlaceHand(Arm arm, Vector3 center, float halfWidth, float top, Vector3 facePoint, Vector3 pushDir, float weight, bool isOnBlock)
     {
         float scale = _root.lossyScale.y;
         Vector3 position = arm.hand.position;
@@ -214,10 +266,10 @@ public class PushPose
             Vector3 side = Vector3.Cross(Vector3.up, pushDir);
             Vector3 point = arm.upper.position + Vector3.down * (HandDrop * scale);
             float margin = EdgeMargin * scale;
-            float halfWidth = Mathf.Max(0.0f, Mathf.Abs(Vector3.Dot(bounds.extents, side)) - margin);
-            float offset = Vector3.Dot(point - bounds.center, side);
-            point += side * (Mathf.Clamp(offset, -halfWidth, halfWidth) - offset);
-            point.y = Mathf.Min(point.y, bounds.max.y - margin);
+            float reachWidth = Mathf.Max(0.0f, halfWidth - margin);
+            float offset = Vector3.Dot(point - center, side);
+            point += side * (Mathf.Clamp(offset, -reachWidth, reachWidth) - offset);
+            point.y = Mathf.Min(point.y, top - margin);
             point += pushDir * (Vector3.Dot(facePoint - point, pushDir) - PalmGap * scale);
 
             Vector3 reach = point - arm.upper.position;
