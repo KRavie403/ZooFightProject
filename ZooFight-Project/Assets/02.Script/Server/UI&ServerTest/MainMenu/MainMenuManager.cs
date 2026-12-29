@@ -46,6 +46,7 @@ public partial class MainMenuManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _matchingText;
 
     private bool _isMatchmaking;
+    public bool IsMatchmaking => _isMatchmaking;
     private bool _isMatchDone;
     private bool _isReconnect;
     private CancellationTokenSource _cts;
@@ -449,6 +450,14 @@ public partial class MainMenuManager : MonoBehaviour
     private async UniTaskVoid SetReconnectObject()
     {
         await UniTask.Delay(1000); // 1초 대기
+
+        if (this == null) return;
+        // 기다리는 동안 매칭을 시작했으면 버튼을 바꾸지 않고, 매칭이 끝난 뒤 다시 확인한다
+        if (_isMatchmaking)
+        {
+            BackEndMatchManager.GetInstance().RetryMatchGameActivate();
+            return;
+        }
 
         _isReconnect = true;
         _matchingText.text = "경기 재접속하기";

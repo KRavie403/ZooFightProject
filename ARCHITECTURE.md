@@ -76,7 +76,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 2. `Login.OnClickLogin` → `Backend.BMember.CustomLogin`. 성공하면 `GetUserInfo`와 `BackEndMatchManager.GetMatchList`를 요청한 뒤, 응답을 기다리지 않고 `SceneManager.LoadSceneAsync("MainMenuScene")`를 호출한다.
 
 ### 4-2. 매치메이킹
-1. `MainMenuManager.Awake` → `IsMatchGameActivate()` → `JoinMatchServer()`
+1. `MainMenuManager.Awake` → `IsMatchGameActivate()` → `JoinMatchServer()`. 인터넷 끊김이나 서버 오류로 진행 중인 경기를 확인하지 못하면 메인 메뉴에 있는 동안 5초마다 다시 묻고(`RetryMatchGameActivate`), 매칭 중에는 묻지 않는다(KI-116)
 2. `StartMatchmaking` → `CreateMatchRoom` → (200ms 후) `RequestMatch` → `RequestMatchMaking(tab.index)`
 3. `OnMatchMakingResponse` 성공 → `ProcessMatchSuccess` → `JoinGameServer` (접속에 실패하면 `MainMenuManager.MatchFailCallback`으로 매칭 화면을 처음 상태로 되돌린다)
 4. `OnSessionJoinInServer` → `JoinGameRoom`. 이후 `OnSessionListInServer`/`OnMatchInGameAccess`가 `sessionIdList`와 `gameRecords`를 구성한다.
