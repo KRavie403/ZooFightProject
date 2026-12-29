@@ -600,10 +600,34 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         * (IsHoldingCharacter ? grabberSpeedRate : 1.0f)
         * (IsHeldByCharacter ? grabbedSpeedRate : 1.0f);
 
-    // 달리면서 블록을 옮길 때(밀기, 잡고 밀고 당기기)의 속도. 걷는 속도의 이 배수로 줄인다.
-    // 이때 다리 모션은 걷기라서, 달리기 속도를 그대로 쓰면 발이 미끄러지며 블록이 너무 빨리 밀려 보인다
-    const float runPushRate = 1.3f;
-    float RunPushScale => IsRunActive && RunSpeedRate > runPushRate ? runPushRate / RunSpeedRate : 1.0f;
+    // 블록을 옮길 때(밀기, 잡고 밀고 당기기)의 속도. 걷는 속도의 배수다. 블록이 무겁게 느껴지도록 걷기보다 느리다
+    const float walkPushRate = 0.6f;
+    const float runPushRate = 0.8f;
+    // 블록에 힘을 주기 시작해서 움직일 때까지 버티는 시간과, 그 뒤 제 속도가 될 때까지의 시간
+    const float pushStartDelay = 0.15f;
+    const float pushRampTime = 0.5f;
+    // 이 시간보다 오래 힘을 주지 않으면 처음부터 다시 버틴다. 화면이 순간 끊긴 프레임은 계속 민 것으로 본다
+    const float pushResetTime = 0.15f;
+    BlockObject heavyBlock = null;
+    Vector3 heavyDir = Vector3.zero;
+    float heavyTime = 0.0f;
+    float heavyHold = 0.0f;
+
+    /// <summary>
+    /// dir 쪽으로 블록을 옮기려는 이번 프레임의 이동에 곱할 배수. 힘을 주는 동안 매 프레임 한 번 부른다
+    /// </summary>
+    float GetPushScale(BlockObject block, Vector3 dir)
+    {
+        bool isKeepPushing = block == heavyBlock && Vector3.Dot(dir, heavyDir) > 0.9f && Time.time - heavyTime <= Mathf.Max(pushResetTime, Time.deltaTime * 1.5f);
+        heavyHold = isKeepPushing ? heavyHold + Time.deltaTime : 0.0f;
+        heavyBlock = block;
+        heavyDir = dir;
+        heavyTime = Time.time;
+
+        // 버티는 동안에도 아주 조금은 움직여, 미는 중으로 처리되게 한다
+        float ramp = Mathf.Lerp(0.02f, 1.0f, Mathf.SmoothStep(0.0f, 1.0f, (heavyHold - pushStartDelay) / pushRampTime));
+        return ramp * (IsRunActive ? runPushRate / Mathf.Max(RunSpeedRate, runPushRate) : walkPushRate);
+    }
 
     public bool GetIsRunning()
     {
@@ -892,7 +916,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isGrab && grabPoint.curGrabBlock != null && grabPoint.curGrabBlock.GrabAxis != Vector3.zero)
         {
             Vector3 grabAxis = grabPoint.curGrabBlock.GrabAxis;
-            float along = Vector3.Dot(moveDelta, grabAxis) * RunPushScale;
+            float along = Vector3.Dot(moveDelta, grabAxis);
+            if (Mathf.Abs(along) > 1e-6f) along *= GetPushScale(grabPoint.curGrabBlock, grabAxis * Mathf.Sign(along));
 
             // 블록이 벽이나 다른 블록에 막히면 플레이어도 그 거리까지만 움직인다 (블록 안으로 파고들지 않게)
             float sign = Mathf.Sign(along);
@@ -1673,10 +1698,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 미는 동안 캐릭터는 미는 축으로만 움직인다 (옆으로 미끄러지지 않게)
         float along = Vector3.Dot(flat, pushDir);
         float gap = Mathf.Max(0.0f, nearest.distance - pushSkin);
-        float pushAmount = (along - gap) * RunPushScale;
+        float pushAmount = along - gap;
         float pushed = 0.0f;
         if (pushAmount > 0.0f)
         {
+            pushAmount *= GetPushScale(block, pushDir);
             pushed = block.GetMovableDistance(pushDir, pushAmount, this);
             block.PushMove(pushDir * pushed);
         }
