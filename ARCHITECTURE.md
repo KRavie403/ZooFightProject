@@ -162,7 +162,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 - `ClientInputManager`(`Singleton`)가 레거시 `Input`으로 `KeySetting.keys[KeyAction]`을 매 프레임 확인하고, `Gamemanager.Inst.currentPlayer`의 `AxisX`/`AxisY`와 행동 메서드를 호출한다. 내 캐릭터가 없으면 아무것도 하지 않고, 승패가 정해진 뒤(`IsPlayEnded`)에는 이동 축을 0으로 두고 새 동작을 시작하지 않는다(키를 떼는 처리와 시점 회전은 계속한다). 이동 축은 `UpdateMoveAxis`가 매 프레임 현재 눌린 방향키로 다시 계산한다(같은 축의 두 키가 함께 눌리면 나중에 누른 키, 키 반전이면 부호 반전).
 - `KeySetting`(`KeyInputMapper.cs`)은 static 클래스로 기본 키를 가지고 있다. 키 변경은 `KeyController`(LoginScene)가 PlayerPrefs `KeyBinding_{action}`에 저장한다. 불러올 때 한 키가 두 동작에 걸려 있으면 `KeySetting.ResolveDuplicateKeys`가 기본 키가 아닌 쪽을 기본 키로 되돌려 다시 저장한다.
 - 별도로 `Server/BackEnd/InputManager`가 WASD를 `KeyMessage`로 송신한다. 호스트는 로컬 큐에 넣는다.
-- ESC는 `SettingsController`, `KeyController`, `ResultUI`가 각각 따로 처리한다. GameScene에서는 `SettingsController`가 `MenuUI.ESC`를 불러 메뉴를 열고 닫는다. 키 입력 대기나 중복 확인을 취소하는 ESC(`KeyController.IsUsingEsc`)에는 창을 닫지 않는다.
+- ESC는 `SettingsController`, `KeyController`, `ResultUI`가 각각 따로 처리한다. GameScene에서는 `SettingsController`가 `MenuUI.ESC`를 불러 메뉴를 열고 닫으며, 이때는 설정에서 바꾼 메뉴 키(`KeyAction.Menu`)도 ESC와 똑같이 받는다. 키 입력 대기나 중복 확인을 취소하는 ESC와 방금 지정한 키(`KeyController.IsUsingEsc`)에는 창을 닫지 않는다.
 - 게임 중 메뉴(메뉴에서 연 설정 창 포함)가 열려 있으면 `MenuUI.IsOpen`이 참이고, 캐릭터 조작, 카메라 회전과 확대, 지시자 카메라 이동과 블록 지시 입력을 받지 않는다. 누르고 있던 키를 떼는 것은 처리한다. 게임과 다른 플레이어는 멈추지 않는다.
 
 ### 6-3. 아이템 (`ItemSystem/`)
