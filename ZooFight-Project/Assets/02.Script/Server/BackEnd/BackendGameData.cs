@@ -144,9 +144,8 @@ public class BackendGameData : Singleton<BackendGameData>
                     {
 #if DEBUG || UNITY_EDITOR
                         Debug.Log($"게임 정보 데이터 수정에 성공했습니다. : {callback}");
-
-                        action?.Invoke();
 #endif
+                        action?.Invoke();
                     }
                     else
                     {

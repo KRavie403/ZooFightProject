@@ -51,8 +51,17 @@ public class Login : LoginBase
             {
                 Backend.BMember.GetUserInfo(nickNameCallback =>
                 {
-                    string nickname = nickNameCallback.GetReturnValuetoJSON()["row"]["nickname"].ToString();
-                    SetMessage($"{nickname}님 환영합니다.");
+                    // 닉네임은 인사말에만 쓴다. 조회에 실패하거나 닉네임이 없어도 아래에서 매칭 목록은 불러온다
+                    string nickname = null;
+                    if (nickNameCallback.IsSuccess())
+                    {
+                        nickname = nickNameCallback.GetReturnValuetoJSON()["row"]["nickname"]?.ToString();
+                    }
+                    if (string.IsNullOrEmpty(nickname))
+                    {
+                        Debug.LogWarning($"닉네임을 확인하지 못했습니다. 닉네임이 없는 계정은 매칭할 수 없습니다. {nickNameCallback.GetStatusCode()}");
+                    }
+                    SetMessage(string.IsNullOrEmpty(nickname) ? "환영합니다." : $"{nickname}님 환영합니다.");
                     Action<bool, string> func = (success, message) =>
                     {
                         success = true;
