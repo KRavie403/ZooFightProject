@@ -58,6 +58,7 @@ public class GameSceneManager : MonoBehaviour
     private TMP_Text gameTimerText;
     private TMP_Text reconnectBoardText;
     const string HostOfflineMsg = "호스트와의 연결이 끊어졌습니다.\n연결 대기중";
+    const string DisconnectMsg = "서버와의 연결이 끊어졌습니다.\n메인 메뉴로 돌아갑니다.";
     const string PlayerReconnectMsg = "{0} 플레이어 재접속중...";
     const string PlayerExitMsg = "{0}님이 나갔습니다";
 
@@ -380,6 +381,15 @@ public class GameSceneManager : MonoBehaviour
         reconnectBoardObject.SetActive(true);
         // 5초 후 재접속 메시지 닫음
         ReconnectBoardClose().Forget();
+    }
+
+    /// <summary>
+    /// 내 연결이 끊겼음을 알린다. 곧 메인 메뉴로 나가므로 닫지 않는다
+    /// </summary>
+    public void SetDisconnectBoard()
+    {
+        reconnectBoardText.text = DisconnectMsg;
+        reconnectBoardObject.SetActive(true);
     }
 
     public void ShowResultBase()

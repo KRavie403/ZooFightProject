@@ -495,6 +495,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             // 재접속 응답을 기다리는 중에 끊겼으면 재접속에 실패한 것이다
             if (isWaitingReconnect) ProcessReconnectFail();
             ProcessDisconnectOnUpload();
+            ProcessDisconnectInGame();
         };
 
         Backend.Match.OnSessionOnline += (args) =>

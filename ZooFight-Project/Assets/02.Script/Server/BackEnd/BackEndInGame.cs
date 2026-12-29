@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using BackEnd;
 using BackEnd.Tcp;
 using static UnityEngine.InputSystem.InputControlScheme;
@@ -153,6 +154,32 @@ public partial class BackEndMatchManager : MonoBehaviour
         isUploadingResult = false;
 
         Debug.LogWarning("결과 응답을 받기 전에 인게임 서버 연결이 끊겨 메인 메뉴로 나갑니다.");
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+    }
+
+    // 게임 중 연결이 끊긴 뒤 메인 메뉴로 나가기까지 안내를 보여 주는 시간(초)
+    private const float DISCONNECT_NOTICE_TIME = 3.0f;
+
+    // 게임 중에 내 연결이 끊기면 게임이 멈춘 채로 남으므로, 안내한 뒤 재접속할 수 있는 메인 메뉴로 나간다
+    private void ProcessDisconnectInGame()
+    {
+        // 서버가 매치를 먼저 끝낸 경우에는 결과 화면에서 직접 나간다
+        if (isEndedByServer || !IsInGameScene()) return;
+        StartCoroutine(LeaveAfterDisconnect());
+    }
+
+    private IEnumerator LeaveAfterDisconnect()
+    {
+        Debug.LogWarning("게임 중에 인게임 서버 연결이 끊겨 메인 메뉴로 나갑니다.");
+        GameSceneManager ui = GameSceneManager.GetInstance();
+        if (ui != null) ui.SetDisconnectBoard();
+
+        yield return new WaitForSecondsRealtime(DISCONNECT_NOTICE_TIME);
+        // 게임 씬을 불러오는 중이면 끝난 뒤에 나간다
+        while (IsInGameScene() && SceneManager.GetActiveScene().name != "GameScene") yield return null;
+
+        // 기다리는 동안 직접 나갔거나 결과 화면으로 넘어갔으면 그대로 둔다
+        if (!IsInGameScene() || isConnectInGameServer) yield break;
         Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
     }
 
