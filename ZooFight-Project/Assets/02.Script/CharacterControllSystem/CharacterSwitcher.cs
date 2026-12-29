@@ -12,6 +12,7 @@ public class CharacterSwitcher : MonoBehaviour
     [SerializeField]private Button _rightButton; 
     [SerializeField]private Button _leftButton;
     [SerializeField]private Button _selectButton;       // 캐릭터 선택 버튼
+    [SerializeField]private CharacterDisplayLight _displayLight;    // 메뉴 캐릭터 전용 조명
 
     private Quaternion _spawnRotation = Quaternion.identity;
     private Vector3 _spawnScale = Vector3.one;
@@ -84,6 +85,7 @@ public class CharacterSwitcher : MonoBehaviour
         currentCharacter = Instantiate(characterPrefabs[index], spawnPoint, _spawnRotation);
         currentCharacter.transform.localScale = _spawnScale;
         SetDisplayOnly(currentCharacter);
+        if (_displayLight != null) _displayLight.Apply(currentCharacter, index);
     }
 
     // 메뉴에서는 보여 주기만 한다. 게임용 스크립트(PlayerController)가 켜져 있으면 받은 위치가 없어 (0,0,0)으로 끌려가 화면에서 사라진다

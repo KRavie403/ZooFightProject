@@ -36,7 +36,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 | 씬 | 배치된 주요 스크립트 |
 |---|---|
 | **LoginScene** | `BackEndServerManager` + `BackEndMatchManager` + `SendQueueMgr`(한 GameObject), `Dispatcher`, `DataParser`, `Gamemanager`, `AudioManager`, `KeyController`, `SettingsController`, `GraphicManager`, `ResolutionManager`, `UIManager`, `MenuUI`, `ConnectionUI`, `LoadingManager`, `Login`/`RegisterAccount`/`FindID`/`FindPW` |
-| **MainMenuScene** | `MainMenuManager`(+ partial `RoomUI`), `MainMenuScenario`, `UserInfo`, `UserNickname`, `TabUI`, `CharacterSwitcher`, `CameraSwitch`, `LoadingProgress`, `LoadingProgressManager` |
+| **MainMenuScene** | `MainMenuManager`(+ partial `RoomUI`), `MainMenuScenario`, `UserInfo`, `UserNickname`, `TabUI`, `CharacterSwitcher`, `CharacterDisplayLight`, `CameraSwitch`, `LoadingProgress`, `LoadingProgressManager` |
 | **GameScene** | `Gamemanager`, `WorldManager`, `BlockManager`, `MapManager`, `MapInfo`, `InputManager`, `ClientInputManager`, `ItemSystem`, `HitScan`, `BattleSystems`, `RouteMaker`, `ObjectPoolingManager`, `EffectManager`(`Resources/ManagerObjs/EffectManager` 프리팹 인스턴스), `VictoryDecision`, `GameSceneManager`, `ItemIconUI`, `MiinimapUI`, `CameraController`, `LoadResultUI`, `ResultUI`, `MenuUI`, 테스트용 `EffTest`·`efftest2`·`ScreenEffectScaler` |
 | 공통 | `SoundPool`, `StyledText` |
 
@@ -44,6 +44,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
   - 이 중 `Singleton<T>` 파생 클래스에 접근하면 빈 인스턴스가 자동 생성된다.
 - **`PlayerController`는 씬에 없다.** `WorldManager.playerPrefeb[]` 프리팹(`Player` 컴포넌트와 함께)을 런타임에 생성한다.
   - 순서는 0 `BasicPlayer`(고양이), 1 `DogPlayer`(강아지), 2 `LizzardPlayer`(악어/도마뱀)이고 메뉴 `CharacterSwitcher`와 저장 값 `character`의 순서와 같다. 1번과 2번은 `BasicPlayer`의 Prefab Variant라서 이동 수치, 콜라이더, 카메라, 이펙트는 `BasicPlayer`를 고치면 함께 바뀐다. 모델, 머티리얼, `Animator`(`BasicMoving`), `Anim_Character`, `ItemPoint`(손뼈 아래)만 캐릭터마다 따로 가진다.
+- **메뉴 캐릭터 조명:** `CharacterSwitcher`가 캐릭터를 만들 때 `CharacterDisplayLight.Apply(캐릭터, 순서)`를 부른다. 캐릭터 렌더러를 레이어 3에 두고 `Character Key Light`와 `Character Rim Light`로만 비춘다. 배경 조명 `Directional Light (1)`·`(2)`는 레이어 3을 제외하므로 배경은 영향을 받지 않는다. 바닥 그림자는 레이어 0에 둔 그림자 전용 사본과 `Character Contact Shadow`가 만든다. 캐릭터별 밝기는 `Character Key Light`의 `Looks`(메뉴 캐릭터 순서)에서 조절한다. 머티리얼 에셋은 바꾸지 않고, 게임 씬에는 적용되지 않는다.
 - `LobbyScene`, `LoadingScene`, `GameResultScene`, `CreditScene`은 빌드 씬이 아니다. 다만 코드에 이 씬 이름 문자열이 남아 있다(`Gamemanager`의 `READY`/`RESULT`/`CREDIT` 상수, `LoadingManager`).
 - `Resources/ManagerObjs/*.prefab`과 `InitateLoader`는 현재 아무 코드에서도 로드하지 않는다.
 
