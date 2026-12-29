@@ -414,6 +414,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     protected override void Update()
     {
         base.Update();
+        pushPose?.Restore();
         //MoveStateCheck();
         PlayerSM.CurrentState.LogicUpdate();
         //if (Input.GetKeyDown(KeyCode.Space))
@@ -441,6 +442,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         //PlayerSM.CurrentState.PhysicsUpdate();
 
         // 애니메이션이 적용된 뒤 손 위치를 읽어야 하므로 LateUpdate에서 한다
+        UpdatePushPose();
         HoldDrinkItem();
 
     }
@@ -895,7 +897,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
             // 잡고 앞으로 밀 때도 그냥 밀 때와 같은 미는 자세를 쓴다 (당길 때는 뒤로 걷는다)
             bool isGrabPushing = Mathf.Abs(along) > 1e-6f && Vector3.Dot(grabAxis * sign, transform.forward) > 0.5f;
-            if (isGrabPushing) lastPushContactTime = Time.time;
+            if (isGrabPushing)
+            {
+                lastPushContactTime = Time.time;
+                pushedBlock = grabPoint.curGrabBlock;
+            }
 
             if (moveDelta.sqrMagnitude < 1e-8f)
             {
@@ -1447,11 +1453,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 캐릭터가 블록의 어느 면 바깥에 있는지로 미는 축을 정한다. 블록은 0°/90°로만 배치되므로 면 방향이 월드 축이다
         Bounds b = block.GetGrabBounds();
         Vector3 rel = transform.position - b.center;
-        float outX = Mathf.Abs(rel.x) - b.extents.x;
-        float outZ = Mathf.Abs(rel.z) - b.extents.z;
-        Vector3 faceNormal = outX >= outZ
-            ? (rel.x >= 0.0f ? Vector3.right : Vector3.left)
-            : (rel.z >= 0.0f ? Vector3.forward : Vector3.back);
+        Vector3 faceNormal = PushPose.GetFaceNormal(b, transform.position);
         Vector3 pushDir = -faceNormal;
 
         // 정면으로 밀 때만 민다. 비스듬한 입력이나 모서리(캐릭터 중심이 면 폭 밖)에서는 밀지 않는다
@@ -1463,6 +1465,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (nearest.distance <= pushSkin + pushContactTolerance)
         {
             lastPushContactTime = Time.time;
+            pushedBlock = block;
         }
 
         // 미는 동안 캐릭터는 미는 축으로만 움직인다 (옆으로 미끄러지지 않게)
@@ -1569,6 +1572,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const float upperBodyRaiseTime = 0.04f;
 
     float lastPushContactTime = -1.0f;
+    BlockObject pushedBlock = null;     // 마지막으로 민 블록
+    PushPose pushPose = null;
     int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
 
     // 아이템 사용 모션: 상체 레이어의 상태를 한 번 재생하고, 하체는 기본 레이어의 Idle/걷기를 따른다.
@@ -1910,7 +1915,22 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (moveDir.sqrMagnitude < 1e-6f) return false;
         if (IsMovingBackward(moveDir.normalized)) return false;   // 뒤로 걸을 때는 밀지 않는다 (TryPushBlock과 같은 규칙)
         if (!CastBody(moveDir.normalized, pushSkin + pushContactTolerance, out RaycastHit hit)) return false;
-        return hit.collider.GetComponentInParent<BlockObject>() != null;
+        BlockObject block = hit.collider.GetComponentInParent<BlockObject>();
+        if (block != null) pushedBlock = block;
+        return block != null;
+    }
+
+    /// <summary>
+    /// 미는 동안 상체를 블록 쪽으로 돌리고 손을 블록 면에 붙인다. 상체 모션(마시기, 던지기, 피격 등) 중에는 그 모션을 따른다
+    /// </summary>
+    void UpdatePushPose()
+    {
+        if (myAnim == null) return;
+        if (pushPose == null) pushPose = new PushPose(transform);
+
+        bool isUpperAction = upperAction != null;
+        bool isHoldingItem = curItems != null && curItems.gameObject.activeInHierarchy && ItemPoint != null && curItems.transform.IsChildOf(ItemPoint);
+        pushPose.Apply(!isUpperAction && IsPushingBlock() ? pushedBlock : null, isUpperAction, !isHoldingItem);
     }
 
     void UpdateUpperBodyLayer()
