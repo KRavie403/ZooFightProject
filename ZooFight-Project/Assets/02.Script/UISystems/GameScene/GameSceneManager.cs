@@ -35,6 +35,9 @@ public class GameSceneManager : MonoBehaviour
     public Image[] characterStatHpImages = new Image[2];           // 상태 창의 체력 바
     public Image[] characterStatSpImages = new Image[2];           // 상태 창의 스태미나 바
     public Image[] characterStatItemImages = new Image[2];         // 상태 창의 아이템 칸
+    const string StatItemBackgroundName = "SkillBackgroundImage";  // 아이템 칸의 남색 바탕 (상태 창마다 아이템 칸과 나란히 있다)
+    static readonly Color itemGaugeColor = new Color(0.42f, 0.5f, 0.86f, 1.0f);
+    readonly Image[] statItemGauges = new Image[2];
     [SerializeField] private ItemInfo[] itemInfos;                      // 아이템 아이콘 (에셋 이름 = ItemCode 이름)
     public GameObject minimapUI;                                                // 미니맵
 
@@ -195,9 +198,9 @@ public class GameSceneManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 상태 창의 아이템 칸에 아이템 아이콘을 보여 준다. 아이템이 없으면(null) 비운다
+    /// 상태 창의 아이템 칸에 아이템 아이콘을 보여 준다. 아이템이 없으면(null) 다음 아이템까지의 진행(0~1)을 보여 준다
     /// </summary>
-    public void SetStatItem(int statIndex, ItemCode? itemCode)
+    public void SetStatItem(int statIndex, ItemCode? itemCode, float chargeRatio)
     {
         if (statIndex < 0 || statIndex >= characterStatItemImages.Length) return;
         Image slot = characterStatItemImages[statIndex];
@@ -207,6 +210,37 @@ public class GameSceneManager : MonoBehaviour
         if (itemCode.HasValue) itemIcons.TryGetValue(itemCode.Value, out icon);
         slot.sprite = icon;
         slot.enabled = icon != null;
+
+        // 빈 칸에는 다음 아이템까지의 진행을 채워 보여 준다
+        Image gauge = GetItemGauge(statIndex, slot);
+        if (gauge == null) return;
+        gauge.enabled = icon == null;
+        gauge.fillAmount = chargeRatio;
+    }
+
+    // 아이템 칸의 남색 바탕 위, 아이콘 아래에 채움 이미지를 만든다 (상태 창마다 처음 한 번)
+    Image GetItemGauge(int statIndex, Image slot)
+    {
+        if (statItemGauges[statIndex] != null) return statItemGauges[statIndex];
+        Transform background = slot.transform.parent.Find(StatItemBackgroundName);
+        if (background == null) return null;
+
+        Image gauge = new GameObject("ItemGauge", typeof(RectTransform)).AddComponent<Image>();
+        gauge.transform.SetParent(background, false);
+        gauge.gameObject.layer = background.gameObject.layer;
+        gauge.rectTransform.anchorMin = Vector2.zero;
+        gauge.rectTransform.anchorMax = Vector2.one;
+        gauge.rectTransform.sizeDelta = Vector2.zero;
+        // 스프라이트가 없으면 채우기가 동작하지 않는다
+        Texture2D white = Texture2D.whiteTexture;
+        gauge.sprite = Sprite.Create(white, new Rect(0, 0, white.width, white.height), new Vector2(0.5f, 0.5f));
+        gauge.color = itemGaugeColor;
+        gauge.raycastTarget = false;
+        gauge.type = Image.Type.Filled;
+        gauge.fillMethod = Image.FillMethod.Vertical;
+        gauge.fillOrigin = (int)Image.OriginVertical.Bottom;
+        statItemGauges[statIndex] = gauge;
+        return gauge;
     }
 
     // 매칭 대기가 끝난 뒤 맵 생성을 더 기다리는 최대 시간(초). 맵을 불러오지 못해도 게임이 멈추지 않게 한다

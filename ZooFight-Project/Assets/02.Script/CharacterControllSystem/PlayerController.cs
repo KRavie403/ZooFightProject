@@ -435,7 +435,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             if (!IsAIControlled) AutoGiveItem();
             SendHpIfChanged();
         }
-        else UpdateCharacterGrab();
+        else
+        {
+            UpdateCharacterGrab();
+            // 다른 플레이어의 아이템은 메시지로 받는다. 여기서는 상태 창에 보여 줄 시간만 잰다
+            UpdateItemGiveTimer();
+        }
 
         UpdateUpperBodyLayer();
         UpdateRunDust();
@@ -2680,10 +2685,26 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float itemGiveTimer = 0.0f;
 
     /// <summary>
+    /// 다음 아이템이 지급될 때까지의 진행 (0~1). 아이템을 가지고 있거나 쓴 아이템의 효과가 남아 있으면 0
+    /// </summary>
+    public float ItemGiveRatio => itemGiveInterval > 0.0f ? Mathf.Clamp01(itemGiveTimer / itemGiveInterval) : 0.0f;
+
+    /// <summary>
     /// 인게임 중 아이템이 없는 상태로 itemGiveInterval 초가 지나면 무작위 아이템을 지급하는 함수
     /// 사용자의 캐릭터에서만 호출한다 (지급 결과는 GetItem 메시지로 다른 클라이언트에 전달된다)
     /// </summary>
     void AutoGiveItem()
+    {
+        UpdateItemGiveTimer();
+        if (itemGiveTimer < itemGiveInterval)
+            return;
+
+        itemGiveTimer = 0.0f;
+        GetItem();
+    }
+
+    // 인게임 중 아이템이 없는 동안의 시간을 잰다
+    void UpdateItemGiveTimer()
     {
         if (Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame
             || curItems != null)
@@ -2691,13 +2712,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             itemGiveTimer = 0.0f;
             return;
         }
-
         itemGiveTimer += Time.deltaTime;
-        if (itemGiveTimer < itemGiveInterval)
-            return;
-
-        itemGiveTimer = 0.0f;
-        GetItem();
     }
 
 

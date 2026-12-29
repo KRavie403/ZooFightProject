@@ -712,7 +712,7 @@ public class WorldManager : MonoBehaviour
             Items item = controller.curItems;
             // 이미 쓴 아이템은 효과가 끝날 때까지 curItems에 남아 있으므로 빈 칸으로 보여 준다
             bool hasItem = item != null && !item.IsItemUsed;
-            ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null);
+            ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null, controller.ItemGiveRatio);
         }
     }
 
