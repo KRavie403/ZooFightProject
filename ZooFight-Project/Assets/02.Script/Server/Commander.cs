@@ -50,10 +50,10 @@ public class Commander : MonoBehaviour
     const float performerArrowGap = 0.25f;
     static readonly Color outlineColor = new Color(0.25f, 0.92f, 0.9f, 1.0f);
 
-    // 시작할 때 팀 블록 안내: 보여 주는 시간(초), 색, 화살표 이미지(BlockOrderMarker의 화살표를 노란색으로 바꾼 것)
+    // 시작할 때 팀 블록 안내: 보여 주는 시간(초), 색, 화살표 이미지(시작 카운트 숫자처럼 노란색 바탕에 남색 외곽선)
     const float teamBlockShowTime = 3.0f;
     const string teamBlockArrowPath = "Commander/TeamBlockArrow";
-    static readonly Color teamBlockColor = new Color(1.0f, 0.82f, 0.15f, 1.0f);
+    static readonly Color teamBlockColor = new Color(1.0f, 0.784f, 0.157f, 1.0f);
     // 블록이 화면 밖일 때 화살표를 두는 화면 가장자리 여백(0~1)과 카메라 앞 거리. 캐릭터보다 가까이 두어 캐릭터, 벽, 블록에 가리지 않게 한다
     const float edgeMargin = 0.12f;
     const float edgeArrowDistance = 0.4f;
