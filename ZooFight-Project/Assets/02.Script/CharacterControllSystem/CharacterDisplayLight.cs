@@ -66,7 +66,8 @@ public class CharacterDisplayLight : MonoBehaviour
             AddShadowCaster(target);
             target.gameObject.layer = CharacterLayer;
             target.shadowCastingMode = ShadowCastingMode.Off;
-            target.lightProbeUsage = LightProbeUsage.CustomProvided;
+            // 아래에서 그늘 값을 직접 넣는다. CustomProvided로 두면 Unity 2022.3.13f1에서 그릴 때마다 "Property offset falls outside of range"가 쌓인다
+            target.lightProbeUsage = LightProbeUsage.Off;
             UseAdditionalLight(target);
 
             target.GetPropertyBlock(block);

@@ -106,6 +106,7 @@
 | KI-108 | `ItemSystem/Items.cs`와 파생 클래스 | 매개변수 없는 생성자가 없어 필드 초기값(`= new ...`, `= delegate { }`)이 실행되지 않는다. 직렬화되지 않는 참조 필드는 처음에 `null`이므로 쓰기 전에 만들어야 한다 | 재현 | 미수정(주의) |
 | KI-109 | GameScene `Main Camera` (`AudioListener`) | 매칭 후 GameScene으로 넘어가면 소리가 전혀 나지 않았다. 씬의 `AudioListener`가 꺼져 있고 캐릭터 프리팹에도 없어 듣는 쪽이 하나도 없었다(사용자 로그: `There are no audio listeners in the scene`이 게임 내내 반복). 씬의 `AudioListener`를 켰다. 배경음과 효과음은 모두 2D라 위치는 상관없다 | 로그, 재현 | 수정함 (2026-12-29) |
 | KI-110 | `MainMenuScene` 조명, `09.Models/Character/Player/Dog/PuppyHead.mat` | 메뉴에서 캐릭터 얼굴이 까맣게 나왔다(강아지는 얼굴 전체). 주 조명이 캐릭터 뒤에서 비추고, 씬의 환경광이 0이며, 캐릭터 전용 조명 `(3)`은 레이어 3만 비추는데 캐릭터는 레이어 0이었다. 강아지 머리 머티리얼만 `Use Additional Lights`도 꺼져 있다. `CharacterDisplayLight`로 캐릭터만 따로 비추게 했다. `PuppyHead.mat` 에셋은 그대로라 게임 씬에서는 추가 조명을 받지 않는다 | 재현 | 수정함 (2026-12-29) |
+| KI-114 | `CharacterControllSystem/CharacterDisplayLight.cs` (`Apply`) | 메인 메뉴에 있는 동안 `Property offset falls outside of range for type in GetPropertyData.`가 계속 쌓여 `Editor.log`가 12.5GB까지 커졌다. `lightProbeUsage`가 `CustomProvided`인 렌더러의 `MaterialPropertyBlock`에 그늘 값(SH)과 셰이더 값(`_IndirectLightStrength` 등)을 함께 넣으면, 렌더러마다 한 번 그릴 때 14건이 난다. 같은 메시지의 Unity 버그(UUM-74614)가 2022.3.40f1에서 수정됐다. `lightProbeUsage`를 `Off`로 바꿨고, 임시 프로젝트에서 캐릭터 3종 모두 메시지 0건이고 화면이 같은 것을 확인했다. `CustomProvided`로 되돌리지 않는다 | 로그, 재현 (2026-12-30) | 수정함 (2026-12-30, 플레이 확인 필요) |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
