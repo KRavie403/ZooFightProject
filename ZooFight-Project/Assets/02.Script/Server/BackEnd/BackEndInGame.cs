@@ -547,6 +547,25 @@ public partial class BackEndMatchManager : MonoBehaviour
             str += "\n";
             matchGameResult.m_losers.RemoveAll(aiSession.Contains);
         }
+
+        aiSession.Clear();
+        if (matchGameResult.m_draws != null)
+        {
+            str += "무승부 : ";
+            foreach (var tmp in matchGameResult.m_draws)
+            {
+                if (tmp < SessionId.Reserve)
+                {
+                    aiSession.Add(tmp);
+                }
+                else
+                {
+                    str += tmp + " : ";
+                }
+            }
+            str += "\n";
+            matchGameResult.m_draws.RemoveAll(aiSession.Contains);
+        }
         Debug.Log(str);
     }
 
