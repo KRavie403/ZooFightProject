@@ -86,7 +86,7 @@ Gamemanager (DDOL): GameState, 씬 전환, 정적 이벤트, currentPlayer
 3. 호스트가 `Invoke("SendChangeGameScene", 5f)`로 역할 배정(`RoleAssignMessage`, 6-7)과 `LoadGameScene` 메시지를 차례로 보낸다. → `ChangeState(Start)` → `Gamemanager.ChangeScene("GameScene")`
 4. `WorldManager.Start` → `InitializeGame` → `SetPlayerInfo`: 세션마다 `playerPrefeb[modelNum]`을 생성한다. 상대 모델은 아직 모르므로 우선 내 모델(`BackendGameData...character`)로 생성하고(플레이에 필요한 구성이 없는 프리팹이면 `GetPlayableModelNum`이 0번 `BasicPlayer`로 바꾸고, 보내는 모델 번호도 0이 된다), 각 클라이언트는 **자기 세션의** `PlayerModelIdMessage`만 보낸다(생성 직후와 `GameStart` 수신 시 2회). 받은 쪽은 송신자와 세션이 같은지, 모델 번호가 범위 안인지 확인하고, 구성이 없는 프리팹이면 0번으로 바꾼 뒤 상대 캐릭터를 그 모델로 다시 생성해 `players[session]`을 바꾸고(`ReplaceRemotePlayerModel`) 프로필 UI를 갱신한다. 샌드박스 AI의 모델은 호스트가 `AssignAIModels`로 정한다(팀마다 골고루, 같은 조건이면 호스트가 고른 캐릭터를 뒤로 미룬다). AI는 접속한 클라이언트가 없으므로 호스트가 `PlayerModelIdMessage`를 대신 보낸다.
 5. 호스트가 `mapId`를 정해 `MapIdMessage`를 보낸다(1~4번 중 무작위. 1~4번은 블록 약 1000개를 흩어 놓은 이전 배치에서 약 30%를 뺀 678~714개짜리이고, 5번은 테스트 맵이다). → `BlockManager.ProcessMapData` → `PlaceBlocks`
-6. `GameSceneManager`가 10초가 지나고 이 클라이언트의 맵이 준비되면(`BlockManager.IsMapReady`, 최대 20초 더 기다림) 호스트에서 `StartCount()`를 시작한다. → `GameStart` 메시지 → `ChangeState(InGame)`
+6. `GameSceneManager`가 10초가 지나고 이 클라이언트의 맵이 준비되면(`BlockManager.IsMapReady`, 최대 20초 더 기다림) 호스트에서 `StartCount()`를 시작한다. 카운트 화면은 `StartCountUI`가 그린다: 어두운 막 없이 미니맵만 보여 주고, 타이머와 프로필은 숨겼다가 `GameStart`에 서서히 보여 준다. 호스트가 0을 보내고 1초 뒤에 `GameStart`를 보내므로 화면에는 받은 수에 1을 더해 보여 주고, 움직일 수 있게 되는 `GameStart`에 "시작!"을 띄운다. → `GameStart` 메시지 → `ChangeState(InGame)`
 7. 호스트의 `GameTimer` 코루틴(600초)이 진행된다. 끝나면 `GameTimeOverMessage`를 보내고, 호스트가 받아 `SendGameEndOrder`를 호출한다. 승리 팀이 없으므로(`VictoryTeam = NotSetting`) 팀전 결과는 무승부다. 무승부면 `GameEnd`를 받을 때 `VictoryDecision.ShowDrawEffect`가 승리와 같은 테두리 이펙트를 켠다(무승부 전용 이펙트는 없다).
 
 ### 4-4. 종료

@@ -51,7 +51,7 @@ public class GameSceneManager : MonoBehaviour
     [SerializeField] private int _character = 0;         // 유저 캐릭터 종류
 
     private readonly Dictionary<ItemCode, Sprite> itemIcons = new Dictionary<ItemCode, Sprite>();
-    private TMP_Text startCountText;
+    private StartCountUI startCountUI;
     private TMP_Text gameTimerText;
     private TMP_Text reconnectBoardText;
     const string HostOfflineMsg = "호스트와의 연결이 끊어졌습니다.\n연결 대기중";
@@ -90,10 +90,10 @@ public class GameSceneManager : MonoBehaviour
             if (info != null && Enum.TryParse(info.name, out ItemCode code)) itemIcons[code] = info.icon;
         }
 
-        startCountText = startCountObject.GetComponentInChildren<TMP_Text>();
         gameTimerText = gameTimerObject.GetComponentInChildren<TMP_Text>();
-        startCountObject.SetActive(true);
         gameTimerObject.SetActive(true);
+        startCountUI = gameObject.AddComponent<StartCountUI>();
+        startCountUI.Init(startCountObject, gameTimerObject, characterStats[0].transform.parent.gameObject);
         reconnectBoardText = reconnectBoardObject.GetComponentInChildren<TMP_Text>();
 
         Logger.Log($"인게임 UI 설정 완료");
@@ -251,37 +251,21 @@ public class GameSceneManager : MonoBehaviour
         StartCoroutine(WorldManager.Inst.GameTimer());
     }
 
+    /// <summary>
+    /// 카운트 메시지(10~0)를 받으면 숫자를, isEnable이 false면(게임 시작, 재접속) 시작 화면을 보여 준다.
+    /// 호스트는 0을 보내고 1초 뒤에 게임을 시작하므로 받은 수에 1을 더해, 움직일 수 있게 되는 순간에 "시작!"이 나오게 한다
+    /// </summary>
     public void SetStartCount(int time, bool isEnable = true)
     {
         Logger.Log($"시작하는 시간까지: {time}초");
-        startCountObject.SetActive(isEnable);
-        if (isEnable)
+        if (!isEnable)
         {
-            if (time == 0)
-            {
-                startCountText.color = new Color32(255, 187, 0, 255);
-                startCountText.text = "시작!";
-                
-                ClientInputManager.Inst.SetisSessionStart(true);
-
-                HideAfterDelay().Forget();
-            }
-            else
-            {
-                if (time == 3)
-                {
-                    startCountText.color = new Color32(255, 187, 0, 255);
-                    AudioManager.Inst.PlayBasicEffect(0);
-                }
-                startCountText.text = string.Format("{0}", time);
-            }
+            startCountUI.ShowStart();
+            return;
         }
-    }
 
-    private async UniTaskVoid HideAfterDelay()
-    {
-        await UniTask.Delay(System.TimeSpan.FromSeconds(1));
-        startCountObject.SetActive(false);
+        if (time == 0) ClientInputManager.Inst.SetisSessionStart(true);
+        startCountUI.ShowCount(time + 1);
     }
 
     public void SetGameTimer(float time, bool isEnable = true)
