@@ -168,14 +168,35 @@ public class RegisterAccount : LoginBase
             return;
         }
 
-        SetMessage("계정 생성중입니다. . .");
-
-        CustomSignUp();
+        CheckNicknameAndSignUp(inputFieldID.text, inputFieldPW.text);
     }
 
-    private void CustomSignUp()
+    // 닉네임이 중복이면 계정을 만들기 전에 알려 준다.
+    // 중복(409)일 때만 멈춘다. 로그인하기 전이라 확인하지 못하면 그대로 가입하고, SendNickname에서 다시 걸러진다
+    private void CheckNicknameAndSignUp(string id, string password)
     {
-        Backend.BMember.CustomSignUp(inputFieldID.text, inputFieldPW.text, callback =>
+        SetMessage("닉네임 확인 중입니다. . .");
+        Backend.BMember.CheckNicknameDuplication(inputFieldNickName.text, callback =>
+        {
+            if (callback.GetStatusCode() == "409")
+            {
+                btnRegisterAccount.interactable = true;
+                GuideForIncorrectlyEnteredData(imageNickname, GetNicknameErrorMessage(callback));
+                return;
+            }
+            if (!callback.IsSuccess())
+            {
+                Debug.LogWarning($"닉네임 중복을 미리 확인하지 못해 그대로 가입합니다. {callback.GetStatusCode()} {callback.GetErrorCode()}");
+            }
+
+            SetMessage("계정 생성중입니다. . .");
+            CustomSignUp(id, password);
+        });
+    }
+
+    private void CustomSignUp(string id, string password)
+    {
+        Backend.BMember.CustomSignUp(id, password, callback =>
         {
             if (callback.IsSuccess())
             {
