@@ -45,6 +45,8 @@ public class GameSceneManager : MonoBehaviour
     public GameObject gameResultBlur;
     public GameObject reconnectBoardObject;
 
+    private ResultIntro resultIntro;
+
     //[SerializeField] private Sprite[] _textSprite = new Sprite[2];
     [SerializeField] private int _character = 0;         // 유저 캐릭터 종류
 
@@ -334,13 +336,24 @@ public class GameSceneManager : MonoBehaviour
     public void ShowResultBase()
     {
         Logger.Log("playerTeam: ShowResultBase 실행");
-        gameResultBlur.SetActive(true);
         gameResultObject.SetActive(true);
 
         // 결과 화면은 ESC로만 나간다. 열려 있던 메뉴를 닫고 마우스를 숨긴다
         MenuUI.CloseForResult();
         Cursor.visible = false;
         Cursor.lockState = CursorLockMode.Locked;
+
+        // 순위 패널이 바로 나오지 않고 탈출구와 내 캐릭터를 먼저 보여 준다
+        if (resultIntro == null) resultIntro = gameObject.AddComponent<ResultIntro>();
+        resultIntro.Play(gameResultObject, gameResultBlur);
+    }
+
+    /// <summary>
+    /// 결과 연출 중이면 순위 패널까지 건너뛰고 true를 반환한다
+    /// </summary>
+    public bool SkipResultIntro()
+    {
+        return resultIntro != null && resultIntro.Skip();
     }
 
     private void OnDestroy()

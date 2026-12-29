@@ -47,6 +47,8 @@ public class MenuUI : MonoBehaviour
         Gamemanager.GameState state = Gamemanager.GetInstance().GetGameState();
         if (state == Gamemanager.GameState.Over)
         {
+            // 결과 연출 중이면 순위 패널까지만 건너뛴다
+            if (GameSceneManager.GetInstance().SkipResultIntro()) return;
             ClickQuit();
             return;
         }
