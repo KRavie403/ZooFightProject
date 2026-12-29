@@ -4651,7 +4651,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0}
   m_AnchorMax: {x: 0.5, y: 0}
-  m_AnchoredPosition: {x: -0.0000064014457, y: 86.40001}
+  m_AnchoredPosition: {x: 0, y: 86}
   m_SizeDelta: {x: 200, y: 40}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &279620706
@@ -6351,7 +6351,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: -0.000006198883, y: -181}
+  m_AnchoredPosition: {x: 0, y: -178}
   m_SizeDelta: {x: 316.69, y: 44.419983}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &359348035
@@ -7714,7 +7714,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: -0.0042419, y: -411.2008}
+  m_AnchoredPosition: {x: 0, y: -398}
   m_SizeDelta: {x: 316.7, y: 44.42}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &465914504
@@ -21991,7 +21991,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: -0.000006198883, y: -294.78082}
+  m_AnchoredPosition: {x: 0, y: -288}
   m_SizeDelta: {x: 316.69, y: 44.419983}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!4 &1333647019 stripped
@@ -22766,7 +22766,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: -0.000006198883, y: -238.4008}
+  m_AnchoredPosition: {x: 0, y: -233}
   m_SizeDelta: {x: 316.69, y: 44.419983}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1374471065
@@ -27828,8 +27828,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0}
   m_AnchorMax: {x: 0.5, y: 0}
-  m_AnchoredPosition: {x: 0, y: 45}
-  m_SizeDelta: {x: 300, y: 50}
+  m_AnchoredPosition: {x: 0, y: 143}
+  m_SizeDelta: {x: 340, y: 54}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1695515120
 MonoBehaviour:
@@ -27860,8 +27860,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4286421730
-  m_fontColor: {r: 0.8867924, g: 0.6029472, b: 0.48940903, a: 1}
+    rgba: 4280894151
+  m_fontColor: {r: 0.78, g: 0.26, b: 0.16, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -27881,9 +27881,9 @@ MonoBehaviour:
   m_fontSize: 20
   m_fontSizeBase: 20
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 12
+  m_fontSizeMax: 20
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -30189,7 +30189,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: -0.000006198883, y: -352.8008}
+  m_AnchoredPosition: {x: 0, y: -343}
   m_SizeDelta: {x: 316.69, y: 44.419983}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1815726122

@@ -9,6 +9,9 @@ public class LoginBase : MonoBehaviour
     [SerializeField]
     private TextMeshProUGUI textMessage;
 
+    // 잘못 입력한 칸의 색. 칸 안의 어두운 글자가 읽히도록 밝은 빨강을 쓴다
+    private static readonly Color ErrorColor = new Color(1.0f, 0.55f, 0.52f);
+
     protected void ResetUI(params Image[] images)
     {
         textMessage.text = string.Empty;
@@ -26,7 +29,7 @@ public class LoginBase : MonoBehaviour
     protected void GuideForIncorrectlyEnteredData(Image image, string msg)
     {
         textMessage.text = msg;
-        image.color = Color.red;
+        image.color = ErrorColor;
     }
 
     protected bool isFieldDataEmpty(Image image, string field, string result)
