@@ -5,9 +5,10 @@ using UnityEngine.UI;
 /// 고정형 미니맵. 맵 전체를 위에서 내려다본 이미지 위에 내 캐릭터의 위치·방향과 시야 범위를 표시한다.
 /// - 시야 범위: 지시자는 지시자 카메라가 보는 영역, 수행자는 내 캐릭터를 가운데에 둔 같은 크기의 네모
 /// - 시야 안은 원래 밝기, 시야 밖은 어둡게 그린다
-/// - minimapCamera는 맵 영역(mapMin~mapMax)에 맞춰 한 번 배치하고 이후 움직이지 않는다
+/// - 맵은 색을 정리해 그리고(MinimapTone 셰이더), 두 팀의 팀 블록과 탈출구를 팀 색 아이콘으로 표시한다
+/// - minimapCamera는 맵 영역(mapMin~mapMax) 전체를 찍고, 확대하면 내 캐릭터(지시자는 지시자 카메라) 주변만 찍으며 따라간다
 /// - 렌더 텍스처는 미니맵 이미지의 실제 픽셀 크기에 맞춰 만들고, 크기가 바뀔 때만 다시 만든다
-/// - 마커와 시야는 월드 좌표 → 맵 영역 기준 0~1 → 미니맵 이미지 로컬 좌표 한 경로로만 변환한다
+/// - 마커와 시야는 월드 좌표 → 지금 찍는 영역 기준 0~1 → 미니맵 이미지 로컬 좌표 한 경로로만 변환한다
 /// </summary>
 public class MinimapViewport : MonoBehaviour
 {
@@ -22,13 +23,55 @@ public class MinimapViewport : MonoBehaviour
     [SerializeField] private Vector2 mapMin = MapArea.Min;
     [SerializeField] private Vector2 mapMax = MapArea.Max;
 
+    [Header("Zoom")]
+    // 확대 배율. 2.5면 가로 26, 세로 18만큼의 영역을 창 가득 보여 준다
+    [SerializeField] private float zoomScale = 2.5f;
+
+    // 지금 미니맵이 찍는 영역의 중심과 크기 (확대하지 않으면 맵 전체)
+    bool isZoomed = false;
+    Vector2 shownCenter;
+    Vector2 shownSize;
+
     [Header("Display")]
     [SerializeField] private RawImage mapImage;     // 비어 있으면 minimapCamera의 텍스처를 표시하는 RawImage를 찾는다
     [SerializeField] private Color markerColor = new Color(1.0f, 0.85f, 0.2f, 1.0f);
     [SerializeField] private Color viewColor = new Color(1.0f, 1.0f, 1.0f, 0.25f);
-    [SerializeField] private float markerSize = 14.0f;  // 미니맵 이미지 기준 크기
-    // 시야 밖 맵의 밝기. 예전 오버레이(검정 72%)와 같은 정도로 어둡게 한다
-    [SerializeField] private Color outsideViewTint = new Color(0.28f, 0.28f, 0.28f, 1.0f);
+    [SerializeField] private float markerSize = 22.0f;  // 미니맵 이미지 기준 크기
+    [SerializeField] private Color markerOutlineColor = new Color(0.067f, 0.106f, 0.169f, 1.0f);
+    // 시야 네모의 테두리 선
+    [SerializeField] private Color viewLineColor = new Color(0.96f, 0.85f, 0.6f, 0.9f);
+    [SerializeField] private float viewLineWidth = 2.0f;
+    // 시야 밖 맵의 밝기. 너무 어두우면 블록이 까맣게 뭉개져 길이 보이지 않는다
+    [SerializeField] private Color outsideViewTint = new Color(0.62f, 0.62f, 0.62f, 1.0f);
+
+    [Header("Map Tone")]
+    // 맵 이미지를 다시 칠하는 색. 블록은 배경처럼 차분하게 두어 팀 블록과 탈출구가 먼저 보이게 한다
+    [SerializeField] private Color floorColor = new Color(0.918f, 0.839f, 0.675f, 1.0f);
+    [SerializeField] private Color blockColor = new Color(0.388f, 0.451f, 0.541f, 1.0f);
+    [SerializeField] private Color edgeColor = new Color(0.149f, 0.224f, 0.302f, 1.0f);
+
+    [Header("Team Icons")]
+    [SerializeField] private Color redTeamColor = new Color(0.941f, 0.255f, 0.306f, 1.0f);
+    [SerializeField] private Color blueTeamColor = new Color(0.184f, 0.482f, 1.0f, 1.0f);
+    [SerializeField] private Color iconLineColor = new Color(1.0f, 0.965f, 0.878f, 1.0f);
+    [SerializeField] private float teamBlockIconSize = 22.0f;
+    [SerializeField] private float goalIconSize = 28.0f;
+    // 확대해서 화면 밖으로 나간 아이콘은 이 크기로 줄여 가장자리에 붙인다
+    [SerializeField] private float outsideIconScale = 0.7f;
+
+    const string toneShaderPath = "Minimap/MinimapTone";
+
+    // 팀 블록과 탈출구 아이콘. 확대해도 크기는 그대로다
+    class TeamIcon
+    {
+        public Team team;
+        public RectTransform block;
+        public RectTransform goal;
+    }
+    readonly TeamIcon[] teamIcons = new TeamIcon[2];
+    Sprite blockIconSprite;
+    Sprite goalIconSprite;
+    Material toneMaterial;
 
     RectTransform mapImageRect;
     RenderTexture minimapTexture;
@@ -38,6 +81,7 @@ public class MinimapViewport : MonoBehaviour
     Canvas rootCanvas;
 
     MinimapShape viewShape;
+    MinimapShape viewLineShape;
     MinimapShape markerShape;
     RawImage viewBrightImage;   // 시야 모양(Mask) 안에만 원래 밝기로 그리는 맵 이미지
     Color mapImageColor;        // 맵 이미지의 원래 색 (시야가 없을 때 되돌린다)
@@ -68,7 +112,7 @@ public class MinimapViewport : MonoBehaviour
     // 시야를 그릴 바닥 높이. 캐릭터가 있으면 캐릭터 발 높이, 없으면(지시자) 마지막 값 (시작 위치 높이 0)
     float viewGroundY = 0.0f;
 
-    // MiinimapUI.Start가 접기·펴기 위치를 저장하기 전에 창 너비를 맵 비율에 맞춘다
+    // 창 너비를 맵 비율에 맞춘다
     private void Awake()
     {
         FitPanelToMap();
@@ -94,6 +138,7 @@ public class MinimapViewport : MonoBehaviour
 
         DisableLegacyViewport();
         PlaceMinimapCamera();
+        CreateToneMaterial();
         CreateShapes();
         RefreshLayout(true);
 
@@ -105,15 +150,42 @@ public class MinimapViewport : MonoBehaviour
         if (!isReady) return;
 
         RefreshLayout(false);
+        UpdateShownArea();
+        UpdateTeamIcons();
         UpdatePlayerOverlay();
     }
 
     private void OnDestroy()
     {
         ReleaseTexture();
+
+        // 실행 중에 만든 그림과 재질은 씬이 끝나도 남으므로 직접 지운다
+        if (toneMaterial != null) Destroy(toneMaterial);
+        foreach (Sprite sprite in new[] { blockIconSprite, goalIconSprite })
+        {
+            if (sprite == null) continue;
+            Destroy(sprite.texture);
+            Destroy(sprite);
+        }
     }
 
     #region 맵 이미지와 카메라
+
+    // 셰이더가 없으면 맵을 찍은 색 그대로 보여 준다
+    void CreateToneMaterial()
+    {
+        Shader shader = Resources.Load<Shader>(toneShaderPath);
+        if (shader == null)
+        {
+            Debug.LogWarning("MinimapViewport: 미니맵 색 셰이더를 찾지 못했습니다");
+            return;
+        }
+        toneMaterial = new Material(shader);
+        toneMaterial.SetColor("_Floor", floorColor);
+        toneMaterial.SetColor("_Block", blockColor);
+        toneMaterial.SetColor("_Edge", edgeColor);
+        mapImage.material = toneMaterial;
+    }
 
     RawImage FindMapImage()
     {
@@ -145,17 +217,50 @@ public class MinimapViewport : MonoBehaviour
         }
     }
 
-    // 맵 영역 중심 위에서 바로 아래를 내려다보도록 한 번 배치한다 (월드 +z가 미니맵 위쪽)
+    // 맵 영역 중심 위에서 바로 아래를 내려다보도록 배치한다 (월드 +z가 미니맵 위쪽)
     void PlaceMinimapCamera()
     {
-        Vector2 size = MapSize;
-        Vector2 center = (mapMin + mapMax) * 0.5f;
+        minimapCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
+        minimapCamera.orthographic = true;
+        SetShownArea((mapMin + mapMax) * 0.5f, MapSize);
+    }
 
+    /// <summary>
+    /// 확대 여부. 창 크기는 그대로 두고 카메라가 찍는 영역만 바꾼다
+    /// </summary>
+    public void SetZoomed(bool zoomed)
+    {
+        isZoomed = zoomed;
+    }
+
+    // 확대하면 내 캐릭터(지시자는 지시자 카메라가 보는 곳)를 가운데에 두고, 맵 밖은 보이지 않게 안쪽으로 민다
+    void UpdateShownArea()
+    {
+        Vector2 center = (mapMin + mapMax) * 0.5f;
+        Vector2 size = MapSize;
+        if (isZoomed)
+        {
+            Transform focus = null;
+            if (viewCameraOverride != null) focus = viewCameraOverride.transform;
+            else if (Gamemanager.Inst.currentPlayer != null) focus = Gamemanager.Inst.currentPlayer.transform;
+
+            size /= Mathf.Max(1.0f, zoomScale);
+            if (focus != null)
+            {
+                Vector2 half = size * 0.5f;
+                center.x = Mathf.Clamp(focus.position.x, mapMin.x + half.x, mapMax.x - half.x);
+                center.y = Mathf.Clamp(focus.position.z, mapMin.y + half.y, mapMax.y - half.y);
+            }
+        }
+        if (center != shownCenter || size != shownSize) SetShownArea(center, size);
+    }
+
+    void SetShownArea(Vector2 center, Vector2 size)
+    {
+        shownCenter = center;
+        shownSize = size;
         Transform camTr = minimapCamera.transform;
         camTr.position = new Vector3(center.x, camTr.position.y, center.y);
-        camTr.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
-
-        minimapCamera.orthographic = true;
         minimapCamera.orthographicSize = size.y * 0.5f;
     }
 
@@ -227,7 +332,7 @@ public class MinimapViewport : MonoBehaviour
     }
 
     // 미니맵 창(Mask와 그 부모 패널)의 너비를 맵 비율에 맞춰, 맵 이미지 양옆에 빈 공간이 생기지 않게 한다
-    // 높이와 왼쪽 끝은 그대로 두고, 패널과 너비가 고정된 자식(Mask, 접기 바)을 같은 양만큼 줄이거나 늘린다
+    // 높이와 왼쪽 끝은 그대로 두고, 패널과 너비가 고정된 자식(Mask)을 같은 양만큼 줄이거나 늘린다
     void FitPanelToMap()
     {
         if (minimapRect == null) return;
@@ -267,7 +372,13 @@ public class MinimapViewport : MonoBehaviour
     {
         // 시야를 먼저 만들어 마커가 위에 그려지게 한다
         viewShape = CreateShape("MinimapView", viewColor);
+        viewLineShape = CreateShape("MinimapViewLine", viewLineColor);
+        viewLineShape.lineWidth = viewLineWidth;
+        CreateTeamIcons();
         markerShape = CreateShape("MinimapPlayerMarker", markerColor);
+        Outline markerOutline = markerShape.gameObject.AddComponent<Outline>();
+        markerOutline.effectColor = markerOutlineColor;
+        markerOutline.effectDistance = new Vector2(2.0f, 2.0f);
 
         // 시야 모양을 Mask로 써서, 그 안에만 같은 맵 텍스처를 원래 밝기로 한 번 더 그린다 (시야 밖은 mapImage를 어둡게 한다)
         Mask viewMask = viewShape.gameObject.AddComponent<Mask>();
@@ -285,6 +396,7 @@ public class MinimapViewport : MonoBehaviour
         viewBrightImage.texture = mapImage.texture;
         viewBrightImage.uvRect = mapImage.uvRect;
         viewBrightImage.color = mapImageColor;
+        if (toneMaterial != null) viewBrightImage.material = toneMaterial;
         viewBrightImage.raycastTarget = false;
 
         // 마커는 위쪽(+y)을 향한 삼각형. 회전은 RectTransform으로 준다
@@ -313,6 +425,96 @@ public class MinimapViewport : MonoBehaviour
         shape.raycastTarget = false;
         go.SetActive(false);
         return shape;
+    }
+
+    void CreateTeamIcons()
+    {
+        blockIconSprite = MiinimapUI.CreateRoundedSprite(4.0f, 0.0f);
+        goalIconSprite = MiinimapUI.CreateRoundedSprite(goalIconSize * 0.5f, 0.0f);
+
+        // 탈출구를 먼저 만들어, 팀 블록이 탈출구에 다가가면 위에 그려지게 한다
+        teamIcons[0] = new TeamIcon { team = Team.RedTeam };
+        teamIcons[1] = new TeamIcon { team = Team.BlueTeam };
+        foreach (TeamIcon icon in teamIcons) icon.goal = CreateGoalIcon(icon.team);
+        foreach (TeamIcon icon in teamIcons) icon.block = CreateBlockIcon(icon.team);
+    }
+
+    Color TeamColor(Team team) => team == Team.RedTeam ? redTeamColor : blueTeamColor;
+
+    // 팀 색 동그라미 안의 깃발
+    RectTransform CreateGoalIcon(Team team)
+    {
+        float size = goalIconSize;
+        RectTransform icon = CreateIconPart("MinimapGoal_" + team, mapImageRect, goalIconSprite, markerOutlineColor, Vector2.one * size);
+        CreateIconPart("Line", icon, goalIconSprite, iconLineColor, Vector2.one * (size * 0.89f));
+        CreateIconPart("Fill", icon, goalIconSprite, TeamColor(team), Vector2.one * (size * 0.75f));
+
+        float unit = size / 28.0f;
+        CreateIconPart("Pole", icon, null, iconLineColor, new Vector2(1.8f, 13.0f) * unit).anchoredPosition = new Vector2(-3.1f, 0.5f) * unit;
+        MinimapShape flag = CreateShape("Flag", iconLineColor);
+        flag.rectTransform.SetParent(icon, false);
+        flag.SetPoints(new[] { new Vector2(-2.2f, 7.0f) * unit, new Vector2(6.0f, 3.5f) * unit, new Vector2(-2.2f, 0.0f) * unit }, 3);
+        flag.gameObject.SetActive(true);
+
+        icon.gameObject.SetActive(false);
+        return icon;
+    }
+
+    // 팀 색 네모 안의 십자
+    RectTransform CreateBlockIcon(Team team)
+    {
+        float size = teamBlockIconSize;
+        RectTransform icon = CreateIconPart("MinimapBlock_" + team, mapImageRect, blockIconSprite, markerOutlineColor, Vector2.one * size);
+        CreateIconPart("Line", icon, blockIconSprite, iconLineColor, Vector2.one * (size * 0.86f));
+        float inner = size * 0.64f;
+        CreateIconPart("Fill", icon, blockIconSprite, TeamColor(team), Vector2.one * inner);
+        CreateIconPart("CrossV", icon, null, iconLineColor, new Vector2(size * 0.13f, inner));
+        CreateIconPart("CrossH", icon, null, iconLineColor, new Vector2(inner, size * 0.13f));
+
+        icon.gameObject.SetActive(false);
+        return icon;
+    }
+
+    RectTransform CreateIconPart(string objName, RectTransform parent, Sprite sprite, Color partColor, Vector2 size)
+    {
+        GameObject go = new GameObject(objName, typeof(RectTransform));
+        go.layer = mapImage.gameObject.layer;
+        RectTransform rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.sizeDelta = size;
+        Image image = go.AddComponent<Image>();
+        image.sprite = sprite;
+        // 동그라미는 통째로 줄이고, 네모는 모서리 크기를 지킨다
+        image.type = sprite == blockIconSprite && sprite != null ? Image.Type.Sliced : Image.Type.Simple;
+        image.color = partColor;
+        image.raycastTarget = false;
+        return rt;
+    }
+
+    // 팀 블록은 맵이 만들어진 뒤에 생기므로 있을 때만 표시한다
+    void UpdateTeamIcons()
+    {
+        foreach (TeamIcon icon in teamIcons)
+        {
+            BlockObject block = Gamemanager.Inst.GetTeamBlock(icon.team);
+            PlaceIcon(icon.block, block != null, block != null ? block.transform.position : Vector3.zero);
+            bool hasGoal = VictoryDecision.TryGetGoalBounds(icon.team, out Bounds goal);
+            PlaceIcon(icon.goal, hasGoal, goal.center);
+        }
+    }
+
+    // 가장자리에서 아이콘이 잘리지 않게 안쪽으로 민다. 확대해서 보이지 않는 곳에 있으면 그 방향 가장자리에 작게 붙는다
+    void PlaceIcon(RectTransform icon, bool visible, Vector3 world)
+    {
+        if (icon.gameObject.activeSelf != visible) icon.gameObject.SetActive(visible);
+        if (!visible) return;
+        Vector2 half = mapImageRect.rect.size * 0.5f;
+        Vector2 pos = WorldToMinimap(world);
+        bool isOutside = Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y;
+        float scale = isOutside ? outsideIconScale : 1.0f;
+        icon.localScale = Vector3.one * scale;
+        Vector2 limit = half - icon.sizeDelta * (scale * 0.5f);
+        icon.anchoredPosition = new Vector2(Mathf.Clamp(pos.x, -limit.x, limit.x), Mathf.Clamp(pos.y, -limit.y, limit.y));
     }
 
     void UpdatePlayerOverlay()
@@ -356,7 +558,7 @@ public class MinimapViewport : MonoBehaviour
     // 수행자: 내 캐릭터를 가운데에 둔 네모. 지시자 시야처럼 맵 영역 밖으로 나가지 않게 안쪽으로 민다
     void UpdatePerformerView(Vector3 playerPos)
     {
-        if (trackedCamera == null || !trackedCamera.isActiveAndEnabled)
+        if (isZoomed || trackedCamera == null || !trackedCamera.isActiveAndEnabled)
         {
             SetViewActive(false);
             return;
@@ -374,13 +576,14 @@ public class MinimapViewport : MonoBehaviour
             viewPoints[i] = WorldToMinimap(new Vector3(x + half.x * corner.x, 0.0f, z + half.y * corner.y));
         }
         viewShape.SetPoints(viewPoints, 4);
+        viewLineShape.SetPoints(viewPoints, 4);
     }
 
     // 지시자 카메라 화면 네 모서리의 광선을 캐릭터 발 높이 평면과 교차시켜, 실제 화면에 담기는 바닥 영역을 그린다
     void UpdateViewShape(float groundY)
     {
         Camera viewCamera = viewCameraOverride;
-        if (viewCamera == null || !viewCamera.isActiveAndEnabled)
+        if (isZoomed || viewCamera == null || !viewCamera.isActiveAndEnabled)
         {
             SetViewActive(false);
             return;
@@ -413,6 +616,7 @@ public class MinimapViewport : MonoBehaviour
         }
 
         viewShape.SetPoints(viewPoints, 4);
+        viewLineShape.SetPoints(viewPoints, 4);
     }
 
     void SetOverlayActive(bool active)
@@ -421,10 +625,12 @@ public class MinimapViewport : MonoBehaviour
         if (!active) SetViewActive(false);
     }
 
+    // 확대하면 보이는 곳이 모두 시야 안이므로 시야 네모를 그리지 않는다
     // 시야가 보일 때만 맵을 어둡게 한다. 시야가 없으면(캐릭터 생성 전 등) 맵 전체를 원래 밝기로 둔다
     void SetViewActive(bool active)
     {
         if (viewShape.gameObject.activeSelf != active) viewShape.gameObject.SetActive(active);
+        if (viewLineShape.gameObject.activeSelf != active) viewLineShape.gameObject.SetActive(active);
         Color tint = active ? mapImageColor * outsideViewTint : mapImageColor;
         if (mapImage.color != tint) mapImage.color = tint;
     }
@@ -434,11 +640,8 @@ public class MinimapViewport : MonoBehaviour
     /// </summary>
     Vector2 WorldToMinimap(Vector3 world)
     {
-        Vector2 size = MapSize;
-        float u = (world.x - mapMin.x) / size.x;
-        float v = (world.z - mapMin.y) / size.y;
         Vector2 rectSize = mapImageRect.rect.size;
-        return new Vector2((u - 0.5f) * rectSize.x, (v - 0.5f) * rectSize.y);
+        return new Vector2((world.x - shownCenter.x) / shownSize.x * rectSize.x, (world.z - shownCenter.y) / shownSize.y * rectSize.y);
     }
 
     #endregion
