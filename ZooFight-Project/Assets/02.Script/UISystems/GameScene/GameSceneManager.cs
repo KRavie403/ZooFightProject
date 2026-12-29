@@ -130,9 +130,25 @@ public class GameSceneManager : MonoBehaviour
         _character = modelNum;
     }
 
+    // 매칭 화면의 이름. 한 줄로 크게 보여 주고, 길면 카드 안에 들어가게 줄인 뒤 그래도 넘치면 말줄임표로 자른다
+    const float ProfileNameSize = 48.0f;
+    const float ProfileNameMinSize = 28.0f;
+    const float ProfileNameWidth = 230.0f;
+
+    static void FitProfileName(TMP_Text nameText)
+    {
+        nameText.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, ProfileNameWidth);
+        nameText.enableWordWrapping = false;
+        nameText.overflowMode = TextOverflowModes.Ellipsis;
+        nameText.fontSizeMin = ProfileNameMinSize;
+        nameText.fontSizeMax = ProfileNameSize;
+        nameText.enableAutoSizing = true;
+    }
+
     public void SetPlayerProfile(int playerNum, string nickName, int modelNum)
     {
         nameObjects[playerNum - 1].text = nickName;
+        FitProfileName(nameObjects[playerNum - 1]);
 
         int spriteIndex = (playerNum % 2 == 0) ? modelNum + 3 : modelNum;
         characterImages[playerNum - 1].sprite = modelImages[spriteIndex];
