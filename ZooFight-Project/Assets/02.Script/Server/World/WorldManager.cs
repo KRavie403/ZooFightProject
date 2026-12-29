@@ -510,6 +510,12 @@ public class WorldManager : MonoBehaviour
                 if (itemReady.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(itemReady);
                 break;
+            case Protocol.Type.ItemDrop:
+                ItemDrop itemDrop = DataParser.ReadJsonData<ItemDrop>(args.BinaryUserData);
+                // 자기 세션의 아이템만 버릴 수 있다
+                if (itemDrop.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(itemDrop);
+                break;
             case Protocol.Type.ImmediateUseItem:
                 Logger.Log($"Item Test: 아이템 사용");
                 ImmediateUseItem immediateUseItem = DataParser.ReadJsonData<ImmediateUseItem>(args.BinaryUserData);
@@ -1008,6 +1014,14 @@ public class WorldManager : MonoBehaviour
         controller.ExecuteItemReady(data.isReady);
 
         Logger.Log($"Item Test / {playerSessionId[data.playerSession]} player - ID: {data.playerSession} / 아이템 준비");
+    }
+
+    // 플레이어 아이템 버리기 (버린 아이템은 사라지므로 위치는 쓰지 않는다)
+    private void ProcessPlayerData(ItemDrop data)
+    {
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
+
+        controller.ExecuteDiscardItem();
     }
 
     // 플레이어 아이템 사용

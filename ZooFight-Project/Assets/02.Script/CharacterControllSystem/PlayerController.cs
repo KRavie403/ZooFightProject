@@ -2680,6 +2680,46 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    /// <summary>
+    /// 가지고 있는 아이템을 버리는 함수. 버린 아이템은 바로 사라지고, 다른 클라이언트에도 알린다
+    /// </summary>
+    public void DiscardItem()
+    {
+        if (curItems == null) return;
+        // 이미 사용한 아이템(사용 동작 중, 지속 효과 중)은 버릴 수 없다
+        if (curItems.IsItemUsed) return;
+        if (PlayerSM.CurrentState == p_States[pState.ItemUse]) return;
+        if (PlayerSM.CurrentState == p_States[pState.Down]) return;
+        if (PlayerSM.CurrentState == p_States[pState.Recovery]) return;
+        if (IsStunned) return;
+
+        ExecuteDiscardItem();
+
+        ItemDrop msg = new ItemDrop(BackEndMatchManager.GetInstance().GetMySessionId(), transform.position);
+        BackEndMatchManager.GetInstance().SendDataToInGame<ItemDrop>(msg);
+    }
+
+    /// <summary>
+    /// 쓰지 않은 아이템을 풀로 돌려보내고 칸을 비운다. 다른 클라이언트의 버리기 알림(WorldManager)에서는 이것만 실행한다
+    /// </summary>
+    public void ExecuteDiscardItem()
+    {
+        if (curItems == null) return;
+        if (curItems.IsItemUsed) return;
+
+        bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];
+        Items oldItem = curItems;
+        oldItem.ReturnItem();
+        curItems = null;
+
+        if (wasItemReady)
+        {
+            // 밀려나는 중에는 MoveStateCheck가 상태를 바꾸지 않으므로, 아이템 없이 준비 상태로 남지 않게 먼저 Idle로 바꾼다
+            PlayerSM.ChangeState(p_States[pState.Idle]);
+            MoveStateCheck();
+        }
+    }
+
     // 아이템이 없을 때 자동 지급까지 걸리는 시간(초)
     [SerializeField] float itemGiveInterval = 10.0f;
     float itemGiveTimer = 0.0f;

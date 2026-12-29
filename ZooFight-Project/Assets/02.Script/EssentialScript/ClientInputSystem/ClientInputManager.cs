@@ -229,6 +229,10 @@ public class ClientInputManager : Singleton<ClientInputManager>
             Logger.Log("key check: 아이템 사용 버튼 눌리는 중");
             Gamemanager.Inst.currentPlayer.ItemUse();
         }
+        if (Input.GetKeyDown(KeySetting.keys[KeyAction.Discard]))
+        {
+            Gamemanager.Inst.currentPlayer.DiscardItem();
+        }
         if (Input.GetKeyDown(KeySetting.keys[KeyAction.Grab]))
         {
             Gamemanager.Inst.currentPlayer.Grab();
