@@ -16,6 +16,8 @@ public class LoadResultUI : MonoBehaviour
 
     public GameObject eff1;
     public GameObject eff2;
+    // 이전의 파티클 테두리. 결과 창과 겹쳐 지저분해 끄고, ResultIntro의 가장자리 연기로 대신한다
+    [SerializeField] private bool showBorderEffect = false;
 
     // 결과 이미지
     public Image text;
@@ -198,6 +200,7 @@ public class LoadResultUI : MonoBehaviour
     public void LoadEff()
     {
         Logger.Log("LoadEff 실행");
+        if (!showBorderEffect) return;
         eff1.SetActive(true);
         eff2.SetActive(true);
 

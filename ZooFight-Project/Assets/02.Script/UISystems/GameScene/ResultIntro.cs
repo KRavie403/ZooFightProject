@@ -8,6 +8,7 @@ using UnityEngine.UI;
 /// 이긴 팀의 탈출구 → 내 캐릭터의 승패 모션과 WIN/LOSE 그림 → 순위 패널 순서로 보여 준다.
 /// 이 클라이언트의 화면만 바꾸며 메시지를 보내지 않는다. 게임 시간도 건드리지 않는다
 /// - 이긴 쪽은 고리, 색종이, 빛과 함께 글자가 튀어나오고, 진 쪽은 글자가 떨어지고 화면이 어두워지며 비가 내린다(ResultEffects)
+/// - 화면 가장자리에 승패 색(승리 상아색, 패배 하늘색, 무승부 금색)의 연기가 일렁이다가 순위 패널이 나올 때 사라진다
 /// - 연출이 시작되면 타이머, 프로필, 미니맵을 숨긴다
 /// - 무승부는 카메라를 옮기지 않고 그림과 패널만 보여 준다
 /// - 지시자는 캐릭터가 없으므로 지시자 카메라를 탈출구 위로 옮긴 채 그림과 패널을 보여 준다
@@ -66,14 +67,26 @@ public class ResultIntro : MonoBehaviour
     const float loseBurstSize = 26.0f;     // 다 커졌을 때 테두리가 화면을 완전히 벗어나는 크기
 
     // 지시자 화면: 맵의 밝기는 그대로 두고 이긴 팀의 탈출구에 빛을 얹는다
-    static readonly Color goalWinGlow = new Color(1.0f, 0.94f, 0.69f, 0.5f);
-    static readonly Color goalWinRays = new Color(1.0f, 0.87f, 0.5f, 0.3f);
+    static readonly Color goalWinGlow = new Color(1.0f, 0.99f, 0.96f, 0.5f);
+    static readonly Color goalWinRays = new Color(1.0f, 0.99f, 0.96f, 0.35f);
     static readonly Color goalLoseGlow = new Color(0.36f, 0.72f, 1.0f, 0.55f);    // 주황 바닥과 섞여 보라색이 되지 않게 하늘색에 가깝게 둔다
     static readonly Color goalDriftColor = new Color(0.78f, 0.92f, 1.0f, 0.9f);
     // 탈출구가 화면 맨 끝에 걸리지 않게 카메라가 맵 밖으로 더 나가는 거리
     const float goalViewMargin = 3.0f;
     Image shade;            // 진 쪽 화면을 어둡게 덮는 그림. 연출 동안만 있다
     static readonly Color shadeColor = new Color(0.05f, 0.09f, 0.22f, 0.15f);
+    // 화면 가장자리의 연기. 승패가 정해진 순간에 가장 짙고, 캐릭터를 비출 때 옅어졌다가, 순위 패널이 나오면 사라진다
+    Image smoke;
+    const string smokeShaderPath = "ResultIntro/EdgeSmoke";
+    static readonly Color smokeWinColor = new Color(1.0f, 0.99f, 0.96f);
+    static readonly Color smokeLoseColor = new Color(0.42f, 0.78f, 1.0f);
+    static readonly Color smokeDrawColor = new Color(1.0f, 0.73f, 0.26f);
+    const float smokePeakAlpha = 0.8f;
+    const float smokeRestAlpha = 0.6f;
+    const float smokeLoseRestAlpha = 0.35f;     // 어두운 화면에서는 연기가 더 짙어 보인다
+    const float smokeInTime = 0.25f;
+    const float smokeCalmTime = 1.3f;
+    float smokeAlpha = 0.0f;
     readonly List<CanvasGroup> hud = new List<CanvasGroup>();
     // 결과 화면에서 숨기는 HUD (결과 창과 같은 캔버스의 자식 이름)
     static readonly string[] hudNames = { "GameTimer", "CharacterStat", "MinimapUI" };
@@ -174,6 +187,8 @@ public class ResultIntro : MonoBehaviour
         isMyLose = hasWinner && myTeam != Team.NotSetting && myTeam != winner;
         isCommander = player == null;
         StartCoroutine(FadeHud());
+        CreateSmoke(hasWinner == false ? smokeDrawColor : isMyLose ? smokeLoseColor : smokeWinColor);
+        StartCoroutine(PlaySmoke());
 
         if (!hasWinner)
         {
@@ -235,6 +250,7 @@ public class ResultIntro : MonoBehaviour
             title.anchoredPosition = Vector2.Lerp(titlePosition, fromPosition, left * left);
             title.localScale = Vector3.Lerp(Vector3.one, fromScale, left * left);
             SetShadeAlpha(left);
+            SetSmokeAlpha(smokeAlpha * left);
             yield return null;
         }
         Finish();
@@ -245,6 +261,11 @@ public class ResultIntro : MonoBehaviour
         isPlaying = false;
         effects.Clear();
         if (shade != null) Destroy(shade.gameObject);
+        if (smoke != null)
+        {
+            Destroy(smoke.material);
+            Destroy(smoke.gameObject);
+        }
         SetHudAlpha(0.0f);
         blur.SetActive(true);
         title.gameObject.SetActive(true);
@@ -263,7 +284,7 @@ public class ResultIntro : MonoBehaviour
         return match.ConvertTeamNumberToEnum(match.GetTeamInfo(match.GetMySessionId()));
     }
 
-    // 탈출구에서 퍼지는 고리. 우리 팀이 이겼으면 금색이고 별과 색종이도 솟는다. scale은 멀리서 보는 지시자 화면을 위한 배율
+    // 탈출구에서 퍼지는 고리. 우리 팀이 이겼으면 상아색이고 별과 색종이도 솟는다. scale은 멀리서 보는 지시자 화면을 위한 배율
     void PlayGoalEffect(Vector3 goal, Team winner, float scale, Vector3 view, float sparkTime)
     {
         Color teamColor = ResultEffects.TeamColor(winner);
@@ -275,7 +296,7 @@ public class ResultIntro : MonoBehaviour
             return;
         }
         // 내 팀을 알 수 없으면 이긴 팀의 색을 쓴다
-        effects.Ring(center, isMyWin ? ResultEffects.gold : teamColor, 5.0f * scale, 0.6f, 0.1f);
+        effects.Ring(center, isMyWin ? ResultEffects.ivory : teamColor, 5.0f * scale, 0.6f, 0.1f);
         if (isMyWin == false) return;
         effects.Confetti(center, Vector3.up, teamColor, 40, 6.0f * scale, 0.3f * scale, 0.1f);
     }
@@ -296,7 +317,7 @@ public class ResultIntro : MonoBehaviour
         Color teamColor = ResultEffects.TeamColor(winner);
         Vector3 right = cam.right;
         Vector3 behind = body - (cam.position - body).normalized * 0.5f;
-        effects.Rays(behind, new Color(1.0f, 0.95f, 0.72f, 0.45f), 2.8f, motionTime + panelSlideTime, body.y - lookHeight);
+        effects.Rays(behind, new Color(1.0f, 0.99f, 0.96f, 0.45f), 2.8f, motionTime + panelSlideTime, body.y - lookHeight);
         foreach (float delay in new[] { 0.1f, 1.1f })
         {
             effects.Confetti(behind + right * 0.9f + Vector3.down * 0.4f, Vector3.up * 2.0f - right * 0.5f, teamColor, 20, 2.6f, 0.08f, delay);
@@ -365,19 +386,58 @@ public class ResultIntro : MonoBehaviour
         return spot;
     }
 
-    // 결과 창의 맨 뒤에 깔아 글자보다 뒤에 보이게 한다
+    void CreateSmoke(Color color)
+    {
+        Shader shader = Resources.Load<Shader>(smokeShaderPath);
+        if (shader == null) return;
+        smoke = CreateFullImage("ResultSmoke");
+        smoke.material = new Material(shader);
+        smoke.color = new Color(color.r, color.g, color.b, 0.0f);
+    }
+
+    IEnumerator PlaySmoke()
+    {
+        float restAlpha = isMyLose ? smokeLoseRestAlpha : smokeRestAlpha;
+        for (float t = 0.0f; t < smokeInTime; t += Time.unscaledDeltaTime)
+        {
+            smokeAlpha = smokePeakAlpha * t / smokeInTime;
+            SetSmokeAlpha(smokeAlpha);
+            yield return null;
+        }
+        for (float t = 0.0f; t < smokeCalmTime; t += Time.unscaledDeltaTime)
+        {
+            smokeAlpha = Mathf.Lerp(smokePeakAlpha, restAlpha, t / smokeCalmTime);
+            SetSmokeAlpha(smokeAlpha);
+            yield return null;
+        }
+        smokeAlpha = restAlpha;
+        SetSmokeAlpha(smokeAlpha);
+    }
+
+    void SetSmokeAlpha(float alpha)
+    {
+        if (smoke != null) smoke.color = new Color(smoke.color.r, smoke.color.g, smoke.color.b, alpha);
+    }
+
     void CreateShade()
     {
-        GameObject obj = new GameObject("ResultShade", typeof(RectTransform));
+        shade = CreateFullImage("ResultShade");
+        SetShadeAlpha(0.0f);
+    }
+
+    // 화면을 덮는 그림을 결과 창의 맨 뒤에 깔아 글자보다 뒤에 보이게 한다
+    Image CreateFullImage(string objectName)
+    {
+        GameObject obj = new GameObject(objectName, typeof(RectTransform));
         obj.transform.SetParent(title.parent, false);
         obj.transform.SetAsFirstSibling();
         RectTransform rect = (RectTransform)obj.transform;
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
         rect.sizeDelta = Vector2.zero;
-        shade = obj.AddComponent<Image>();
-        shade.raycastTarget = false;
-        SetShadeAlpha(0.0f);
+        Image image = obj.AddComponent<Image>();
+        image.raycastTarget = false;
+        return image;
     }
 
     void SetShadeAlpha(float rate)

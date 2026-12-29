@@ -12,8 +12,8 @@ public class ResultEffects
     const string shaderPath = "ResultIntro/ResultShape";
     const float driftSpeed = 2.5f;
 
-    public static readonly Color gold = new Color32(255, 211, 78, 255);
-    public static readonly Color cream = new Color32(255, 241, 184, 255);
+    public static readonly Color ivory = new Color32(255, 252, 244, 255);
+    static readonly Color champagne = new Color32(250, 238, 214, 255);
     static readonly Color red = new Color32(235, 77, 88, 255);
     static readonly Color blue = new Color32(77, 132, 240, 255);
 
@@ -142,7 +142,7 @@ public class ResultEffects
             main.startSize = new ParticleSystem.MinMaxCurve(size * 0.5f, size);
             main.startRotation = new ParticleSystem.MinMaxCurve(0.0f, Mathf.PI * 2.0f);
             main.gravityModifier = speed * 0.12f;
-            main.startColor = RandomColor(gold, cream, teamColor, Color.white);
+            main.startColor = RandomColor(ivory, champagne, teamColor, Color.white);
 
             ParticleSystem.ShapeModule cone = ps.shape;
             cone.enabled = true;

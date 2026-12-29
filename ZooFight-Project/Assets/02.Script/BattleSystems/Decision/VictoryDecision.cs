@@ -9,6 +9,8 @@ public class VictoryDecision : MonoBehaviour
     [Header("Victory / Lose Effect")]
     [SerializeField] private GameObject victoryEffect;
     [SerializeField] private GameObject loseEffect;
+    // 이전의 파티클 테두리. 결과 창과 겹쳐 지저분해 끄고, ResultIntro의 가장자리 연기로 대신한다
+    [SerializeField] private bool showBorderEffect = false;
 
     // 게임 종료 알림 이벤트 (단순 Action)
     public static event System.Action<Team> OnGameVictory;
@@ -52,7 +54,7 @@ public class VictoryDecision : MonoBehaviour
         if (Gamemanager.Inst.IsGameEnd) return;
         foreach (var decision in activeDecisions)
         {
-            if (decision == null || decision.victoryEffect == null) continue;
+            if (decision == null || decision.victoryEffect == null || !decision.showBorderEffect) continue;
             PlaceUIBehindEffect(decision.victoryEffect);
             decision.victoryEffect.SetActive(true);
             return;
@@ -132,6 +134,8 @@ public class VictoryDecision : MonoBehaviour
 
         if (loseEffect != null)
             loseEffect.SetActive(false);
+
+        if (!showBorderEffect) return;
 
         // 내 팀: 캐릭터가 있으면 캐릭터의 팀, 캐릭터가 없는 지시자는 매치의 팀 정보
         // 둘 다 없으면 팀을 알 수 없으므로 이펙트를 생략 (NRE로 종료 알림이 막히지 않게)
