@@ -336,6 +336,18 @@ public class GameSceneManager : MonoBehaviour
         Logger.Log("playerTeam: ShowResultBase 실행");
         gameResultBlur.SetActive(true);
         gameResultObject.SetActive(true);
+
+        // 결과 화면은 ESC로만 나간다. 열려 있던 메뉴를 닫고 마우스를 숨긴다
+        MenuUI.CloseForResult();
+        Cursor.visible = false;
+        Cursor.lockState = CursorLockMode.Locked;
+    }
+
+    private void OnDestroy()
+    {
+        // 결과 화면에서 숨긴 마우스를 메인 메뉴에서 다시 쓸 수 있게 한다
+        Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
     }
 
     public void SetExitBoard(string playerName)

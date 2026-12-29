@@ -43,6 +43,15 @@ public class MenuUI : MonoBehaviour
 
     public void ESC()
     {
+        // 결과 화면에서는 메뉴를 열지 않고 바로 메인 화면으로 나간다
+        Gamemanager.GameState state = Gamemanager.GetInstance().GetGameState();
+        if (state == Gamemanager.GameState.Over)
+        {
+            ClickQuit();
+            return;
+        }
+        if (state == Gamemanager.GameState.Result) return;
+
         if (!IsMenuOpen)
         {
             Menu.SetActive(true);
@@ -64,6 +73,17 @@ public class MenuUI : MonoBehaviour
         }
 
         CloseMenu();
+    }
+
+    /// <summary>
+    /// 결과 화면이 나올 때 열려 있던 메뉴, 설정 창, 나가기 확인 창을 닫는다
+    /// </summary>
+    public static void CloseForResult()
+    {
+        if (!IsOpen) return;
+        if (!SettingsController.Inst.IsESC) SettingsController.Inst.ClickESC();
+        current.WarningPopup.SetActive(false);
+        current.CloseMenu();
     }
 
     private void CloseMenu()

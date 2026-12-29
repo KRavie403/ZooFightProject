@@ -160,8 +160,8 @@ public class ClientInputManager : Singleton<ClientInputManager>
         CharacterCamera targetCamera = Gamemanager.Inst.currentPlayer.TargetCamera;
         if (targetCamera == null) return;
 
-        // 마우스 좌우는 캐릭터의 몸도 돌리므로 시작하기 전에는 받지 않는다
-        if (IsBeforeStart || MenuUI.IsOpen)
+        // 마우스 좌우는 캐릭터의 몸도 돌리므로 시작하기 전과 승패가 정해진 뒤에는 받지 않는다
+        if (IsBeforeStart || IsPlayEnded || MenuUI.IsOpen)
         {
             targetCamera.AxisX = 0;
             targetCamera.AxisY = 0;
