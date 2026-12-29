@@ -610,6 +610,14 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     }
     #endregion
 
+    /// <summary>
+    /// 다른 클라이언트가 옮기는 중이고, 지금 dir 쪽으로 따라가고 있는지
+    /// </summary>
+    public bool IsNetMovingAlong(Vector3 dir)
+    {
+        return hasNetTarget && Vector3.Dot(netTargetPos - transform.position, dir.normalized) > 0.001f;
+    }
+
     void FollowNetworkPosition()
     {
         if (!hasNetTarget || myPlayer != null) return;

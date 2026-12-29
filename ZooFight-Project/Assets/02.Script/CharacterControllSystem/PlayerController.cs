@@ -899,9 +899,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             float movable = grabPoint.curGrabBlock.GetMovableDistance(grabAxis * sign, Mathf.Abs(along), this);
             moveDelta = grabAxis * (sign * movable);
 
-            // 잡고 앞으로 밀 때도 그냥 밀 때와 같은 미는 자세를 쓴다 (당길 때는 뒤로 걷는다)
-            bool isGrabPushing = Mathf.Abs(along) > 1e-6f && Vector3.Dot(grabAxis * sign, transform.forward) > 0.5f;
-            if (isGrabPushing)
+            // 잡고 밀거나 당길 때도 그냥 밀 때와 같은 미는 자세를 쓴다. 막힌 채 당기는 것은 멈춘 것으로 본다
+            bool isGrabPushing = Mathf.Abs(along) > 1e-6f && Vector3.Dot(grabAxis * sign, grabFaceNormal) < 0.0f;
+            if (isGrabPushing || moveDelta.sqrMagnitude >= 1e-8f)
             {
                 lastPushContactTime = Time.time;
                 pushedBlock = grabPoint.curGrabBlock;
@@ -910,7 +910,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             if (moveDelta.sqrMagnitude < 1e-8f)
             {
                 // 막혀서 움직이지 않아도 미는 동안은 미는 모션을 유지한다
-                if (isGrabPushing) UpdateMoveAnimation(new Vector2(0.0f, 1.0f));
+                Vector3 localPush = Quaternion.Inverse(transform.rotation) * -grabFaceNormal;
+                if (isGrabPushing) UpdateMoveAnimation(new Vector2(localPush.x, localPush.z));
                 else MoveMotionStop();
                 return;
             }
@@ -1380,6 +1381,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     // 잡기 시작 판정: 캐릭터 정면과 블록 면을 마주보는 방향의 차이가 이 각도 이내여야 잡는다
     const float grabFacingAngle = 45.0f;
+    // 옆에 있는 블록과 캐릭터는 정면에서 이 각도까지 잡는다. 정면에 잡을 것이 있으면 그쪽이 먼저다
+    const float grabSideAngle = 135.0f;
+    // 옆으로 잡을 때는 몸에서 이 거리(중심에서 블록 면까지) 이내여야 한다. 앞보다 짧게 두어 지나가다 옆 블록이 잡히지 않게 한다
+    const float grabSideReach = 0.5f;
     // 잡기 시작 판정: 캐릭터 중심에서 블록 면까지 이 거리 이내여야 잡는다 (GrabPoint 감지 구의 앞쪽 끝)
     const float grabReach = 0.8f;
     // 잡은 뒤 블록 면과 캐릭터 콜라이더 사이에 두는 간격
@@ -1391,6 +1396,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float grabAlignTimer = 0.0f;
     Vector3 grabAlignStart;
     Vector3 grabAlignTarget;
+    Vector3 grabFaceNormal;     // 잡은 면의 바깥 방향
     bool hasGrabYaw = false;
     float grabYaw = 0.0f;
 
@@ -1410,12 +1416,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         if (IsHoldingCharacter || IsHeldByCharacter) return;
 
-        // 정면으로 마주본 블록 면이 없으면 블록을 잡지 않는다 (측면, 비스듬한 접근, 모서리)
-        if (!FindGrabTarget(out BlockObject block, out Vector3 faceNormal))
+        // 정면 블록, 정면 캐릭터, 옆 블록, 옆 캐릭터 순서로 잡는다
+        if (!FindGrabTarget(false, out BlockObject block, out Vector3 faceNormal))
         {
-            // 앞에 잡을 블록이 없으면 캐릭터를 잡는다
-            TryGrabCharacter();
-            return;
+            if (TryGrabCharacter(grabFacingAngle)) return;
+            if (!FindGrabTarget(true, out block, out faceNormal))
+            {
+                TryGrabCharacter(characterGrabSideAngle);
+                return;
+            }
         }
 
         block.Grab(this, faceNormal);
@@ -1448,7 +1457,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const float characterGrabReach = 0.5f;                      // 두 캐릭터의 몸 사이가 이 거리 이내여야 잡는다
     const float characterGrabBreakReach = 1.0f;                 // 이보다 멀어지면 놓친다
     const float characterGrabGap = 0.03f;                       // 끌어와 붙였을 때 몸 사이의 간격
-    const float characterGrabBreakAngle = 90.0f;                // 잡은 쪽이 이보다 많이 돌아서면 놓친다
+    const float characterGrabSideAngle = 110.0f;                // 옆에 있는 캐릭터는 정면에서 이 각도까지 잡는다
+    const float characterGrabBreakAngle = 135.0f;               // 잡은 쪽이 이보다 많이 돌아서면 놓친다
     const float characterGrabMaxHeight = 0.5f;                  // 높이 차이가 이보다 크면 잡지 못한다
     const float characterGrabNetworkMargin = 0.5f;              // 놓기 메시지를 받지 못해도 이만큼 더 지나면 푼다
 
@@ -1479,13 +1489,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
-    /// 정면 45° 안, 손이 닿는 거리에서 가장 가까운 캐릭터를 잡고 다른 클라이언트에 알린다
+    /// 정면에서 maxAngle 안, 손이 닿는 거리에서 가장 가까운 캐릭터를 잡고 다른 클라이언트에 알린다. 잡았으면 true
     /// </summary>
-    void TryGrabCharacter()
+    bool TryGrabCharacter(float maxAngle)
     {
-        if (heldCharacter != null || heldBy != null) return;
+        if (heldCharacter != null || heldBy != null) return false;
         // 기절·밀려남·아이템 사용 중에는 손을 쓸 수 없다
-        if (IsMoveLocked || isForceMoving || PlayerSM.CurrentState == p_States[pState.ItemUse] || Gamemanager.Inst.IsGameEnd) return;
+        if (IsMoveLocked || isForceMoving || PlayerSM.CurrentState == p_States[pState.ItemUse] || Gamemanager.Inst.IsGameEnd) return false;
 
         PlayerController target = null;
         float bestGap = characterGrabReach;
@@ -1496,17 +1506,18 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             if (Mathf.Abs(other.transform.position.y - transform.position.y) > characterGrabMaxHeight) continue;
 
             float gap = GetBodyGap(other, out Vector3 dir);
-            if (gap > bestGap || Vector3.Angle(transform.forward, dir) > grabFacingAngle) continue;
+            if (gap > bestGap || Vector3.Angle(transform.forward, dir) > maxAngle) continue;
             // 사이에 벽이나 블록이 있으면 잡지 못한다
             if (CastBody(dir, Mathf.Max(gap, 0.01f), out RaycastHit hit, default, true) && hit.collider.GetComponentInParent<PlayerController>() == null) continue;
 
             bestGap = gap;
             target = other;
         }
-        if (target == null) return;
+        if (target == null) return false;
 
         StartCharacterHold(target);
         SendCharacterGrab(this, target, true);
+        return true;
     }
 
     void StartCharacterHold(PlayerController target)
@@ -1756,6 +1767,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const string upperBodyLayerName = "UpperBody Layer";
     // 블록 면에 닿았다고 보는 거리 여유 (pushSkin 간격에 더한다)
     const float pushContactTolerance = 0.05f;
+    // 원격 캐릭터가 블록을 당기는지 볼 때의 거리. 캐릭터와 블록이 따라오는 시차가 달라 여유를 둔다
+    const float pullContactRange = 0.2f;
     // 마지막으로 블록 면에 닿은 뒤 이 시간 안이면 밀고 있는 것으로 본다
     const float pushAnimHoldTime = 0.1f;
     // 레이어 가중치가 0↔1로 바뀌는 시간(초)
@@ -2104,6 +2117,16 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         Vector3 moveDir = transform.rotation * new Vector3(curNetAxis.x, 0.0f, curNetAxis.y);
         moveDir.y = 0.0f;
         if (moveDir.sqrMagnitude < 1e-6f) return false;
+        // 이동 방향 반대쪽에 붙은 블록이 같이 움직이고 있으면 잡고 당기는 중이다
+        if (CastBody(-moveDir.normalized, pullContactRange, out RaycastHit behind, default, true))
+        {
+            BlockObject pulled = behind.collider.GetComponentInParent<BlockObject>();
+            if (pulled != null && pulled.IsNetMovingAlong(moveDir))
+            {
+                pushedBlock = pulled;
+                return true;
+            }
+        }
         if (IsMovingBackward(moveDir.normalized)) return false;   // 뒤로 걸을 때는 밀지 않는다 (TryPushBlock과 같은 규칙)
         if (!CastBody(moveDir.normalized, pushSkin + pushContactTolerance, out RaycastHit hit)) return false;
         BlockObject block = hit.collider.GetComponentInParent<BlockObject>();
@@ -2121,7 +2144,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         bool isUpperAction = upperAction != null;
         bool isHoldingItem = curItems != null && curItems.gameObject.activeInHierarchy && ItemPoint != null && curItems.transform.IsChildOf(ItemPoint);
-        pushPose.Apply(!isUpperAction && IsPushingBlock() ? pushedBlock : null, isUpperAction, !isHoldingItem,
+        // 잡고 있는 동안에는 멈춰 있어도 손을 붙여 둔다. 잡은 직후 위치와 방향을 맞추는 동안은 뺀다
+        BlockObject touchedBlock = isGrab && !isGrabAligning && grabPoint.curGrabBlock != null ? grabPoint.curGrabBlock
+            : IsPushingBlock() ? pushedBlock : null;
+        pushPose.Apply(isUpperAction ? null : touchedBlock, isUpperAction, !isHoldingItem,
             isUpperAction || heldCharacter == null ? null : heldCharacter.transform,
             heldCharacter != null ? heldCharacter.GetBodyRadius() : 0.0f);
     }
@@ -2199,10 +2225,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
-    /// GrabPoint 감지 구 안의 블록 중, 캐릭터가 정면으로 마주보고 면 폭 안에 서 있는 면을 고르는 함수.
+    /// GrabPoint 감지 구 안의 블록 중, 캐릭터가 정면으로 마주보고 면 폭 안에 서 있는 면을 고르는 함수. isSide면 몸 바로 옆에 있는 면을 고른다.
     /// 블록은 0°/90°로만 배치되므로 면 방향은 월드 ±x, ±z 중 하나다
     /// </summary>
-    bool FindGrabTarget(out BlockObject target, out Vector3 faceNormal)
+    bool FindGrabTarget(bool isSide, out BlockObject target, out Vector3 faceNormal)
     {
         target = null;
         faceNormal = Vector3.zero;
@@ -2221,6 +2247,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             Vector3 s = sensor.transform.lossyScale;
             sensorRadius = sensor.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
         }
+        if (isSide)
+        {
+            // 감지 구는 앞에 있으므로 옆은 몸 가운데를 중심으로 찾는다. 높이는 감지 구와 같게 둔다
+            sensorCenter = new Vector3(transform.position.x, sensorCenter.y, transform.position.z);
+            sensorRadius = grabSideReach;
+        }
         foreach (Collider col in Physics.OverlapSphere(sensorCenter, sensorRadius, ~0, QueryTriggerInteraction.Collide))
         {
             BlockObject block = col.GetComponentInParent<BlockObject>();
@@ -2231,7 +2263,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             candidates.Add(grabPoint.GrabableBlock);
         }
 
-        float minFacing = Mathf.Cos(grabFacingAngle * Mathf.Deg2Rad);
+        float minFacing = Mathf.Cos((isSide ? grabSideAngle : grabFacingAngle) * Mathf.Deg2Rad);
+        float reach = isSide ? grabSideReach : grabReach;
         float bodyRadius = GetBodyRadius();
         Vector3 pos = transform.position;
         float bestDist = float.MaxValue;
@@ -2242,13 +2275,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             Bounds b = block.GetGrabBounds();
             foreach (Vector3 n in normals)
             {
-                // 캐릭터가 이 면을 마주보는지 (정면이 면 안쪽 방향 -n과 45° 이내)
+                // 캐릭터가 이 면을 마주보는지 (정면이 면 안쪽 방향 -n과 45° 이내, 옆으로 잡을 때는 135° 이내)
                 if (Vector3.Dot(forward, -n) < minFacing) continue;
 
                 // 면에서 캐릭터 중심까지 거리. 블록 안쪽으로 몸 반지름 이상 들어가 있거나 손이 닿지 않으면 제외
                 float halfDepth = Mathf.Abs(Vector3.Dot(b.extents, n));
                 float dist = Vector3.Dot(pos - b.center, n) - halfDepth;
-                if (dist < -bodyRadius || dist > grabReach) continue;
+                if (dist < -bodyRadius || dist > reach) continue;
 
                 // 캐릭터 중심이 면 폭 안에 있어야 한다 (모서리, 옆면 끝에서는 잡지 않는다)
                 Vector3 side = Vector3.Cross(Vector3.up, n);
@@ -2268,7 +2301,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
-    /// 잡은 면 앞(면 + 몸 반지름 + 간격)으로 위치를, 면을 마주보는 방향으로 몸을 맞추기 시작한다. 좌우 위치와 높이는 그대로 둔다
+    /// 잡은 면 앞(면 + 몸 반지름 + 간격)으로 위치를, 면을 마주보는 방향(옆으로 잡았으면 면과 나란한 방향)으로 몸을 맞추기 시작한다. 좌우 위치와 높이는 그대로 둔다
     /// </summary>
     void StartGrabAlign(BlockObject block, Vector3 faceNormal)
     {
@@ -2282,7 +2315,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         grabAlignTimer = 0.0f;
         isGrabAligning = true;
 
-        grabYaw = Quaternion.LookRotation(-faceNormal, Vector3.up).eulerAngles.y;
+        // 옆으로 잡았으면 블록이 있던 쪽 옆구리가 면을 향하게 한다. 상체는 PushPose가 면 쪽으로 돌린다
+        grabFaceNormal = faceNormal;
+        float sideAngle = Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward, Vector3.up), -faceNormal, Vector3.up);
+        grabYaw = Quaternion.LookRotation(-faceNormal, Vector3.up).eulerAngles.y
+            - (Mathf.Abs(sideAngle) > grabFacingAngle ? 90.0f * Mathf.Sign(sideAngle) : 0.0f);
         hasGrabYaw = true;
     }
 
