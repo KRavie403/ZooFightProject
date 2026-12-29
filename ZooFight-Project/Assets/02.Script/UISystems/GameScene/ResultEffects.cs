@@ -7,7 +7,7 @@ using UnityEngine;
 /// </summary>
 public class ResultEffects
 {
-    enum Shape { Dot, Ring, Star, Paper, Rays, Glow, Wave, Mote, Twinkle }
+    enum Shape { Dot, Ring, Star, Paper, Rays, Glow, Wave, Mote, Twinkle, Streak, Ripple }
 
     const string shaderPath = "ResultIntro/ResultShape";
     const float driftSpeed = 2.5f;
@@ -188,37 +188,113 @@ public class ResultEffects
     }
 
     /// <summary>
-    /// 캐릭터 주위에 내리는 비. position은 비가 시작되는 높이의 가운데
+    /// 캐릭터 주위에 내리는 비. 카메라에서 먼 쪽부터 뒤, 중간, 앞 세 겹으로 색, 굵기, 속도를 다르게 한다.
+    /// 바닥에 닿은 비는 작게 튄다(RainSplash). feet는 캐릭터의 발 위치, toCamera는 카메라를 향하는 수평 방향
     /// </summary>
-    public void Rain(Vector3 position, float time)
+    public void Rain(Vector3 feet, Vector3 toCamera, float time)
     {
-        ParticleSystem ps = Create(Shape.Dot, position, false);
+        Vector3 right = Vector3.Cross(toCamera, Vector3.up);
+        RainLayer(feet - toCamera * 1.6f + Vector3.up * 2.9f, toCamera, new Vector3(6.4f, 0.6f, 1.2f), time, 90.0f, 1.0f,
+            new Color32(104, 132, 134, 64), 0.006f, 0.009f, 2.8f, 3.2f, 0.04f);
+        RainLayer(feet - toCamera * 0.5f + Vector3.up * 2.2f, toCamera, new Vector3(4.4f, 0.5f, 0.7f), time, 90.0f, 0.7f,
+            new Color32(130, 160, 161, 92), 0.008f, 0.012f, 3.5f, 4.0f, 0.045f);
+        // 앞쪽 비는 좌우로 나눠 캐릭터의 얼굴을 가리지 않게 한다
+        foreach (float side in new[] { -0.8f, 0.8f })
+        {
+            RainLayer(feet + toCamera * 0.5f + right * side + Vector3.up * 1.8f, toCamera, new Vector3(0.9f, 0.4f, 0.5f), time, 17.0f, 0.55f,
+                new Color32(148, 171, 170, 76), 0.009f, 0.013f, 4.1f, 4.6f, 0.05f);
+        }
+        RainSplash(feet - toCamera * 0.6f + Vector3.up * 0.02f, toCamera, new Vector3(4.6f, 0.0f, 3.2f), time);
+    }
+
+    // 바닥에 떨어진 비. 얇은 물결이 잠깐 번지고, 물결마다 물방울이 튄다. area는 바닥의 가로, 카메라 방향 깊이
+    void RainSplash(Vector3 position, Vector3 toCamera, Vector3 area, float time)
+    {
+        const float firstDropTime = 0.45f;      // 첫 빗줄기가 바닥에 닿을 때까지 걸리는 시간
+        ParticleSystem ripple = Create(Shape.Ripple, position, false);
+        if (ripple == null) return;
+        // 물결의 회전은 따라 나오는 물방울에도 곱해지므로 눕히지 않고 수평으로만 돌린다
+        ripple.transform.rotation = Quaternion.LookRotation(toCamera);
+        ParticleSystem.MainModule main = ripple.main;
+        main.startDelay = firstDropTime;
+        main.duration = time - firstDropTime;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.4f);
+        main.startSpeed = 0.0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.1f, 0.17f);
+        main.startColor = (Color)new Color32(170, 192, 194, 120);
+        ParticleSystem.ShapeModule box = ripple.shape;
+        box.enabled = true;
+        box.shapeType = ParticleSystemShapeType.Box;
+        box.scale = area;
+        SetSize(ripple, new Keyframe(0.0f, 0.15f, 0.0f, 2.5f), new Keyframe(1.0f, 1.0f, 0.0f, 0.0f));
+        SetFade(ripple, 0.2f);
+        ripple.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+
+        ParticleSystem drops = Create(Shape.Dot, position, false);
+        drops.transform.SetParent(ripple.transform);
+        main = drops.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.26f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.006f, 0.011f);
+        main.startColor = (Color)new Color32(188, 208, 210, 165);
+        main.gravityModifier = 0.8f;
+        ParticleSystem.ShapeModule cone = drops.shape;
+        cone.enabled = true;
+        cone.shapeType = ParticleSystemShapeType.Cone;
+        cone.angle = 35.0f;
+        cone.rotation = new Vector3(-90.0f, 0.0f, 0.0f);
+        cone.radius = 0.008f;
+        SetFade(drops, 0.6f);
+        ParticleSystem.EmissionModule emission = drops.emission;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0.0f, 3, 5) });
+
+        ParticleSystem.SubEmittersModule sub = ripple.subEmitters;
+        sub.enabled = true;
+        sub.AddSubEmitter(drops, ParticleSystemSubEmitterType.Birth, ParticleSystemSubEmitterProperties.InheritNothing);
+
+        emission = ripple.emission;
+        emission.rateOverTime = 85.0f;
+        ripple.Play();
+    }
+
+    // 비 한 겹. area는 비가 생기는 상자(가로, 높이, 카메라 방향 깊이), stretch는 속도에 곱해 줄기의 길이가 되는 값
+    void RainLayer(Vector3 position, Vector3 toCamera, Vector3 area, float time, float rate, float lifetime,
+        Color color, float minWidth, float maxWidth, float minSpeed, float maxSpeed, float stretch)
+    {
+        ParticleSystem ps = Create(Shape.Streak, position, false);
         if (ps == null) return;
+        ps.transform.rotation = Quaternion.LookRotation(toCamera);
         ParticleSystem.MainModule main = ps.main;
         main.duration = time;
-        main.startLifetime = 0.6f;
+        main.startLifetime = lifetime;
         main.startSpeed = 0.0f;
-        main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.014f);
-        main.startColor = new Color(0.72f, 0.82f, 1.0f, 0.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(minWidth, maxWidth);
+        Color faint = color;
+        faint.a *= 0.6f;
+        main.startColor = new ParticleSystem.MinMaxGradient(faint, color);
 
         ParticleSystem.ShapeModule box = ps.shape;
         box.enabled = true;
         box.shapeType = ParticleSystemShapeType.Box;
-        box.scale = new Vector3(3.2f, 0.4f, 1.6f);
+        box.scale = area;
 
+        // 화면 오른쪽으로 조금 기울여 내린다(약 5~8도)
+        Vector3 wind = Vector3.Cross(toCamera, Vector3.up) * ((minSpeed + maxSpeed) * 0.5f);
         ParticleSystem.VelocityOverLifetimeModule fall = ps.velocityOverLifetime;
         fall.enabled = true;
         fall.space = ParticleSystemSimulationSpace.World;
-        fall.y = -3.5f;
+        fall.x = new ParticleSystem.MinMaxCurve(wind.x * 0.09f, wind.x * 0.14f);
+        fall.y = new ParticleSystem.MinMaxCurve(-maxSpeed, -minSpeed);
+        fall.z = new ParticleSystem.MinMaxCurve(wind.z * 0.09f, wind.z * 0.14f);
 
         // 떨어지는 방향으로 길게 늘인다
         ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Stretch;
-        renderer.velocityScale = 0.05f;
+        renderer.velocityScale = stretch;
         renderer.lengthScale = 1.0f;
 
         ParticleSystem.EmissionModule emission = ps.emission;
-        emission.rateOverTime = 110.0f;
+        emission.rateOverTime = rate;
         ps.Play();
     }
 

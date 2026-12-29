@@ -1,5 +1,5 @@
 // 결과 연출(ResultEffects)의 파티클 도형을 텍스처 없이 그리는 셰이더.
-// _Shape: 0 원, 1 고리, 2 별, 3 색종이(사각형), 4 부챗살 빛, 5 가운데가 밝은 빛, 6 커지는 빛 물결, 7 빛 알갱이, 8 십자 반짝임
+// _Shape: 0 원, 1 고리, 2 별, 3 색종이(사각형), 4 부챗살 빛, 5 가운데가 밝은 빛, 6 커지는 빛 물결, 7 빛 알갱이, 8 십자 반짝임, 9 빗줄기, 10 얇은 물결
 Shader "ZooFight/ResultShape"
 {
     Properties
@@ -83,6 +83,17 @@ Shader "ZooFight/ResultShape"
                 else if (_Shape < 3.5)
                 {
                     alpha = Inside(min(0.9 - abs(i.uv.x), 0.55 - abs(i.uv.y)));
+                }
+                else if (_Shape > 9.5)
+                {
+                    // 양쪽으로 풀리는 가는 물결
+                    alpha = smoothstep(0.66, 0.86, r) * smoothstep(1.0, 0.86, r);
+                }
+                else if (_Shape > 8.5)
+                {
+                    // 양끝과 옆이 흐려지는 빗줄기. 늘인 파티클은 u가 길이 방향이다
+                    float side = 1.0 - i.uv.y * i.uv.y;
+                    alpha = side * smoothstep(1.0, 0.55, i.uv.x) * smoothstep(-1.0, -0.75, i.uv.x);
                 }
                 else if (_Shape > 7.5)
                 {

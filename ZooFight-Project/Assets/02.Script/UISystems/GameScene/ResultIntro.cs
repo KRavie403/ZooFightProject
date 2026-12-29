@@ -305,7 +305,8 @@ public class ResultIntro : MonoBehaviour
     void StartDark(Transform cam, Transform player)
     {
         Vector3 body = player.position + Vector3.up * lookHeight;
-        effects.Rain(body + Vector3.up * 1.1f - (cam.position - body).normalized * 0.4f, motionTime);
+        Vector3 toCamera = Vector3.ProjectOnPlane(cam.position - body, Vector3.up).normalized;
+        effects.Rain(player.position, toCamera, motionTime);
         CreateShade();
         LightLoser(cam, player, body);
     }
