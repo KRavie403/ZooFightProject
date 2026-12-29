@@ -82,6 +82,7 @@ public class Player : MonoBehaviour
             // 씬의 아무 PlayerController가 아니라 이 캐릭터의 컨트롤러를 내 캐릭터로 지정
             Gamemanager.Inst.currentPlayer = GetComponent<PlayerController>();
             AddEffCameraToStack();
+            Commander.SetScreenCameraDrawing(false);
         }
 
         CharacterCamera cam = GetComponentInChildren<CharacterCamera>();

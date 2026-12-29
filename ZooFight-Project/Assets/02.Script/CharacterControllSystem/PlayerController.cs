@@ -507,7 +507,6 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             nextAIIdleSendTime = Time.time + 1.0f;
         }
 
-        Logger.Log($"캐릭터 정보 보내는 중: curPos: {data.curPos}, curRot: {data.curRot}, curAxis: {data.curAxis}");
         BackEndMatchManager.GetInstance()
             .SendDataToInGame(data);
     }

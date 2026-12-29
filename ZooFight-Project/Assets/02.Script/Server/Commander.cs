@@ -144,7 +144,8 @@ public class Commander : MonoBehaviour
             CameraMovement movement = commanderCamera.GetComponent<CameraMovement>();
             if (movement != null) movement.enabled = isCommander;
         }
-        else if (isCommander)
+        SetScreenCameraDrawing(isCommander || playerCamera == null);
+        if (commanderCamera == null && isCommander)
         {
             Debug.LogWarning("지시자 시점 카메라(CameraMovement가 있는 화면 카메라)를 찾지 못했습니다.");
         }
@@ -178,6 +179,29 @@ public class Commander : MonoBehaviour
         }
 
         Debug.Log($"역할 시점: {(isCommander ? "지시자" : "수행자")}");
+    }
+
+    // 그리기를 멈춘 카메라와 원래 그리던 레이어
+    static Camera pausedCamera = null;
+    static int pausedMask = 0;
+
+    /// <summary>
+    /// 지시자 카메라(Main Camera)가 맵을 그릴지 정한다. 수행자 화면에서는 내 캐릭터 카메라가 위에 덮어 그려 보이지 않는데도 맵 전체를 한 번 더 그린다.
+    /// 카메라를 끄면 Camera.main과 FindCommanderCamera가 찾지 못하므로, 켜 둔 채 그릴 레이어만 비운다
+    /// </summary>
+    public static void SetScreenCameraDrawing(bool isDrawing)
+    {
+        if (isDrawing)
+        {
+            if (pausedCamera != null) pausedCamera.cullingMask = pausedMask;
+            pausedCamera = null;
+            return;
+        }
+        Camera screenCamera = FindCommanderCamera();
+        if (pausedCamera != null || screenCamera == null) return;
+        pausedCamera = screenCamera;
+        pausedMask = screenCamera.cullingMask;
+        screenCamera.cullingMask = 0;
     }
 
     /// <summary>

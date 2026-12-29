@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 /// <summary>
@@ -6,7 +7,8 @@ using UnityEngine.UI;
 /// - 시야 범위: 지시자는 지시자 카메라가 보는 영역, 수행자는 내 캐릭터를 가운데에 둔 같은 크기의 네모
 /// - 시야 안은 원래 밝기, 시야 밖은 어둡게 그린다
 /// - 맵은 색을 정리해 그리고(MinimapTone 셰이더), 두 팀의 팀 블록과 탈출구를 팀 색 아이콘으로 표시한다
-/// - minimapCamera는 맵 영역(mapMin~mapMax) 전체를 찍고, 확대하면 내 캐릭터(지시자는 지시자 카메라) 주변만 찍으며 따라간다
+/// - minimapCamera는 맵 영역(mapMin~mapMax) 전체를 세로 조각으로 나눠 한 프레임에 한 조각씩 찍는다 (한 번에 다 찍으면 프레임 시간의 절반을 쓴다)
+/// - 확대하면 찍은 그림에서 내 캐릭터(지시자는 지시자 카메라) 주변만 보여 주며 따라간다
 /// - 렌더 텍스처는 미니맵 이미지의 실제 픽셀 크기에 맞춰 만들고, 크기가 바뀔 때만 다시 만든다
 /// - 마커와 시야는 월드 좌표 → 지금 찍는 영역 기준 0~1 → 미니맵 이미지 로컬 좌표 한 경로로만 변환한다
 /// </summary>
@@ -27,7 +29,7 @@ public class MinimapViewport : MonoBehaviour
     // 확대 배율. 2.5면 가로 26, 세로 18만큼의 영역을 창 가득 보여 준다
     [SerializeField] private float zoomScale = 2.5f;
 
-    // 지금 미니맵이 찍는 영역의 중심과 크기 (확대하지 않으면 맵 전체)
+    // 지금 미니맵이 보여 주는 영역의 중심과 크기 (확대하지 않으면 맵 전체)
     bool isZoomed = false;
     Vector2 shownCenter;
     Vector2 shownSize;
@@ -76,8 +78,15 @@ public class MinimapViewport : MonoBehaviour
     RectTransform mapImageRect;
     RenderTexture minimapTexture;
     Vector2Int textureSize;
+    // 맵을 나눠 찍는 조각 수와 다음에 찍을 조각
+    const int stripCount = 8;
+    int nextStrip = 0;
+    // 새 텍스처를 다 찍을 때까지 화면에 두는 이전 텍스처
+    RenderTexture oldTexture;
+    int filledStrips = 0;
     Vector2 lastParentSize;
     float lastScaleFactor;
+    bool lastZoomed;
     Canvas rootCanvas;
 
     MinimapShape viewShape;
@@ -151,6 +160,7 @@ public class MinimapViewport : MonoBehaviour
 
         RefreshLayout(false);
         UpdateShownArea();
+        MoveToNextStrip();
         UpdateTeamIcons();
         UpdatePlayerOverlay();
     }
@@ -222,11 +232,13 @@ public class MinimapViewport : MonoBehaviour
     {
         minimapCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
         minimapCamera.orthographic = true;
+        // 미니맵은 색을 다시 칠하므로 그림자가 보이지 않는다
+        minimapCamera.GetUniversalAdditionalCameraData().renderShadows = false;
         SetShownArea((mapMin + mapMax) * 0.5f, MapSize);
     }
 
     /// <summary>
-    /// 확대 여부. 창 크기는 그대로 두고 카메라가 찍는 영역만 바꾼다
+    /// 확대 여부. 창 크기는 그대로 두고 보여 주는 영역만 바꾼다
     /// </summary>
     public void SetZoomed(bool zoomed)
     {
@@ -259,9 +271,37 @@ public class MinimapViewport : MonoBehaviour
     {
         shownCenter = center;
         shownSize = size;
+        // 맵 전체를 찍은 그림에서 보여 줄 부분
+        Vector2 map = MapSize;
+        Vector2 min = center - size * 0.5f - mapMin;
+        Rect uv = new Rect(min.x / map.x, min.y / map.y, size.x / map.x, size.y / map.y);
+        mapImage.uvRect = uv;
+        if (viewBrightImage != null) viewBrightImage.uvRect = uv;
+    }
+
+    // 카메라를 다음 조각으로 옮긴다. 켜져 있으면 이번 프레임에 그 조각만 다시 찍힌다
+    void MoveToNextStrip()
+    {
+        if (!minimapCamera.isActiveAndEnabled) return;
+
+        // 모든 조각이 찍힌 새 텍스처로 바꿔 보여 준다
+        if (oldTexture != null && filledStrips >= stripCount)
+        {
+            mapImage.texture = minimapTexture;
+            if (viewBrightImage != null) viewBrightImage.texture = minimapTexture;
+            DestroyTexture(oldTexture);
+            oldTexture = null;
+        }
+
+        Vector2 map = MapSize;
+        float width = map.x / stripCount;
         Transform camTr = minimapCamera.transform;
-        camTr.position = new Vector3(center.x, camTr.position.y, center.y);
-        minimapCamera.orthographicSize = size.y * 0.5f;
+        camTr.position = new Vector3(mapMin.x + width * (nextStrip + 0.5f), camTr.position.y, mapMin.y + map.y * 0.5f);
+        minimapCamera.orthographicSize = map.y * 0.5f;
+        minimapCamera.rect = new Rect((float)nextStrip / stripCount, 0.0f, 1.0f / stripCount, 1.0f);
+        minimapCamera.aspect = width / map.y;
+        nextStrip = (nextStrip + 1) % stripCount;
+        filledStrips++;
     }
 
     // 미니맵 이미지를 맵 비율로 부모 영역 안에 맞추고, 렌더 텍스처를 그 픽셀 크기로 맞춘다
@@ -272,7 +312,8 @@ public class MinimapViewport : MonoBehaviour
 
         Vector2 parentSize = parent.rect.size;
         float scaleFactor = rootCanvas != null ? rootCanvas.scaleFactor : 1.0f;
-        if (!force && parentSize == lastParentSize && Mathf.Approximately(scaleFactor, lastScaleFactor)) return;
+        if (!force && isZoomed == lastZoomed && parentSize == lastParentSize && Mathf.Approximately(scaleFactor, lastScaleFactor)) return;
+        lastZoomed = isZoomed;
         lastParentSize = parentSize;
         lastScaleFactor = scaleFactor;
 
@@ -290,23 +331,28 @@ public class MinimapViewport : MonoBehaviour
         mapImageRect.pivot = new Vector2(0.5f, 0.5f);
         mapImageRect.anchoredPosition = Vector2.zero;
         mapImageRect.sizeDelta = new Vector2(width, height);
-        mapImage.uvRect = new Rect(0.0f, 0.0f, 1.0f, 1.0f);
 
+        // 확대해도 흐려지지 않게 배율만큼 크게 찍는다. 너비는 조각이 픽셀에 맞게 나뉘는 값으로 올린다
+        float pixelScale = scaleFactor * (isZoomed ? Mathf.Max(1.0f, zoomScale) : 1.0f);
         Vector2Int pixelSize = new Vector2Int(
-            Mathf.Max(16, Mathf.RoundToInt(width * scaleFactor)),
-            Mathf.Max(16, Mathf.RoundToInt(height * scaleFactor)));
+            Mathf.Max(2, Mathf.CeilToInt(width * pixelScale / stripCount)) * stripCount,
+            Mathf.Max(16, Mathf.RoundToInt(height * pixelScale)));
         if (minimapTexture == null || pixelSize != textureSize)
         {
             CreateTexture(pixelSize);
         }
-
-        // 텍스처 크기를 반올림했으므로 카메라 비율은 맵 비율로 직접 맞춘다
-        minimapCamera.aspect = mapAspect;
     }
 
     void CreateTexture(Vector2Int pixelSize)
     {
-        ReleaseTexture();
+        // 새 텍스처가 다 찍힐 때까지 지금 보이는 텍스처를 그대로 둔다
+        if (minimapTexture != null)
+        {
+            if (oldTexture == null) oldTexture = minimapTexture;
+            else DestroyTexture(minimapTexture);
+        }
+        filledStrips = 0;
+        nextStrip = 0;
 
         minimapTexture = new RenderTexture(pixelSize.x, pixelSize.y, 16);
         minimapTexture.name = "MinimapRuntimeTexture";
@@ -314,6 +360,7 @@ public class MinimapViewport : MonoBehaviour
         textureSize = pixelSize;
 
         minimapCamera.targetTexture = minimapTexture;
+        if (oldTexture != null) return;
         mapImage.texture = minimapTexture;
         if (viewBrightImage != null) viewBrightImage.texture = minimapTexture;
     }
@@ -326,9 +373,16 @@ public class MinimapViewport : MonoBehaviour
         {
             minimapCamera.targetTexture = null;
         }
-        minimapTexture.Release();
-        Destroy(minimapTexture);
+        DestroyTexture(minimapTexture);
         minimapTexture = null;
+        if (oldTexture != null) DestroyTexture(oldTexture);
+        oldTexture = null;
+    }
+
+    static void DestroyTexture(RenderTexture texture)
+    {
+        texture.Release();
+        Destroy(texture);
     }
 
     // 미니맵 창(Mask와 그 부모 패널)의 너비를 맵 비율에 맞춰, 맵 이미지 양옆에 빈 공간이 생기지 않게 한다
