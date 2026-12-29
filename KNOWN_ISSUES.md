@@ -31,7 +31,7 @@
 | KI-006 | `Server/BackEnd/BackEndServerManager.cs:135` | `OnPrevBackendAuthorized`를 호출하는 곳이 없어 `myNickName`, `myIndate`가 비어 있다. 이 값을 `BackEndMatchManager.cs:304,623`, `RoomUI.cs:35`에서 사용한다 | 재확인(호출자 없음) | 미수정 |
 | KI-007 | `Server/UI&ServerTest/RoomUI.cs:18-22,32` | `readyRoomObject`, `readyUserListParent`가 private인데 할당되지 않아서 `CreateRoomResult(true)`에서 NRE가 난다 | 분석 | 미수정 |
 | KI-008 | `BattleSystems/BlockObject.cs` | `myBlockData`를 생성하지 않아서 `Grab()`에서 NRE가 났다. 처음 사용할 때 생성하도록 고쳤고, 블록 위치를 `BlockMoveMessage`/`BlockNoMove`로 동기화한다 | 분석 | 수정됨 |
-| KI-009 | `BattleSystems/BlockObject.cs:147` | `CreateBlockId()`가 `BlockId != -1`이면 빈 `while` 루프에 들어가 **무한 루프**가 된다 | 재확인 | 미수정 |
+| KI-009 | `BattleSystems/BlockObject.cs:147` | `CreateBlockId()`가 `BlockId != -1`이면 빈 `while` 루프에 들어가 **무한 루프**가 된다. 코드, 씬, 프리팹에 호출하는 곳이 없어 지금은 실행되지 않는다(블록 ID는 `IdInsert`로 넣는다). 새 코드에서 부르지 않는다 | 재확인 (2026-12-30 호출자 없음) | 미수정 |
 | KI-010 | `DataScripts.cs:77-90` | `PlayerProfiles.mycharacter`의 getter가 자기 자신을 반환해서 호출하면 무한 재귀(StackOverflow)가 일어난다 | 재확인 | 미수정 |
 | KI-011 | `UISystems/StyledText.cs`, `FontStyleApplicator` | `StyleManager`가 씬에 없어 빈 인스턴스가 생성된다. `styles` 리스트가 null이라 `FontStyleApplicator.Awake`에서 NRE가 날 수 있다 | 분석 / 실제 발생은 추정 | 미수정 |
 | KI-012 | `EssentialScript/ClientInputSystem/KeyInputMapper.cs` | `ClientInputManager.prefab`이 이 파일의 guid를 컴포넌트로 참조하지만, 파일에 `KeyInputMapper` 클래스가 없다(static `KeySetting`과 enum만 있다). Missing Script가 생긴다 | 재확인(클래스 없음) / 에디터 경고는 추정 | 미수정 |
@@ -44,7 +44,7 @@
 
 | ID | 위치 | 내용 | 근거 | 상태 |
 |---|---|---|---|---|
-| KI-020 | `NetworkIOSystem/DataParser.cs:11` | 송신은 `Encoding.UTF8`, 수신은 `Encoding.Default`다. 한글 등 비 ASCII 문자열이 깨질 수 있다 | 재확인 | 미수정 |
+| KI-020 | `NetworkIOSystem/DataParser.cs:11` | 송신은 `Encoding.UTF8`, 수신은 `Encoding.Default`였다. Unity 2022.3.13f1의 Mono에서는 `Encoding.Default`가 UTF-8이라 한글이 깨지지 않았다. 실행 환경에 따라 달라지지 않게 수신도 `Encoding.UTF8`로 맞췄다(메시지 형식은 그대로다) | 재현 (2026-12-30) | 수정함 (2026-12-30) |
 | KI-021 | `Server/BackEnd/BackEndInGame.cs:142-144` | 404 처리에서 `ChangeScene("LOBBY")`를 호출하는데, 실제 씬 이름은 `MainMenuScene`이라 "알수없는 씬"으로 끝난다. 상태 코드도 `"statusCode : 404"` 문자열로 비교한다. 비교가 맞지 않아 이 분기는 실행되지 않고, 정상 종료는 `OnMatchResult` → `GameState.Result`가 메인 메뉴로 보내므로 현재 플레이 영향은 확인되지 않았다(2026-12-29) | 재확인 | 미수정 |
 | KI-022 | `Server/BackEnd/BackEndMatch.cs:243-245` | `JoinGameServer`가 **실패**했는데 `isServerConnected = true`로 설정한다. 이 값을 읽는 코드는 없어(`ClientInputManager`의 사용처는 주석) 동작 영향은 없었고, `false`로 바로잡았다. 접속 실패 시 인게임 상태와 룸 토큰을 설정하지 않고 `MainMenuManager.MatchFailCallback`으로 매칭 화면을 처음 상태로 되돌린다(서버 호출 없음). 재접속(`ProcessReconnect`)도 실패하면 `ProcessReconnectFail`이 연결되지 않은 상태로 두고 매칭 화면을 되돌린다. 재접속 버튼이 `ClickPlay`도 함께 불러 새 매칭을 신청하면서 `isConnectInGameServer`를 끄던 것을 막고, 재접속 성공 때 이 값을 켠다(꺼져 있으면 `SendDataToInGame`이 보내지 않는다) | 재확인 (2026-12-30) | 수정함 (2026-12-30, 플레이 확인 필요) |
 | KI-023 | `Gamemanager.cs` (`AddBlockObj`) | null 체크가 반대로 되어 있어서(`!= null`일 때만 대입) 팀 블록이 등록되지 않았다. 등록된 블록이 없을 때 등록하도록 고쳤다 | 재확인 | 수정됨 |

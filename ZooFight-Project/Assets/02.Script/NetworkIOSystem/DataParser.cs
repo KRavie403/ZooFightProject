@@ -8,7 +8,7 @@ public class DataParser : Singleton<DataParser>
     #region json
     public static T ReadJsonData<T>(byte[] buf)
     {
-        var strByte = Encoding.Default.GetString(buf);
+        var strByte = Encoding.UTF8.GetString(buf);
         //byte 배열을 string으로 변환
         return JsonUtility.FromJson<T>(strByte);
     }
