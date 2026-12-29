@@ -142,7 +142,15 @@ public class MenuUI : MonoBehaviour
             return;
         }
 
-        WorldManager.Inst.OnGameResult();
+        if (BackEndMatchManager.GetInstance().IsOfflineMode)
+        {
+            // 싱글 테스트 모드: 로그인하지 않아 돌아갈 메인 메뉴가 없다
+            WorldManager.Inst.OnGameResult();
+            return;
+        }
+
+        // 결과를 올리지 않고 게임 서버에서 나간 뒤 메인 메뉴로 돌아간다 (Result 상태 → OnGameResult + 메인 메뉴 씬 전환)
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
     }
 
     public void OnSettingsButtonClick()
