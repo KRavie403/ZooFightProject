@@ -133,6 +133,9 @@ public partial class MainMenuManager : MonoBehaviour
     /// </summary>
     public void ClickPlay()
     {
+        // 플레이 버튼에는 ReconnectInGameProcess도 연결되어 있다. 재접속할 때는 새 매칭을 신청하지 않는다
+        if (_isReconnect && !_isMatchmaking) return;
+
         if (_isMatchmaking)
         {
             StopMatchmaking();
@@ -455,10 +458,11 @@ public partial class MainMenuManager : MonoBehaviour
     {
         if (_isReconnect)
         {
+            _isReconnect = false;
+            // 응답을 기다리는 동안 다시 누르지 못하게 한다. 실패하면 MatchFailCallback이 다시 켠다
+            playBtn.GetComponent<Button>().interactable = false;
             MatchDoneCallback();
             BackEndMatchManager.GetInstance().ProcessReconnect();
-
-            _isReconnect = false;
         }
     }
 

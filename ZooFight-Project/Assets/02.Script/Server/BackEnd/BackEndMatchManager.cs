@@ -398,14 +398,15 @@ public partial class BackEndMatchManager : MonoBehaviour
                     if (args.ErrInfo.Reason.Equals("Reconnect Success"))
                     {
                         //재접속 성공
+                        isWaitingReconnect = false;
+                        isConnectInGameServer = true;
                         Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Reconnect);
                         Debug.Log("재접속 성공");
                     }
-                    else if (args.ErrInfo.Reason.Equals("Fail To Reconnect"))
+                    else if (isWaitingReconnect)
                     {
                         Debug.Log("재접속 실패");
-                        JoinMatchServer();
-                        isConnectInGameServer = false;
+                        ProcessReconnectFail();
                     }
                 }
                 return;
@@ -491,6 +492,8 @@ public partial class BackEndMatchManager : MonoBehaviour
                 JoinMatchServer();
             }
             isConnectInGameServer = false;
+            // 재접속 응답을 기다리는 중에 끊겼으면 재접속에 실패한 것이다
+            if (isWaitingReconnect) ProcessReconnectFail();
             ProcessDisconnectOnUpload();
         };
 
