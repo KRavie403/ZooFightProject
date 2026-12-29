@@ -33,6 +33,13 @@ public class LoadResultUI : MonoBehaviour
     public TMP_Text[] t1UserName;
     public TMP_Text[] t2UserName;
 
+    // 이름 줄에 플레이한 캐릭터 얼굴과 역할(지시자, 수행자)을 함께 보여 줄지
+    [SerializeField] private bool showPortrait = true;
+    [SerializeField] private bool showRole = true;
+
+    // 승패 그림(WIN, LOSE, DRAW)의 높이
+    const float titleHeight = 230.0f;
+
     private void Awake()
     {
         if (inst != null)
@@ -77,6 +84,10 @@ public class LoadResultUI : MonoBehaviour
  
         Logger.Log($"playerTeam:: playerTeam: {playerTeam}");
         Logger.Log($"playerTeam:: winningTeam: {winningTeam}");
+
+        // 그림마다 비율이 다르므로 칸에 맞춰 늘리지 않고 원래 비율로 그린다
+        text.preserveAspect = true;
+        text.rectTransform.sizeDelta = new Vector2(text.rectTransform.sizeDelta.x, titleHeight);
 
         // 승리
         if (winningTeam == playerTeam)
@@ -164,13 +175,13 @@ public class LoadResultUI : MonoBehaviour
         if (Gamemanager.Inst.VictoryTeam == Team.NotSetting)
         {
             // 무승부 화면은 t1이 블루팀, t2가 레드팀이다 (LoadResultImg)
-            SetUserNames(t1UserName, GetTeamSessions(matchGameResult.m_draws, Team.BlueTeam));
-            SetUserNames(t2UserName, GetTeamSessions(matchGameResult.m_draws, Team.RedTeam));
+            SetUserNames(t1UserName, t1Img, GetTeamSessions(matchGameResult.m_draws, Team.BlueTeam));
+            SetUserNames(t2UserName, t2Img, GetTeamSessions(matchGameResult.m_draws, Team.RedTeam));
         }
         else
         {
-            SetUserNames(t1UserName, matchGameResult.m_winners);
-            SetUserNames(t2UserName, matchGameResult.m_losers);
+            SetUserNames(t1UserName, t1Img, matchGameResult.m_winners);
+            SetUserNames(t2UserName, t2Img, matchGameResult.m_losers);
         }
     }
 
@@ -188,14 +199,142 @@ public class LoadResultUI : MonoBehaviour
     }
 
     // 팀 인원이 이름 칸보다 적으면 남는 칸은 비운다
-    private void SetUserNames(TMP_Text[] nameTexts, List<SessionId> sessions)
+    private void SetUserNames(TMP_Text[] nameTexts, Image[] rows, List<SessionId> sessions)
     {
         for (int i = 0; i < nameTexts.Length; i++)
         {
             bool hasUser = sessions != null && i < sessions.Count;
             nameTexts[i].text = hasUser ? BackEndMatchManager.GetInstance().GetNickNameBySessionId(sessions[i]) : "";
+            if (hasUser)
+            {
+                StyleRow(rows[i], nameTexts[i], sessions[i]);
+            }
+            else
+            {
+                Color color = rows[i].color;
+                color.a = emptyRowAlpha;
+                rows[i].color = color;
+            }
         }
     }
+
+    #region 이름 줄
+    static readonly Color myColor = new Color32(255, 208, 92, 255);
+    static readonly Color performerColor = new Color32(255, 255, 255, 40);
+    static readonly Color commanderColor = new Color32(255, 255, 255, 225);
+    static readonly Color commanderTextColor = new Color32(28, 34, 58, 255);
+    const float emptyRowAlpha = 0.35f;
+    const float portraitSize = 104.0f;
+    const string commanderBadgePath = "Commander/CommanderBadge";
+    const float commanderBadgeSize = 42.0f;
+    static readonly Vector2 commanderBadgePosition = new Vector2(113.0f, 19.0f);
+    const float nameLeft = 36.0f;
+    const float nameLeftWithPortrait = 148.0f;
+    const float nameWidth = 340.0f;
+
+    // 이름을 왼쪽에 맞추고 얼굴과 역할을 붙인다. 내 줄은 이름과 왼쪽 띠를 노란색으로 표시한다
+    void StyleRow(Image row, TMP_Text nameText, SessionId session)
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        bool isMe = session == match.GetMySessionId();
+        bool isCommander = match.IsCommander(session);
+
+        float left = showPortrait ? nameLeftWithPortrait : nameLeft;
+        nameText.alignment = TextAlignmentOptions.Left;
+        nameText.rectTransform.sizeDelta = new Vector2(nameWidth, nameText.rectTransform.sizeDelta.y);
+        nameText.rectTransform.anchoredPosition = new Vector2(left + nameWidth * nameText.rectTransform.pivot.x, 0.0f);
+
+        if (isMe)
+        {
+            nameText.color = myColor;
+            Image mark = CreateImage("MyMark", row.transform);
+            mark.color = myColor;
+            RectTransform rect = mark.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.up;
+            rect.pivot = new Vector2(0.0f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(8.0f, 0.0f);
+        }
+        // 지시자는 캐릭터 없이 플레이하지만, 매칭 전에 고른 캐릭터를 보여 주고 확성기를 붙여 구분한다
+        if (showPortrait)
+        {
+            AddPortrait(row.transform, nameText.text);
+            if (isCommander) AddCommanderBadge(row.transform);
+        }
+        // 역할을 나누지 않은 경기(싱글 테스트 등)에는 역할을 적지 않는다
+        if (showRole && match.HasCommander()) AddRole(row.transform, isCommander);
+    }
+
+    void AddPortrait(Transform row, string playerName)
+    {
+        Sprite portrait = GameSceneManager.GetInstance().GetPortrait(playerName);
+        if (portrait == null) return;
+        // 얼굴은 줄 바닥에 세우고, 줄 밖으로 나간 부분은 잘라 낸다
+        RectTransform window = new GameObject("PortraitWindow", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
+        window.SetParent(row, false);
+        Stretch(window);
+        Image image = CreateImage("Portrait", window);
+        image.sprite = portrait;
+        image.preserveAspect = true;
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+        rect.anchoredPosition = new Vector2(18.0f, -26.0f);
+        rect.sizeDelta = Vector2.one * portraitSize;
+    }
+
+    // 눈을 가리지 않게 입 높이에 확성기를 붙인다. 이름은 확성기 자리만큼 띄워 둔다(nameLeftWithPortrait)
+    void AddCommanderBadge(Transform row)
+    {
+        Sprite sprite = Resources.Load<Sprite>(commanderBadgePath);
+        if (sprite == null) return;
+        Image badge = CreateImage("CommanderBadge", row);
+        badge.sprite = sprite;
+        badge.preserveAspect = true;
+        RectTransform rect = badge.rectTransform;
+        rect.anchorMin = rect.anchorMax = Vector2.zero;
+        rect.pivot = Vector2.one * 0.5f;
+        rect.anchoredPosition = commanderBadgePosition;
+        rect.sizeDelta = Vector2.one * commanderBadgeSize;
+    }
+
+    void AddRole(Transform row, bool isCommander)
+    {
+        Image chip = CreateImage("Role", row);
+        UIShapes.SetRounded(chip, 10, isCommander ? commanderColor : performerColor);
+        RectTransform rect = chip.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1.0f, 0.5f);
+        rect.anchoredPosition = new Vector2(-24.0f, 0.0f);
+        rect.sizeDelta = new Vector2(112.0f, 42.0f);
+
+        // 이름 글자를 복제한다. 켜질 때 크기와 색을 되돌리는 StyledText는 뺀다
+        TMP_Text label = Instantiate(t1UserName[0], chip.transform);
+        if (label.TryGetComponent(out StyledText style)) DestroyImmediate(style);
+        Stretch(label.rectTransform);
+        label.text = isCommander ? "지시자" : "수행자";
+        label.fontSize = 26.0f;
+        label.color = isCommander ? commanderTextColor : Color.white;
+        label.alignment = TextAlignmentOptions.Center;
+    }
+
+    static Image CreateImage(string objectName, Transform parent)
+    {
+        GameObject obj = new GameObject(objectName, typeof(RectTransform));
+        obj.layer = parent.gameObject.layer;
+        obj.transform.SetParent(parent, false);
+        Image image = obj.AddComponent<Image>();
+        image.raycastTarget = false;
+        return image;
+    }
+
+    static void Stretch(RectTransform rect)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = Vector2.zero;
+    }
+    #endregion
 
     public void LoadEff()
     {

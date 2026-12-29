@@ -162,6 +162,21 @@ public class GameSceneManager : MonoBehaviour
     }
 
     /// <summary>
+    /// 결과 창에 넣을 플레이어의 초상화. 모르는 이름이면 null을 반환한다
+    /// </summary>
+    public Sprite GetPortrait(string playerName)
+    {
+        for (int i = 0; i < nameObjects.Length; i++)
+        {
+            if (nameObjects[i] == null || nameObjects[i].text != playerName) continue;
+            // 매칭 화면은 팀마다 바라보는 쪽이 다른 그림을 쓴다. 결과 창은 한쪽 그림으로 맞춘다
+            int index = System.Array.IndexOf(modelImages, characterImages[i].sprite);
+            return index < 0 ? characterImages[i].sprite : modelImages[index % (modelImages.Length / 2)];
+        }
+        return null;
+    }
+
+    /// <summary>
     /// 상태 창의 체력 바를 남은 체력 비율(0~1)만큼 채운다
     /// </summary>
     public void SetStatHp(int statIndex, float ratio)
