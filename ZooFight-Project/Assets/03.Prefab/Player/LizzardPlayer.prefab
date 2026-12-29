@@ -414,6 +414,10 @@ PrefabInstance:
       value: LizzardPlayer
       objectReference: {fileID: 0}
     - target: {fileID: 5361997570977507203, guid: 8467a90a015b92041a8a48c4140ccb67, type: 3}
+      propertyPath: headRadius
+      value: 0.27
+      objectReference: {fileID: 0}
+    - target: {fileID: 5361997570977507203, guid: 8467a90a015b92041a8a48c4140ccb67, type: 3}
       propertyPath: ItemPoint
       value: 
       objectReference: {fileID: 439746082856146594}

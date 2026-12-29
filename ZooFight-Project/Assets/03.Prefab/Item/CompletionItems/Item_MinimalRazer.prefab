@@ -202,6 +202,10 @@ MonoBehaviour:
   holdEuler: {x: 0, y: 0, z: 0}
   ItemEffect: 109
   aimForward: 1
+  carryEuler: {x: 0, y: 0, z: 0}
+  carryOffset: {x: 0.06, y: 0, z: 0}
+  bodyClearRadius: 0.085
+  bodyClearCenter: {x: 0, y: 0, z: 0}
   beam: {fileID: 4232908807588352315}
 --- !u!1001 &6194049659347309107
 PrefabInstance:

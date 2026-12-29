@@ -94,6 +94,11 @@ MonoBehaviour:
   InputCount: 0
   dir: {x: 0, y: 0, z: 0}
   ItemEffect: 0
+  aimForward: 0
+  carryEuler: {x: 0, y: 0, z: 0}
+  carryOffset: {x: 0.06, y: -0.1, z: 0.02}
+  bodyClearRadius: 0.1
+  bodyClearCenter: {x: 0, y: 0.09, z: 0}
   NonActiveObj: {fileID: 6738735083283184989}
   ActivedObj: {fileID: 1119810086636074631}
   myEffect: {fileID: 0}

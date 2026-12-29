@@ -57,9 +57,10 @@ public class Item_CurseScroll : Items
         if (curseEffect != null) curseEffect.SetActive(false);
     }
 
-    protected override void LateUpdate()
+    // 손에 든 위치가 정해진 뒤에 세운다
+    public override void UpdateHeldPose(Vector3 carryPoint, Quaternion bodyRotation, float carryWeight, bool isUpright)
     {
-        base.LateUpdate();
+        base.UpdateHeldPose(carryPoint, bodyRotation, carryWeight, isUpright);
         // 이펙트에 바닥 원이 있으므로 두루마리를 쥔 각도와 관계없이 똑바로 세운다
         if (curseEffect != null && curseEffect.activeSelf && myPlayer != null)
         {

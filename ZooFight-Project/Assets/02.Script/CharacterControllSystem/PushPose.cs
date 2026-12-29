@@ -175,6 +175,25 @@ public class PushPose
         PlaceHand(_right, bounds.center, halfWidth, bounds.max.y, facePoint, pushDir, weight, isRightHandFree);
     }
 
+    /// <summary>
+    /// 지금 상체가 캐릭터의 정면에서 돌아간 각도(도). 미는 자세일 때만 0이 아니다
+    /// </summary>
+    public float BodyAngle => _angle * Mathf.SmoothStep(0.0f, 1.0f, _weight);
+
+    /// <summary>
+    /// 아이템을 드는 오른손을 targetPoint로 옮긴다. point는 손과 함께 움직이는 자리(ItemPoint)다. Apply 다음에 부른다
+    /// </summary>
+    public void CarryRight(Transform point, Vector3 targetPoint, float weight)
+    {
+        if (!IsValid || weight <= 0.0f) return;
+        if (!_isApplied) SaveAnimated();
+
+        Vector3 wrist = _right.hand.position + (targetPoint - point.position) * weight;
+        Quaternion rotation = _right.hand.rotation;
+        Bend(_right, wrist, Vector3.down - _root.forward + _root.right);
+        _right.hand.rotation = rotation;
+    }
+
     // 잡은 캐릭터 쪽으로 상체를 돌리고 손을 뻗는다. 적용했으면 true
     private bool ApplyHold(Transform target, float radius, bool isRightHandFree)
     {

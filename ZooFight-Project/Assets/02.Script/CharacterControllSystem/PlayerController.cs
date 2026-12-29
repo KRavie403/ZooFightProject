@@ -76,6 +76,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public GrabPoint grabPoint;
     public Transform AttackPoint;
     public Transform ItemPoint;
+    // 머리(귀 포함)의 반지름 (캐릭터 크기 1 기준). 손에 든 아이템이 머리를 뚫지 않게 할 때 쓴다
+    [SerializeField] float headRadius = 0.21f;
+    public float HeadRadius => headRadius;
 
 
     // 이펙트 작용점
@@ -445,6 +448,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         // 애니메이션이 적용된 뒤 손 위치를 읽어야 하므로 LateUpdate에서 한다
         UpdatePushPose();
+        UpdateItemCarry();
         HoldDrinkItem();
 
     }
@@ -2176,6 +2180,34 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         pushPose.Apply(isUpperAction ? null : touchedBlock, isUpperAction, !isHoldingItem,
             isUpperAction || heldCharacter == null ? null : heldCharacter.transform,
             heldCharacter != null ? heldCharacter.GetBodyRadius() : 0.0f);
+    }
+
+    // 아이템을 든 손의 자리 (캐릭터 기준, 크기 1). 흔드는 손을 그대로 따라가면 아이템이 몸을 뚫으므로 몸 옆에 고정한다
+    static readonly Vector3 carryPoint = new Vector3(0.2f, 0.24f, 0.04f);
+    const float carryBlendTime = 0.12f;
+    float carryWeight = 0.0f;
+
+    /// <summary>
+    /// 손에 든 아이템을 몸 옆에 들게 한다. 던지기, 쏘기 같은 상체 모션과 쓰러짐, 승패 모션에서는 애니메이션의 손을 따라간다
+    /// </summary>
+    void UpdateItemCarry()
+    {
+        bool isHolding = curItems != null && curItems.gameObject.activeInHierarchy && ItemPoint != null && curItems.transform.parent == ItemPoint;
+        if (!isHolding || pushPose == null)
+        {
+            carryWeight = 0.0f;
+            return;
+        }
+        bool isUpright = !IsDownOrRecovering && !isResultMotion;
+        bool isCarrying = isUpright && upperAction == null;
+        carryWeight = Mathf.MoveTowards(carryWeight, isCarrying ? 1.0f : 0.0f, Time.deltaTime / carryBlendTime);
+        // 마시는 동안의 병 위치는 HoldDrinkItem이 정한다
+        if (isDrinking) return;
+
+        Quaternion bodyRotation = Quaternion.AngleAxis(pushPose.BodyAngle, Vector3.up) * transform.rotation;
+        Vector3 point = transform.position + bodyRotation * (carryPoint * transform.lossyScale.y);
+        pushPose.CarryRight(ItemPoint, point, carryWeight);
+        curItems.UpdateHeldPose(point, bodyRotation, carryWeight, isUpright);
     }
 
     void UpdateUpperBodyLayer()

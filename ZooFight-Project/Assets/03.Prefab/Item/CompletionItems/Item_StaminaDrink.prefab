@@ -27,7 +27,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
+  m_LocalScale: {x: 0.4, y: 0.4, z: 0.4}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7948796343305386934}
@@ -65,6 +65,10 @@ MonoBehaviour:
   holdEuler: {x: 353.05, y: 323.55, z: 159.11}
   ItemEffect: 101
   aimForward: 0
+  carryEuler: {x: 0, y: 0, z: 0}
+  carryOffset: {x: 0.05, y: -0.15, z: 0}
+  bodyClearRadius: 0
+  bodyClearCenter: {x: 0, y: 0, z: 0}
 --- !u!1001 &6029980860118670062
 PrefabInstance:
   m_ObjectHideFlags: 0

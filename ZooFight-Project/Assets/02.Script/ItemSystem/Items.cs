@@ -180,10 +180,67 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     // 총처럼 앞을 겨누는 아이템인지. 손에 들고 있는 동안 손목 각도와 관계없이 캐릭터의 정면을 향한다
     [SerializeField] bool aimForward = false;
 
-    protected virtual void LateUpdate()
+    // 들고 다니는 자세 (캐릭터 기준 각도, 손에서 아이템 원점까지의 위치). 걷거나 뛰어도 몸 옆에 그대로 든다
+    [SerializeField] Vector3 carryEuler = Vector3.zero;
+    [SerializeField] Vector3 carryOffset = Vector3.zero;
+    // 몸을 뚫지 않게 밀어낼 때 쓰는 아이템의 크기: 공으로 본 반지름(월드)과 그 중심(아이템 기준). 0이면 밀어내지 않는다
+    [SerializeField] float bodyClearRadius = 0.0f;
+    [SerializeField] Vector3 bodyClearCenter = Vector3.zero;
+
+    // 캐릭터 몸의 높이별(0.05 간격) 반지름. 캐릭터 크기 1 기준이고, 걷고 뛰는 세 캐릭터를 잰 값이다
+    // 머리(headStart부터)는 캐릭터마다 크기가 달라 PlayerController.HeadRadius에 곱하는 비율로 적는다
+    const float bodyStep = 0.05f;
+    // 던지기, 시전 같은 동작 중에는 머리와 팔이 크게 움직이므로 이만큼 더 떼어 놓는다
+    protected const float actionClearMargin = 0.05f;
+    const int headStart = 8;
+    static readonly float[] bodyRadii =
     {
-        if (!aimForward || myPlayer == null || transform.parent != myPlayer.ItemPoint) return;
-        transform.rotation = myPlayer.transform.rotation;
+        0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 0.13f, 0.12f, 0.12f, 0.86f, 1.0f, 1.0f, 0.97f, 0.9f, 0.85f, 0.82f, 0.65f
+    };
+
+    /// <summary>
+    /// 손에 든 위치와 각도를 정한다. 애니메이션이 적용된 뒤 PlayerController.LateUpdate가 부른다
+    /// </summary>
+    /// <param name="carryPoint">들고 다니는 자세의 손 위치(월드)</param>
+    /// <param name="bodyRotation">상체가 향하는 방향</param>
+    /// <param name="carryWeight">들고 다니는 자세의 비율. 던지거나 쏘는 모션에서는 0이 되어 손을 그대로 따라간다</param>
+    /// <param name="isUpright">서 있는지. 쓰러져 있으면 몸에서 밀어내지 않는다</param>
+    public virtual void UpdateHeldPose(Vector3 carryPoint, Quaternion bodyRotation, float carryWeight, bool isUpright)
+    {
+        if (myPlayer == null || myPlayer.ItemPoint == null || transform.parent != myPlayer.ItemPoint) return;
+
+        Transform hand = myPlayer.ItemPoint;
+        Vector3 position = hand.TransformPoint(holdPosition);
+        Quaternion rotation = aimForward ? myPlayer.transform.rotation : hand.rotation * Quaternion.Euler(holdEuler);
+        if (carryWeight > 0.0f)
+        {
+            float scale = myPlayer.transform.lossyScale.y;
+            position = Vector3.Lerp(position, carryPoint + bodyRotation * (carryOffset * scale), carryWeight);
+            rotation = Quaternion.Slerp(rotation, bodyRotation * Quaternion.Euler(carryEuler), carryWeight);
+        }
+        transform.SetPositionAndRotation(position, rotation);
+        if (isUpright) PushOutOfBody(bodyRotation, actionClearMargin * (1.0f - carryWeight));
+    }
+
+    // 아이템이 몸과 겹치면 겹친 만큼 캐릭터의 오른쪽으로 옮긴다
+    protected void PushOutOfBody(Quaternion bodyRotation, float margin)
+    {
+        if (bodyClearRadius <= 0.0f) return;
+
+        float scale = myPlayer.transform.lossyScale.y;
+        Vector3 center = Quaternion.Inverse(bodyRotation) * (transform.TransformPoint(bodyClearCenter) - myPlayer.transform.position) / scale;
+        float radius = bodyClearRadius * myPlayer.SizeRate / scale + margin;
+        float need = center.x;
+        for (int i = 0; i < bodyRadii.Length; i++)
+        {
+            float height = (i + 0.5f) * bodyStep - center.y;
+            if (Mathf.Abs(height) >= radius) continue;
+            float body = i < headStart ? bodyRadii[i] : bodyRadii[i] * myPlayer.HeadRadius;
+            float reach = body + Mathf.Sqrt(radius * radius - height * height);
+            if (Mathf.Abs(center.z) >= reach) continue;
+            need = Mathf.Max(need, Mathf.Sqrt(reach * reach - center.z * center.z));
+        }
+        transform.position += bodyRotation * Vector3.right * ((need - center.x) * scale);
     }
 
     // 사용자 전달
