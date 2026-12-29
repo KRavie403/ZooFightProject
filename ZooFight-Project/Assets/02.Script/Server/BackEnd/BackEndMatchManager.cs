@@ -491,6 +491,7 @@ public partial class BackEndMatchManager : MonoBehaviour
                 JoinMatchServer();
             }
             isConnectInGameServer = false;
+            ProcessDisconnectOnUpload();
         };
 
         Backend.Match.OnSessionOnline += (args) =>

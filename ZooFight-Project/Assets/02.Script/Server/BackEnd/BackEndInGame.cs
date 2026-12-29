@@ -125,25 +125,43 @@ public partial class BackEndMatchManager : MonoBehaviour
     // 인게임 서버 접속 종료
     public void LeaveInGameRoom()
     {
+        bool wasConnected = isConnectInGameServer;
         isConnectInGameServer = false;
         isEndedByServer = false;
+        isUploadingResult = false;
         if (IsOfflineMode)
         {
             // 싱글 테스트 모드: 접속한 인게임 서버가 없다
             Logger.Log("싱글 테스트 모드: LeaveGameServer 생략");
             return;
         }
+        // 이미 연결이 끊겼으면 나갈 서버가 없다
+        if (!wasConnected) return;
         Backend.Match.LeaveGameServer();
     }
 
     // 게임이 끝나기 전에 서버가 먼저 매치를 끝냈는지 (콘솔의 매치 제한 시간이 게임 시간보다 짧을 때)
     private bool isEndedByServer = false;
 
+    // 결과를 올리고 서버의 응답(OnMatchResult)을 기다리는 중인지
+    private bool isUploadingResult = false;
+
+    // 결과 응답을 기다리는 중에 연결이 끊기면 응답이 오지 않으므로, 결과 화면에 갇히지 않게 메인 메뉴로 나간다
+    private void ProcessDisconnectOnUpload()
+    {
+        if (!isUploadingResult) return;
+        isUploadingResult = false;
+
+        Debug.LogWarning("결과 응답을 받기 전에 인게임 서버 연결이 끊겨 메인 메뉴로 나갑니다.");
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+    }
+
     // 서버의 매치 종료 응답(OnMatchResult) 처리
     private void ProcessMatchResult()
     {
         // 결과 화면을 보는 동안 응답이 또 오면 무시한다. 나가기 버튼을 누를 때 나간다
         if (isEndedByServer) return;
+        isUploadingResult = false;
 
         if (Gamemanager.GetInstance().GetGameState() == Gamemanager.GameState.InGame)
         {
@@ -172,6 +190,14 @@ public partial class BackEndMatchManager : MonoBehaviour
             Logger.LogWarning("싱글 테스트 모드: 서버 결과 업로드(MatchEnd)를 하지 않습니다.");
             return;
         }
+        if (!isConnectInGameServer)
+        {
+            // 결과 화면을 보는 동안 연결이 끊겼으면 결과를 올릴 수 없으므로 바로 나간다
+            Debug.LogWarning("인게임 서버 연결이 끊겨 결과를 올리지 못하고 메인 메뉴로 나갑니다.");
+            Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+            return;
+        }
+        isUploadingResult = true;
         Backend.Match.MatchEnd(matchGameResult);
 
         // 바로 씬 전환하지 말고, 서버에서 게임 종료 반영됐는지 확인
@@ -219,7 +245,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             // 샌드박스 모드면 ai 정보 송신
             foreach (var tmp in gameRecords)
             {
-                if ((int)tmp.Key > (int)SessionId.Reserve)
+                if (tmp.Key > SessionId.Reserve)
                 {
                     continue;
                 }
@@ -283,7 +309,8 @@ public partial class BackEndMatchManager : MonoBehaviour
     public bool IsAISession(SessionId session)
     {
         // 싱글 테스트의 내 세션(None)도 Reserve보다 작으므로 뺀다
-        return (int)session < (int)SessionId.Reserve && !(IsOfflineMode && IsMySessionId(session));
+        // SessionId는 uint다. int로 바꾸면 2^31 이상인 사람의 번호가 음수가 되어 AI로 잘못 판정된다
+        return session < SessionId.Reserve && !(IsOfflineMode && IsMySessionId(session));
     }
 
     /// <summary>
@@ -489,7 +516,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             str += "승자 : ";
             foreach (var tmp in matchGameResult.m_winners)
             {
-                if ((int)tmp < (int)SessionId.Reserve)
+                if (tmp < SessionId.Reserve)
                 {
                     aiSession.Add(tmp);
                 }
@@ -508,7 +535,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             str += "패자 : ";
             foreach (var tmp in matchGameResult.m_losers)
             {
-                if ((int)tmp < (int)SessionId.Reserve)
+                if (tmp < SessionId.Reserve)
                 {
                     aiSession.Add(tmp);
                 }
@@ -605,6 +632,8 @@ public partial class BackEndMatchManager : MonoBehaviour
             EnqueueOfflineRelay(byteArray);
             return;
         }
+        // 연결이 끊긴 뒤에 보내면 SDK가 매번 "Not connected" 예외를 낸다
+        if (!isConnectInGameServer) return;
         Backend.Match.SendDataToInGameRoom(byteArray);
     }
 
