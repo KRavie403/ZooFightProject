@@ -19,8 +19,12 @@ public class BlindOverlayUI : MonoBehaviour
     // 화면을 나눈 칸마다 하나씩 두어 한쪽에 몰리지 않게 한다
     const int columns = 5;
     const int rows = 3;
-    const float minSize = 0.36f;            // 화면 너비에 대한 얼룩의 크기
-    const float maxSize = 0.52f;
+    const float minSize = 0.14f;            // 화면 너비에 대한 얼룩의 크기
+    const float maxSize = 0.32f;
+    // 작은 얼룩 뒤에 깔리는 큰 얼룩. 화면을 가로로 나눠 하나씩 둔다
+    const int bigCount = 3;
+    const float minBigSize = 0.52f;
+    const float maxBigSize = 0.72f;
     const float dimRate = 0.7f;             // 얼룩 뒤 화면을 어둡게 하는 정도
     const float popSpread = 0.3f;           // 얼룩이 차례로 튀는 시간
     const float popTime = 0.12f;
@@ -106,7 +110,7 @@ public class BlindOverlayUI : MonoBehaviour
         sprites = new Sprite[splatKinds];
         for (int i = 0; i < splatKinds; i++) sprites[i] = Resources.Load<Sprite>(splatPath + (i + 1));
 
-        splats = new Splat[columns * rows];
+        splats = new Splat[bigCount + columns * rows];
         for (int i = 0; i < splats.Length; i++)
         {
             GameObject obj = new GameObject("InkSplat", typeof(RectTransform));
@@ -125,21 +129,30 @@ public class BlindOverlayUI : MonoBehaviour
         for (int i = 0; i < splats.Length; i++)
         {
             // 이웃한 칸끼리 같은 모양이 되지 않게 돌아가며 쓴다. 흘러내리는 모양은 맨 아랫줄에 두지 않는다
-            int row = i / columns;
-            int kind = (firstKind + i + row) % splatKinds;
-            if (kind == dripKind && row == 0) kind = 0;
+            bool isBig = i < bigCount;
+            int cell = isBig ? i : i - bigCount;
+            int row = isBig ? 0 : cell / columns;
+            int kind = (firstKind + cell + row) % splatKinds;
+            if (kind == dripKind && !isBig && row == 0) kind = 0;
 
             Splat splat = splats[i];
             splat.image.sprite = sprites[kind];
             splat.image.enabled = sprites[kind] != null;
-            splat.delay = Random.Range(0.0f, popSpread);
+            // 겹친 얼룩끼리 구분되게 밝기를 조금씩 다르게 한다
+            float shade = isBig ? Random.Range(0.5f, 0.6f) : Random.Range(0.75f, 1.0f);
+            splat.image.color = new Color(shade, shade, shade, 1.0f);
+            splat.delay = isBig ? Random.Range(0.0f, popSpread * 0.3f) : Random.Range(0.0f, popSpread);
             splat.slideSpeed = screen.y * (kind == dripKind ? Random.Range(0.02f, 0.035f) : Random.Range(0.0f, 0.008f));
 
             RectTransform rect = splat.image.rectTransform;
-            float x = (i % columns + 0.5f + Random.Range(-0.35f, 0.35f)) / columns - 0.5f;
-            float y = (row + 0.5f + Random.Range(-0.3f, 0.3f)) / rows - 0.5f;
+            float x = isBig
+                ? (cell + 0.5f + Random.Range(-0.2f, 0.2f)) / bigCount - 0.5f
+                : (cell % columns + 0.5f + Random.Range(-0.35f, 0.35f)) / columns - 0.5f;
+            float y = isBig
+                ? Random.Range(-0.25f, 0.25f)
+                : (row + 0.5f + Random.Range(-0.3f, 0.3f)) / rows - 0.5f;
             rect.anchoredPosition = new Vector2(x * screen.x, y * screen.y);
-            rect.sizeDelta = Vector2.one * (screen.x * Random.Range(minSize, maxSize));
+            rect.sizeDelta = Vector2.one * (screen.x * (isBig ? Random.Range(minBigSize, maxBigSize) : Random.Range(minSize, maxSize)));
             rect.localRotation = Quaternion.Euler(0.0f, 0.0f, kind == dripKind ? Random.Range(-10.0f, 10.0f) : Random.Range(0.0f, 360.0f));
         }
     }

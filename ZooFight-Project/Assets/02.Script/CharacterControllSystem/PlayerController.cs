@@ -306,7 +306,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             {
                 // 다른 플레이어의 캐릭터는 효과 없이 맞는 모습만 보여 준다
                 if (item.myCode == ItemCode.Bomb || item.myCode == ItemCode.ToyHammer || item.myCode == ItemCode.WhippingMachine) PlayHit();
-                if (item.myCode == ItemCode.InkBomb) PlayLightHit();
+                if (item.myCode == ItemCode.InkBomb)
+                {
+                    PlayLightHit();
+                    CharacterInk.Play(gameObject, item.Value2);
+                }
                 if (item.myCode == ItemCode.MinimalRazer) GetShrink(item.Value1);
                 if (item.myCode == ItemCode.ToyHammer) StartCoroutine(ShowRemoteStun(item.Value2));
                 if (item.myCode == ItemCode.BananaTrap && !IsHitMotionBlocked) StartCoroutine(ShowRemoteSlip(item.Value3 / item.Value1));
@@ -341,6 +345,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
                 case ItemCode.InkBomb:
                     GetCrowdControl(StatusCode.Blind, component.GetComponent<Item_InkBomb>().Value2, component.GetComponent<Item_InkBomb>().Value1);
                     PlayLightHit();
+                    CharacterInk.Play(gameObject, item.Value2);
                     break;
                 case ItemCode.WhippingMachine:
                     PushedOut(component.transform.position, component.GetComponent<Item_WhippingMachine>().PushDistance, item.Value1);

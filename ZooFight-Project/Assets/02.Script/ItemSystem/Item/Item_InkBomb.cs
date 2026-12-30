@@ -27,6 +27,9 @@ public class Item_InkBomb : Items , IHitScanner
 
     public HitScanner HitScanner;
 
+    // 바닥 얼룩이 다 사라질 때까지 이펙트를 풀에 돌려주지 않는다
+    const float floorInkTime = 3.6f;
+
     bool isGroundCrash = false;
 
     bool isItemActive = false;
@@ -90,7 +93,7 @@ public class Item_InkBomb : Items , IHitScanner
 
     /// <summary>
     /// 사용하면 폭탄처럼 아치 경로(사거리 Value5, 속도 Value4)로 날아가고,
-    /// 착지해 조금 구른 자리에서 반경 Value3 안의 적 한 명에게 Hit을 호출한 뒤 반납된다.
+    /// 바닥에 닿자마자 그 자리에서 반경 Value3 안의 적 한 명에게 Hit을 호출한 뒤 반납된다.
     /// 맞은 쪽 처리(Value2초 동안 시야 가림)는 PlayerController.Hit에서 하며, 맞은 사람의 클라이언트에서만 적용된다(A안).
     /// </summary>
     protected override IEnumerator ItemActions()
@@ -117,11 +120,12 @@ public class Item_InkBomb : Items , IHitScanner
             yield return null;
         }
 
+        // 바닥에 닿은 모습을 한 프레임 보이고 구르지 않고 바로 터진다
         SnapToGround();
-        yield return RollOnGround();
+        yield return null;
+        MoveOriginToGround();
 
-        // 구르다 멈춘 자리에서 한 번 터진다
-        EffectManager.Inst.PlayOnce(EffectCode.E_InkBomb, transform.position);
+        EffectManager.Inst.PlayOnce(EffectCode.E_InkBomb, transform.position, floorInkTime);
         ScanHitTarget(Value3);
         if (isHit && myTarget != null && myTarget.Length > 0 && myTarget[0] != null)
         {
@@ -144,7 +148,6 @@ public class Item_InkBomb : Items , IHitScanner
 
 
     protected override float ThrowRange => Value3;
-    protected override bool IsRolling => true;
     protected override bool IsExplodingAtWall => true;
 
     // 던지는 아이템은 같은 던지기 모션을 쓴다

@@ -761,6 +761,16 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         transform.position = start + forward * distance + Vector3.down * radius;
     }
 
+    /// <summary>
+    /// 구르지 않고 닿은 자리에서 바로 터지는 폭탄의 원점을 공이 닿은 바닥에 맞춘다. SnapToGround 다음에 부른다
+    /// </summary>
+    protected void MoveOriginToGround()
+    {
+        if (isThrowBlocked || bodyClearRadius <= 0.0f) return;
+
+        transform.position = transform.TransformPoint(bodyClearCenter) + Vector3.down * BodyRadius;
+    }
+
 
 
 }
