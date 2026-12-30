@@ -3381,7 +3381,19 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     // 소인화: 크기와 이동 속도가 shrinkRate배가 된다 (기획서: 크기/이속/힘/시야 x 0.5). 카메라도 캐릭터를 따라 작아진다
     const float shrinkRate = 0.5f;
-    const float shrinkBlendTime = 0.2f;
+    // 한 번에 확 줄지 않고 몇 번에 나눠, 단계마다 몸이 젤리처럼 울리며 작아진다
+    const int shrinkSteps = 3;
+    const float shrinkStepTime = 0.12f;     // 한 단계가 줄어드는 시간
+    const float shrinkStepHold = 0.16f;     // 다음 단계 전까지 울리는 시간
+    static readonly float[] shrinkWobbles = { 0.24f, 0.21f, 0.18f };    // 단계별 울림의 세기
+    const float growWobble = -0.2f;         // 돌아올 때는 위로 먼저 늘어난다
+    const float wobbleFrequency = 7.0f;     // 1초에 울리는 횟수
+    const float wobbleDamping = 7.0f;       // 클수록 빨리 잦아든다
+    const float wobbleSideRate = 0.65f;     // 세로로 눌릴 때 가로로 퍼지는 비율
+    const float wobbleTime = 0.6f;          // 이만큼 지나면 거의 멈춰 있어 끝낸다
+    const float growTime = 0.2f;            // 원래 크기로 돌아오는 시간
+    const string shrinkHitPath = "EffectPrefabs/ShrinkHit";         // 줄어들 때마다 터지는 이펙트
+    const string shrinkStatusPath = "EffectPrefabs/ShrinkStatus";   // 작아진 동안 발밑에 있는 이펙트
     float shrinkEndTime = 0.0f;
     Coroutine shrinkRoutine = null;
     Vector3 normalScale = Vector3.one;
@@ -3408,17 +3420,90 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     IEnumerator Shrink()
     {
+        ParticleSystem status = PlayShrinkEffect(shrinkStatusPath, transform.position, transform);
         float rate = 1.0f;
+        // 돌아오는 도중에 또 맞으면 그 크기에서 다시 작아진다
         while (IsShrunk || rate < 1.0f)
         {
-            bool wasFull = rate <= shrinkRate;
-            rate = Mathf.MoveTowards(rate, IsShrunk ? shrinkRate : 1.0f, Time.deltaTime * (1.0f - shrinkRate) / shrinkBlendTime);
-            if (wasFull && !IsShrunk) AudioManager.Inst.PlayItemSound("Scroll_Grow", transform.position);
-            transform.localScale = normalScale * rate;
-            yield return null;
+            float startRate = rate;
+            for (int step = 1; step <= shrinkSteps && IsShrunk; step++)
+            {
+                float from = rate;
+                float to = Mathf.Lerp(startRate, shrinkRate, (float)step / shrinkSteps);
+                ParticleSystem hit = PlayShrinkEffect(shrinkHitPath, transform.position + Vector3.up * 0.5f * normalScale.y * from, null);
+                if (hit != null) hit.transform.localScale = normalScale * from;
+                WobbleModel(shrinkWobbles[step - 1]);
+                for (float t = 0.0f; t < shrinkStepTime; t += Time.deltaTime)
+                {
+                    rate = Mathf.Lerp(from, to, Mathf.SmoothStep(0.0f, 1.0f, t / shrinkStepTime));
+                    transform.localScale = normalScale * rate;
+                    yield return null;
+                }
+                rate = to;
+                transform.localScale = normalScale * rate;
+                if (step < shrinkSteps) yield return new WaitForSeconds(shrinkStepHold);
+            }
+            while (IsShrunk) yield return null;
+
+            AudioManager.Inst.PlayItemSound("Scroll_Grow", transform.position);
+            WobbleModel(growWobble);
+            while (rate < 1.0f && !IsShrunk)
+            {
+                rate = Mathf.MoveTowards(rate, 1.0f, Time.deltaTime * (1.0f - shrinkRate) / growTime);
+                transform.localScale = normalScale * rate;
+                yield return null;
+            }
         }
         transform.localScale = normalScale;
         shrinkRoutine = null;
+        // 남은 파티클이 사라지면 프리팹 설정(Stop Action)으로 스스로 없어진다
+        if (status != null) status.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+    }
+
+    // 울림을 시작한 시각(x)과 세기(y). 울리는 중에 또 시작하면 겹쳐서 이어진다
+    readonly List<Vector2> wobbles = new List<Vector2>();
+
+    /// <summary>
+    /// 모델을 눌렀다 튕기듯 울린다. power가 양수면 납작해지는 쪽, 음수면 위로 늘어나는 쪽부터 움직인다.
+    /// 카메라와 충돌체가 흔들리지 않도록 모델(발밑이 원점)의 크기만 바꾼다
+    /// </summary>
+    void WobbleModel(float power)
+    {
+        if (myAnim == null) return;
+        wobbles.Add(new Vector2(Time.time, power));
+        if (wobbles.Count == 1) StartCoroutine(Wobble(myAnim.transform));
+    }
+
+    IEnumerator Wobble(Transform model)
+    {
+        Vector3 scale = model.localScale;
+        while (true)
+        {
+            wobbles.RemoveAll(w => Time.time - w.x >= wobbleTime);
+            if (wobbles.Count == 0) break;
+
+            float press = 0.0f;
+            foreach (Vector2 wobble in wobbles)
+            {
+                float t = Time.time - wobble.x;
+                press += wobble.y * Mathf.Exp(-wobbleDamping * t) * Mathf.Sin(2.0f * Mathf.PI * wobbleFrequency * t);
+            }
+            float side = 1.0f + press * wobbleSideRate;
+            model.localScale = Vector3.Scale(scale, new Vector3(side, 1.0f - press, side));
+            yield return null;
+        }
+        model.localScale = scale;
+    }
+
+    ParticleSystem PlayShrinkEffect(string path, Vector3 position, Transform parent)
+    {
+        GameObject prefab = Resources.Load<GameObject>(path);
+        if (prefab == null)
+        {
+            Debug.LogError($"소인화 이펙트를 찾을 수 없습니다: Resources/{path}");
+            return null;
+        }
+        return Instantiate(prefab, position, Quaternion.identity, parent).GetComponent<ParticleSystem>();
     }
 
     // 해머 공격시 발동
