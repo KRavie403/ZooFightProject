@@ -398,14 +398,15 @@ public partial class BackEndMatchManager : MonoBehaviour
                     if (args.ErrInfo.Reason.Equals("Reconnect Success"))
                     {
                         //재접속 성공
+                        isWaitingReconnect = false;
+                        isConnectInGameServer = true;
                         Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Reconnect);
                         Debug.Log("재접속 성공");
                     }
-                    else if (args.ErrInfo.Reason.Equals("Fail To Reconnect"))
+                    else if (isWaitingReconnect)
                     {
                         Debug.Log("재접속 실패");
-                        JoinMatchServer();
-                        isConnectInGameServer = false;
+                        ProcessReconnectFail();
                     }
                 }
                 return;
@@ -456,7 +457,7 @@ public partial class BackEndMatchManager : MonoBehaviour
 
             if (args.ErrInfo == BackEnd.Tcp.ErrorCode.Success || args.Reason == target)
             {         
-                Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+                ProcessMatchResult();
             }
             else if (args.ErrInfo == BackEnd.Tcp.ErrorCode.Match_InGame_Timeout)
             {
@@ -467,7 +468,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             {
                 Debug.Log("게임 결과 업로드 실패 : " + args.ErrInfo);
                 // 업로드에 실패해도 결과 화면에 멈추지 않도록 메인 메뉴로 복귀
-                Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+                ProcessMatchResult();
             }
             // 세션리스트 초기화
             sessionIdList = null;
@@ -491,6 +492,10 @@ public partial class BackEndMatchManager : MonoBehaviour
                 JoinMatchServer();
             }
             isConnectInGameServer = false;
+            // 재접속 응답을 기다리는 중에 끊겼으면 재접속에 실패한 것이다
+            if (isWaitingReconnect) ProcessReconnectFail();
+            ProcessDisconnectOnUpload();
+            ProcessDisconnectInGame();
         };
 
         Backend.Match.OnSessionOnline += (args) =>
@@ -663,8 +668,49 @@ public partial class BackEndMatchManager : MonoBehaviour
         });
     }
 
+    // 진행 중인 경기를 확인하지 못했을 때 다시 물을 때까지의 시간(초)
+    private const float ACTIVE_GAME_RETRY_INTERVAL = 5.0f;
+    private Coroutine activeGameRetryRoutine = null;
+
+    public void RetryMatchGameActivate()
+    {
+        if (activeGameRetryRoutine != null) StopCoroutine(activeGameRetryRoutine);
+        activeGameRetryRoutine = StartCoroutine(MatchGameActivateRetry());
+    }
+
+    // 메인 메뉴에 있는 동안만 다시 묻는다. 매칭 중에는 새 경기 정보를 덮어쓰지 않게 끝날 때까지 기다린다
+    private IEnumerator MatchGameActivateRetry()
+    {
+        do
+        {
+            yield return new WaitForSecondsRealtime(ACTIVE_GAME_RETRY_INTERVAL);
+            if (!Gamemanager.GetInstance().IsLobbyScene())
+            {
+                activeGameRetryRoutine = null;
+                yield break;
+            }
+        } while (IsMatchmakingInMenu());
+
+        activeGameRetryRoutine = null;
+        IsMatchGameActivate();
+    }
+
+    private bool IsMatchmakingInMenu()
+    {
+        if (!Gamemanager.GetInstance().IsLobbyScene()) return false;
+        MainMenuManager mainMenu = MainMenuManager.GetInstance();
+        return mainMenu != null && mainMenu.IsMatchmaking;
+    }
+
     public void IsMatchGameActivate()
     {
+        // 메뉴에 새로 들어오면 이전 재시도는 멈춘다
+        if (activeGameRetryRoutine != null)
+        {
+            StopCoroutine(activeGameRetryRoutine);
+            activeGameRetryRoutine = null;
+        }
+
         roomInfo = null;
         isReconnectEnable = false;
 
@@ -673,6 +719,17 @@ public partial class BackEndMatchManager : MonoBehaviour
         // 재접속
         SendQueue.Enqueue(Backend.Match.IsGameRoomActivate, isGameProgress =>
         {
+            // 인터넷이 끊겼거나 서버 오류면 경기가 없다는 뜻이 아니므로 잠시 뒤 다시 묻는다.
+            // 응답을 기다리는 동안 매칭을 시작했으면 경기 정보를 바꾸지 않고 매칭이 끝난 뒤 다시 묻는다
+            bool isTemporaryFail = !isGameProgress.IsSuccess()
+                && (isGameProgress.IsClientRequestFailError() || isGameProgress.IsServerError());
+            if (isTemporaryFail || (isGameProgress.IsSuccess() && !isFirstEnter && IsMatchmakingInMenu()))
+            {
+                Debug.LogWarning(string.Format("진행중인 게임을 확인하지 못해 다시 확인합니다. {0}", isGameProgress.GetStatusCode()));
+                RetryMatchGameActivate();
+                return;
+            }
+
             if (isGameProgress.IsSuccess())
             {
                 if (!isFirstEnter)

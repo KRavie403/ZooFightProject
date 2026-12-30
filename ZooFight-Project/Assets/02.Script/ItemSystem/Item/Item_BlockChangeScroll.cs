@@ -116,9 +116,11 @@ public class Item_BlockChangeScroll : Items
         myPlayer.ItemUseEnd();
 
         // 블럭교환 실행
+        // 두루마리는 주문 모션이 끝나면 손에서 사라지고, 이펙트가 끝날 때까지 아이템 칸은 그대로 차지한다
         while (duringTime < Value2)
         {
             duringTime += Time.deltaTime;
+            HideModelAfterMotion();
 
 
             if (isItemUse)

@@ -109,6 +109,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Value5 = Values[4];
         
         myPlayer = player;
+        SetModelVisible(true);
         foreach(var value in Values)
         {
             Debug.Log(value);
@@ -125,6 +126,49 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Debug.Log($"{gameObject.name} Initate");
     }
 
+
+    // 숨긴 렌더러만 기억해 두었다가 되돌린다 (프리팹에서 원래 꺼 둔 것은 건드리지 않는다)
+    // 아이템에는 매개변수 없는 생성자가 없어 필드 초기값이 적용되지 않으므로, 숨길 때 만든다
+    List<Renderer> hiddenRenderers;
+
+    /// <summary>
+    /// 오브젝트와 효과는 그대로 두고 모델만 숨기거나 다시 보이게 한다 (다 마신 음료). 다시 지급될 때 보이게 되돌린다
+    /// </summary>
+    public void SetModelVisible(bool isVisible)
+    {
+        if (isVisible)
+        {
+            if (hiddenRenderers == null) return;
+            foreach (Renderer hidden in hiddenRenderers)
+            {
+                if (hidden != null) hidden.enabled = true;
+            }
+            hiddenRenderers.Clear();
+            return;
+        }
+
+        if (hiddenRenderers == null) hiddenRenderers = new List<Renderer>();
+
+        foreach (Renderer model in GetComponentsInChildren<Renderer>())
+        {
+            // 아이템에 붙어 있는 효과(저주 두루마리)는 남긴다
+            if (!model.enabled || model is ParticleSystemRenderer) continue;
+            model.enabled = false;
+            hiddenRenderers.Add(model);
+        }
+    }
+
+    // 다 써서 모델을 숨긴 아이템인지. 손이 빈 것처럼 보이므로 드는 자세를 하지 않는다
+    public bool IsModelHidden => hiddenRenderers != null && hiddenRenderers.Count > 0;
+
+    /// <summary>
+    /// 사용 모션이 끝나면 손에서 모델을 숨긴다 (두루마리). 효과가 남아 있는 동안 매 프레임 부른다
+    /// </summary>
+    protected void HideModelAfterMotion()
+    {
+        if (IsModelHidden || myPlayer == null || myPlayer.IsUpperMotionPlaying) return;
+        SetModelVisible(false);
+    }
 
     // 프리팹의 원래 크기(월드). 소인화된 캐릭터의 손에서 반납되면 줄어든 크기가 풀에 남으므로, 손에 들 때마다 다시 맞춘다
     Vector3 normalScale = Vector3.zero;
@@ -149,10 +193,81 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     // 총처럼 앞을 겨누는 아이템인지. 손에 들고 있는 동안 손목 각도와 관계없이 캐릭터의 정면을 향한다
     [SerializeField] bool aimForward = false;
 
-    protected virtual void LateUpdate()
+    // 들고 다니는 자세 (캐릭터 기준 각도, 손에서 아이템 원점까지의 위치). 걷거나 뛰어도 몸 옆에 그대로 든다
+    [SerializeField] Vector3 carryEuler = Vector3.zero;
+    [SerializeField] Vector3 carryOffset = Vector3.zero;
+    // 몸을 뚫지 않게 밀어낼 때 쓰는 아이템의 크기: 공으로 본 반지름(월드)과 그 중심(아이템 기준). 0이면 밀어내지 않는다
+    [SerializeField] float bodyClearRadius = 0.0f;
+    [SerializeField] Vector3 bodyClearCenter = Vector3.zero;
+    // 손을 얹을 자리: 위의 공 중심에서 본 방향(캐릭터 기준). 0이면 쓰지 않는다.
+    // 폭탄처럼 큰 아이템은 몸에서 밀려나 손과 떨어지므로, 손을 아이템 겉면으로 옮긴다
+    [SerializeField] Vector3 gripDirection = Vector3.zero;
+
+    // 캐릭터 몸의 높이별(0.05 간격) 반지름. 캐릭터 크기 1 기준이고, 걷고 뛰는 세 캐릭터를 잰 값이다
+    // 머리(headStart부터)는 캐릭터마다 크기가 달라 PlayerController.HeadRadius에 곱하는 비율로 적는다
+    const float bodyStep = 0.05f;
+    // 던지기, 시전 같은 동작 중에는 머리와 팔이 크게 움직이므로 이만큼 더 떼어 놓는다
+    protected const float actionClearMargin = 0.05f;
+    const int headStart = 8;
+    static readonly float[] bodyRadii =
     {
-        if (!aimForward || myPlayer == null || transform.parent != myPlayer.ItemPoint) return;
-        transform.rotation = myPlayer.transform.rotation;
+        0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 0.13f, 0.12f, 0.12f, 0.86f, 1.0f, 1.0f, 0.97f, 0.9f, 0.85f, 0.82f, 0.65f
+    };
+
+    /// <summary>
+    /// 손에 든 위치와 각도를 정한다. 애니메이션이 적용된 뒤 PlayerController.LateUpdate가 부른다
+    /// </summary>
+    /// <param name="carryPoint">들고 다니는 자세의 손 위치(월드)</param>
+    /// <param name="bodyRotation">상체가 향하는 방향</param>
+    /// <param name="carryWeight">들고 다니는 자세의 비율. 던지거나 쏘는 모션에서는 0이 되어 손을 그대로 따라간다</param>
+    /// <param name="isUpright">서 있는지. 쓰러져 있으면 몸에서 밀어내지 않는다</param>
+    public virtual void UpdateHeldPose(Vector3 carryPoint, Quaternion bodyRotation, float carryWeight, bool isUpright)
+    {
+        if (myPlayer == null || myPlayer.ItemPoint == null || transform.parent != myPlayer.ItemPoint) return;
+
+        Transform hand = myPlayer.ItemPoint;
+        Vector3 position = hand.TransformPoint(holdPosition);
+        Quaternion rotation = aimForward ? myPlayer.transform.rotation : hand.rotation * Quaternion.Euler(holdEuler);
+        if (carryWeight > 0.0f)
+        {
+            float scale = myPlayer.transform.lossyScale.y;
+            position = Vector3.Lerp(position, carryPoint + bodyRotation * (carryOffset * scale), carryWeight);
+            rotation = Quaternion.Slerp(rotation, bodyRotation * Quaternion.Euler(carryEuler), carryWeight);
+        }
+        transform.SetPositionAndRotation(position, rotation);
+        if (isUpright) PushOutOfBody(bodyRotation, actionClearMargin * (1.0f - carryWeight));
+    }
+
+    // 아이템이 몸과 겹치면 겹친 만큼 캐릭터의 오른쪽으로 옮긴다
+    protected void PushOutOfBody(Quaternion bodyRotation, float margin)
+    {
+        if (bodyClearRadius <= 0.0f) return;
+
+        float scale = myPlayer.transform.lossyScale.y;
+        Vector3 center = Quaternion.Inverse(bodyRotation) * (transform.TransformPoint(bodyClearCenter) - myPlayer.transform.position) / scale;
+        float radius = bodyClearRadius * myPlayer.SizeRate / scale + margin;
+        float need = center.x;
+        for (int i = 0; i < bodyRadii.Length; i++)
+        {
+            float height = (i + 0.5f) * bodyStep - center.y;
+            if (Mathf.Abs(height) >= radius) continue;
+            float body = i < headStart ? bodyRadii[i] : bodyRadii[i] * myPlayer.HeadRadius;
+            float reach = body + Mathf.Sqrt(radius * radius - height * height);
+            if (Mathf.Abs(center.z) >= reach) continue;
+            need = Mathf.Max(need, Mathf.Sqrt(reach * reach - center.z * center.z));
+        }
+        transform.position += bodyRotation * Vector3.right * ((need - center.x) * scale);
+    }
+
+    /// <summary>
+    /// 들고 있는 손을 얹을 겉면의 위치(월드). 손을 얹지 않는 아이템이면 false. UpdateHeldPose 다음에 부른다
+    /// </summary>
+    public bool TryGetGripPoint(Quaternion bodyRotation, out Vector3 point)
+    {
+        point = Vector3.zero;
+        if (gripDirection == Vector3.zero || myPlayer == null) return false;
+        point = transform.TransformPoint(bodyClearCenter) + bodyRotation * gripDirection.normalized * (bodyClearRadius * myPlayer.SizeRate);
+        return true;
     }
 
     // 사용자 전달
@@ -202,6 +317,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     public virtual void ItemEnd()
     {
         isItemUseEnd = true;
+        SetModelVisible(true);
         // 풀에서 재사용될 때 준비 즉시 발동하지 않도록 사용 상태 초기화
         isItemUse = false;
         if (ItemAction != null) StopCoroutine(ItemAction);
@@ -398,6 +514,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     /// </summary>
     protected void SnapToGround()
     {
+        if (isThrowBlocked && IsExplodingAtWall) return;
+
         float bottom = transform.position.y;
         // 바나나의 감지 범위처럼 모델보다 큰 콜라이더가 있어, 보이는 모델의 아랫면을 기준으로 한다
         foreach (MeshRenderer model in GetComponentsInChildren<MeshRenderer>())
@@ -405,18 +523,199 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             bottom = Mathf.Min(bottom, model.bounds.min.y);
         }
 
+        // 블록 윗면에 닿은 원점은 윗면보다 조금 낮을 수 있어 공의 중심에서 찾는다
+        if (!TryGetGround(transform.TransformPoint(bodyClearCenter), out float groundY)) return;
+
+        transform.position += Vector3.up * (groundY - bottom);
+    }
+
+    // from 아래에 있는 바닥(또는 블록 윗면)의 높이
+    static bool TryGetGround(Vector3 from, out float groundY)
+    {
         bool found = false;
-        float groundY = 0.0f;
-        foreach (RaycastHit hit in Physics.RaycastAll(transform.position, Vector3.down, 5.0f, ~0, QueryTriggerInteraction.Ignore))
+        groundY = 0.0f;
+        foreach (RaycastHit hit in Physics.RaycastAll(from, Vector3.down, 5.0f, ~0, QueryTriggerInteraction.Ignore))
         {
             if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
             if (hit.collider.GetComponentInParent<Items>() != null) continue;
             if (!found || hit.point.y > groundY) groundY = hit.point.y;
             found = true;
         }
-        if (!found) return;
+        return found;
+    }
 
-        transform.position += Vector3.up * (groundY - bottom);
+    /// <summary>
+    /// 던지기 전에 보여 줄 범위의 반지름. 0이면 던지는 아이템이 아니다 (폭탄은 터지는 범위)
+    /// </summary>
+    protected virtual float ThrowRange => 0.0f;
+    // 착지한 뒤 구르는지 (폭탄 3종)
+    protected virtual bool IsRolling => false;
+    // 벽이나 블록 옆면에 맞은 자리에서 터지는지. false면 그 앞 바닥에 떨어진다 (바나나, 거미줄 폭탄)
+    protected virtual bool IsExplodingAtWall => false;
+
+    // 던진 아이템이 벽이나 블록 옆면에 맞아 멈췄는지 (바닥이나 블록 윗면에 착지하면 false)
+    bool isThrowBlocked = false;
+
+    static readonly RaycastHit[] throwHits = new RaycastHit[32];
+
+    // 공이 from에서 to로 갈 때 처음 닿는 벽, 블록, 바닥을 찾는다. 캐릭터와 아이템은 지나친다. stop은 닿은 순간 공의 중심
+    static bool TryGetThrowStop(Vector3 from, Vector3 to, float radius, out Vector3 stop, out RaycastHit nearest)
+    {
+        stop = to;
+        nearest = default;
+        Vector3 move = to - from;
+        float length = move.magnitude;
+        if (length <= 0.0f) return false;
+
+        Ray ray = new Ray(from, move);
+        float distance = float.MaxValue;
+        int count = Physics.SphereCastNonAlloc(ray, radius, throwHits, length, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = throwHits[i];
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (hit.collider.GetComponentInParent<Items>() != null) continue;
+            // 벽에 붙어 서서 던지면 처음부터 겹쳐 있다. 옆으로 스치면 지나가고, 중심이 벽 안으로 들어가려 하면 막는다
+            if (hit.distance <= 0.0f && !hit.collider.Raycast(ray, out hit, length)) continue;
+            if (hit.distance >= distance) continue;
+            distance = hit.distance;
+            nearest = hit;
+        }
+        if (distance > length) return false;
+
+        stop = from + ray.direction * Mathf.Max(0.0f, distance - 0.01f);
+        return true;
+    }
+
+    // 멈춘 공(중심 center)이 바닥이나 블록 윗면에 얹혔는지. 아니면 옆면에 맞은 것이다
+    static bool IsOnGround(Vector3 center, float radius)
+    {
+        return TryGetGround(center, out float groundY) && center.y - groundY < radius * 1.3f;
+    }
+
+    /// <summary>
+    /// 던진 아이템이 from에서 to로 가는 동안 벽이나 블록에 닿으면 true와 멈출 위치. 던지기 경로(Route_Arc)가 매 프레임 부른다
+    /// </summary>
+    public bool TryStopThrow(Vector3 from, Vector3 to, out Vector3 stop)
+    {
+        Vector3 offset = transform.TransformPoint(bodyClearCenter) - transform.position;
+        float radius = BodyRadius;
+        isThrowBlocked = false;
+        if (!TryGetThrowStop(from + offset, to + offset, radius, out stop, out _)) return false;
+
+        isThrowBlocked = !IsOnGround(stop, radius);
+        stop -= offset;
+        return true;
+    }
+
+    /// <summary>
+    /// 지금 던졌을 때 멈출 자리 (TryGetThrowPreview)
+    /// </summary>
+    public struct ThrowLanding
+    {
+        public Vector3 center;      // 터지거나 놓이는 자리. 이 점에서 range 안이 범위다
+        public float range;
+        public bool hasContact;     // 벽이나 블록에 맞는지
+        public Vector3 contact;     // 맞는 자리. 맞지 않으면 center와 같다
+        public Vector3 heldCenter;  // 지금 손에 든 아이템 (범위가 그 위에 그려지지 않게 뺀다)
+        public float heldRadius;
+    }
+
+    /// <summary>
+    /// 지금 던지면 지날 경로를 path에 채우고, 멈출 자리와 범위를 구한다. 던지는 아이템이 아니면 false
+    /// </summary>
+    public bool TryGetThrowPreview(Vector3[] path, out ThrowLanding landing)
+    {
+        landing = new ThrowLanding { range = ThrowRange };
+        if (landing.range <= 0.0f || isItemUse || myPlayer == null) return false;
+
+        // 실제 던지기(Route_Arc)와 같은 식을 쓴다. 높이와 거리는 Value4로 정해진다
+        Vector3 forward = myPlayer.transform.forward.normalized;
+        Vector3 offset = transform.TransformPoint(bodyClearCenter) - transform.position;
+        Vector3 start = transform.position + offset;
+        float radius = BodyRadius;
+        int last = path.Length - 1;
+        float endRate = Mathf.PI;
+        Vector3 center = Route_Arc.GetPoint(start, forward, Value4, endRate);
+        bool isBlocked = false;
+        Vector3 from = start;
+        for (int i = 1; i <= last; i++)
+        {
+            Vector3 to = Route_Arc.GetPoint(start, forward, Value4, Mathf.PI * i / last);
+            if (TryGetThrowStop(from, to, radius, out Vector3 stop, out RaycastHit hit))
+            {
+                endRate = Mathf.PI * (i - 1 + Vector3.Distance(from, stop) / Vector3.Distance(from, to)) / last;
+                center = stop;
+                isBlocked = !IsOnGround(stop, radius);
+                landing.hasContact = isBlocked;
+                landing.contact = hit.point;
+                break;
+            }
+            from = to;
+        }
+        for (int i = 0; i < last; i++)
+        {
+            path[i] = Route_Arc.GetPoint(start, forward, Value4, endRate * i / last);
+        }
+        path[last] = center;
+
+        // 옆면에 맞아 그 자리에서 터지는 아이템이 아니면 바닥이나 블록 윗면에 내려놓인다
+        if (!(isBlocked && IsExplodingAtWall) && TryGetGround(center, out float groundY)) center.y = groundY + radius;
+        if (!isBlocked && IsRolling) center += forward * GetRollDistance(center, forward, radius);
+        landing.center = center + Vector3.down * radius;
+        if (!isBlocked)
+        {
+            landing.contact = landing.center;
+            landing.hasContact = landing.center.y - myPlayer.transform.position.y > 0.3f;
+        }
+        landing.heldCenter = start;
+        landing.heldRadius = radius;
+        return true;
+    }
+
+    const float rollTime = 0.35f;
+    const float rollDistance = 0.5f;
+
+    // 공으로 본 아이템의 반지름(월드). 소인화된 캐릭터가 던지면 폭탄도 작다
+    float BodyRadius => bodyClearRadius * (normalScale.y > 0.0f ? transform.lossyScale.y / normalScale.y : 1.0f);
+
+    // center에 놓인 아이템이 벽이나 블록에 닿거나, 얹힌 블록의 끝에 이르기 전까지 구르는 거리
+    float GetRollDistance(Vector3 center, Vector3 forward, float radius)
+    {
+        const float step = 0.05f;
+        float distance = Mathf.Max(0.0f, GetClearDistance(center, forward, rollDistance + radius) - radius);
+        for (float moved = step; moved <= distance; moved += step)
+        {
+            if (!IsOnGround(center + forward * moved, radius)) return moved - step;
+        }
+        return distance;
+    }
+
+    /// <summary>
+    /// 착지한 폭탄을 던진 방향으로 조금 굴린다. 벽이나 블록에 닿으면 거기서 멈추고, 옆면에 맞은 폭탄은 구르지 않는다. SnapToGround 다음에 부른다.
+    /// 끝나면 아이템 원점을 공이 닿은 바닥에 맞추므로, 그 자리에서 바로 터뜨리면 된다
+    /// </summary>
+    protected IEnumerator RollOnGround()
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(dir, Vector3.up).normalized;
+        if (isThrowBlocked || forward == Vector3.zero || bodyClearRadius <= 0.0f) yield break;
+
+        float radius = BodyRadius;
+        Vector3 start = transform.TransformPoint(bodyClearCenter);
+        Quaternion startRotation = transform.rotation;
+        float distance = GetRollDistance(start, forward, radius);
+        Vector3 axis = Vector3.Cross(Vector3.up, forward);
+
+        for (float t = 0.0f; t < rollTime; t += Time.deltaTime)
+        {
+            float left = 1.0f - t / rollTime;
+            float moved = distance * (1.0f - left * left);
+            transform.rotation = Quaternion.AngleAxis(moved / radius * Mathf.Rad2Deg, axis) * startRotation;
+            // 원점이 아니라 공의 중심을 축으로 구른다
+            transform.position += start + forward * moved - transform.TransformPoint(bodyClearCenter);
+            yield return null;
+        }
+        transform.position = start + forward * distance + Vector3.down * radius;
     }
 
 

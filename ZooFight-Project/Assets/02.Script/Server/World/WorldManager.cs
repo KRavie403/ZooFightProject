@@ -148,6 +148,34 @@ public class WorldManager : MonoBehaviour
         BackEndMatchManager.GetInstance().SendDataToInGame<GameEndMessage>(message);
     }
 
+    // 상대 팀이 모두 나간 뒤 승리로 끝내기까지 기다리는 시간(초). 잠깐 끊긴 것으로 끝나지 않게 한다
+    const float OPPONENT_LEAVE_TIME = 10.0f;
+    float opponentLeaveElapsed = 0.0f;
+
+    private void Update()
+    {
+        CheckOpponentLeave();
+    }
+
+    // 상대 팀 사람이 모두 나가면 우리 팀의 승리로 끝낸다. 골 판정처럼 호스트가 정하고 GameEnd로 알린다
+    private void CheckOpponentLeave()
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (match == null || !match.IsHost() || Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame
+            || Gamemanager.Inst.IsGameEnd || Gamemanager.Inst.IsGameEndSent || !match.IsOpponentTeamGone())
+        {
+            opponentLeaveElapsed = 0.0f;
+            return;
+        }
+
+        opponentLeaveElapsed += Time.unscaledDeltaTime;
+        if (opponentLeaveElapsed < OPPONENT_LEAVE_TIME) return;
+
+        Logger.Log("상대 팀이 모두 나가 승리로 끝냄");
+        Gamemanager.Inst.VictoryTeam = match.ConvertTeamNumberToEnum(match.GetTeamInfo(match.GetMySessionId()));
+        SendGameEndOrder();
+    }
+
     public SessionId GetMyPlayerIndex()
     {
         return myPlayerIndex;
@@ -184,8 +212,10 @@ public class WorldManager : MonoBehaviour
         // 저장된 캐릭터가 아직 플레이할 수 없는 프리팹이면 기본 캐릭터로 생성하고, 상대에게도 기본 모델 번호를 보낸다
         int modelNum = GetPlayableModelNum(BackendGameData.Inst.UserGameData.character);
         myModelNum = modelNum;
+        Dictionary<SessionId, int> aiModels = AssignAIModels(gamers);
         foreach (var sessionId in gamers)
         {
+            int spawnModel = aiModels.TryGetValue(sessionId, out int aiModel) ? aiModel : modelNum;
             // 지시자는 캐릭터 없이 위에서 내려다보는 시점으로 참여한다 (역할은 호스트가 RoleAssignMessage로 정해 보냈다)
             // 플레이어 번호(UI 순서)와 시작 위치 번호는 세션 순서를 그대로 쓰므로 지시자도 번호 하나를 차지한다
             if (BackEndMatchManager.GetInstance().IsCommander(sessionId))
@@ -198,11 +228,11 @@ public class WorldManager : MonoBehaviour
             }
             else
             {
-                SpawnPlayer(sessionId, index, modelNum);
+                SpawnPlayer(sessionId, index, spawnModel);
             }
 
             index++;
-            RegisterPlayer(sessionId, index, modelNum);
+            RegisterPlayer(sessionId, index, spawnModel);
         }
 
         // 프로필 UI는 우선 생성한 모델로 표시 (상대 모델은 메시지를 받으면 갱신)
@@ -225,6 +255,52 @@ public class WorldManager : MonoBehaviour
         Logger.Log("Num Of Current Player : " + size);
 
         alivePlayer = size;
+    }
+
+    /// <summary>
+    /// 샌드박스 모드의 AI에게 팀마다 캐릭터가 골고루 나오게 모델을 정한다. 같은 조건이면 내가 고른 캐릭터를 뒤로 미룬다
+    /// 호스트만 정하고 다른 클라이언트는 호스트가 보낸 PlayerModelIdMessage를 따른다 (호스트가 아니면 빈 목록)
+    /// </summary>
+    private Dictionary<SessionId, int> AssignAIModels(List<SessionId> sessions)
+    {
+        Dictionary<SessionId, int> models = new Dictionary<SessionId, int>();
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (!match.IsHost()) return models;
+
+        List<int> playable = new List<int>();
+        for (int i = 0; i < playerPrefeb.Length; i++)
+        {
+            if (GetMissingPlayerParts(playerPrefeb[i]) == null) playable.Add(i);
+        }
+        if (playable.Count == 0) return models;
+
+        // (팀, 모델)마다 정해진 수. 다른 사람의 모델은 아직 모르므로 내 캐릭터만 센다 (지시자는 캐릭터가 없다)
+        Dictionary<(int, int), int> counts = new Dictionary<(int, int), int>();
+        SessionId mySession = match.GetMySessionId();
+        if (!match.IsCommander(mySession)) counts[(match.GetTeamInfo(mySession), myModelNum)] = 1;
+
+        foreach (SessionId session in sessions)
+        {
+            if (!match.IsAISession(session)) continue;
+
+            int team = match.GetTeamInfo(session);
+            int best = -1;
+            float bestScore = float.MaxValue;
+            foreach (int model in playable)
+            {
+                counts.TryGetValue((team, model), out int count);
+                // 적게 나온 모델 → 내 캐릭터가 아닌 모델 → 무작위 순서
+                float score = count * 10.0f + (model == myModelNum ? 5.0f : 0.0f) + Random.value;
+                if (score >= bestScore) continue;
+                bestScore = score;
+                best = model;
+            }
+
+            counts.TryGetValue((team, best), out int used);
+            counts[(team, best)] = used + 1;
+            models[session] = best;
+        }
+        return models;
     }
 
     private void ResetPlayerTables()
@@ -276,8 +352,8 @@ public class WorldManager : MonoBehaviour
     {
         StartCountMessage msg = new StartCountMessage(START_COUNT);
 
-        // 카운트 다운
-        for (int i = 0; i < START_COUNT + 1; ++i)
+        // 카운트 다운. 9~0을 보내고, 화면에는 1을 더한 10~1이 보인다 (GameSceneManager.SetStartCount)
+        for (int i = 1; i <= START_COUNT; ++i)
         {
             msg.time = START_COUNT - i;
             BackEndMatchManager.GetInstance().SendDataToInGame<StartCountMessage>(msg);
@@ -333,6 +409,16 @@ public class WorldManager : MonoBehaviour
         BackEndMatchManager.GetInstance().MatchGameOver(gameRecord);
     }
 
+    /// <summary>
+    /// 서버가 매치를 먼저 끝냈을 때 이 클라이언트에서 결과 화면을 보여 준다. 메시지를 더 주고받을 수 없어 각자 처리한다
+    /// 이미 난 골 판정은 그대로 쓰고, 없으면 무승부다
+    /// </summary>
+    public void EndByServer()
+    {
+        if (Gamemanager.Inst.VictoryTeam == Team.NotSetting) VictoryDecision.ShowDrawEffect();
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Over);
+    }
+
     // 결과 업로드 요청 여부. 버튼을 여러 번 눌러도 MatchEnd는 한 번만 보낸다
     bool isMatchEndRequested = false;
 
@@ -384,8 +470,8 @@ public class WorldManager : MonoBehaviour
         {
             case Protocol.Type.PlayerModelId:
                 PlayerModelIdMessage modelIdMessage = DataParser.ReadJsonData<PlayerModelIdMessage>(args.BinaryUserData);
-                // 자기 세션의 모델만 알릴 수 있다
-                if (modelIdMessage.playerSession != args.From.SessionId) break;
+                // 자기 세션의 모델만 알릴 수 있다 (AI의 모델은 호스트가 알린다)
+                if (!IsAllowedSender(modelIdMessage.playerSession, args.From.SessionId)) break;
                 ProcessPlayerData(modelIdMessage);
                 break;
             case Protocol.Type.StartCount:
@@ -408,6 +494,8 @@ public class WorldManager : MonoBehaviour
                 Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.InGame);
                 // 상대가 캐릭터를 생성하기 전에 보낸 모델 메시지는 버려지므로, 모두 생성을 마친 시작 시점에 한 번 더 보낸다
                 SendMyModelId();
+                // 수행자에게 자기 팀 블록이 어디 있는지 잠깐 보여 준다
+                Commander.GetOrCreate().ShowTeamBlock();
                 break;
             case Protocol.Type.GameEnd:
                 GameEndMessage endMessage = DataParser.ReadJsonData<GameEndMessage>(args.BinaryUserData);
@@ -450,6 +538,12 @@ public class WorldManager : MonoBehaviour
                 if (itemReady.playerSession != args.From.SessionId) break;
                 ProcessPlayerData(itemReady);
                 break;
+            case Protocol.Type.ItemDrop:
+                ItemDrop itemDrop = DataParser.ReadJsonData<ItemDrop>(args.BinaryUserData);
+                // 자기 세션의 아이템만 버릴 수 있다
+                if (itemDrop.playerSession != args.From.SessionId) break;
+                ProcessPlayerData(itemDrop);
+                break;
             case Protocol.Type.ImmediateUseItem:
                 Logger.Log($"Item Test: 아이템 사용");
                 ImmediateUseItem immediateUseItem = DataParser.ReadJsonData<ImmediateUseItem>(args.BinaryUserData);
@@ -479,6 +573,12 @@ public class WorldManager : MonoBehaviour
                 // 자기 세션의 체력만 알릴 수 있다
                 if (!IsAllowedSender(hpMessage.playerSession, args.From.SessionId)) break;
                 ProcessPlayerData(hpMessage);
+                break;
+            case Protocol.Type.PlayerGrab:
+                PlayerGrabMessage grabMessage = DataParser.ReadJsonData<PlayerGrabMessage>(args.BinaryUserData);
+                // 자기 세션의 잡기와 놓기만 알릴 수 있다
+                if (!IsAllowedSender(grabMessage.playerSession, args.From.SessionId)) break;
+                ProcessPlayerData(grabMessage);
                 break;
             case Protocol.Type.GameSync:
                 GameSyncMessage syncMessage = DataParser.ReadJsonData<GameSyncMessage>(args.BinaryUserData);
@@ -601,6 +701,19 @@ public class WorldManager : MonoBehaviour
         if (myPlayerIndex == SessionId.None) return;
         PlayerModelIdMessage msg = new PlayerModelIdMessage(myPlayerIndex, myModelNum);
         BackEndMatchManager.GetInstance().SendDataToInGame<PlayerModelIdMessage>(msg);
+        SendAIModelIds();
+    }
+
+    // AI는 접속한 클라이언트가 없으므로 호스트가 정한 모델을 대신 알린다
+    private void SendAIModelIds()
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (!match.IsHost()) return;
+        foreach (var pair in playerSessionId)
+        {
+            if (!match.IsAISession(pair.Key)) continue;
+            match.SendDataToInGame(new PlayerModelIdMessage(pair.Key, playersModelNum[pair.Value]));
+        }
     }
 
     private void UpdatePlayerModelUI(int index, int modelId)
@@ -633,7 +746,7 @@ public class WorldManager : MonoBehaviour
             Items item = controller.curItems;
             // 이미 쓴 아이템은 효과가 끝날 때까지 curItems에 남아 있으므로 빈 칸으로 보여 준다
             bool hasItem = item != null && !item.IsItemUsed;
-            ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null);
+            ui.SetStatItem(i, hasItem ? item.myCode : (ItemCode?)null, controller.ItemGiveRatio);
         }
     }
 
@@ -848,6 +961,11 @@ public class WorldManager : MonoBehaviour
         newPlayer.Initialize(false, session, BackEndMatchManager.GetInstance().GetNickNameBySessionId(session), oldTr.eulerAngles.y);
         players[session] = newPlayer;
         spawnedModelNum[session] = modelId;
+        // 새로 만든 AI 캐릭터에도 붙인다 (호스트가 바뀌면 이 클라이언트가 조종을 이어받는다)
+        if (BackEndMatchManager.GetInstance().IsAISession(session))
+        {
+            newObj.AddComponent<SandboxAIPlayer>().Initialize(session);
+        }
 
         Destroy(oldPlayer.gameObject);
     }
@@ -926,6 +1044,14 @@ public class WorldManager : MonoBehaviour
         Logger.Log($"Item Test / {playerSessionId[data.playerSession]} player - ID: {data.playerSession} / 아이템 준비");
     }
 
+    // 플레이어 아이템 버리기 (버린 아이템은 사라지므로 위치는 쓰지 않는다)
+    private void ProcessPlayerData(ItemDrop data)
+    {
+        if (!TryGetSenderController(data.playerSession, out PlayerController controller)) return;
+
+        controller.ExecuteDiscardItem();
+    }
+
     // 플레이어 아이템 사용
     private void ProcessPlayerData(ImmediateUseItem data)
     {
@@ -996,6 +1122,24 @@ public class WorldManager : MonoBehaviour
 
         // 표시할 값만 바꾼다. 쓰러짐은 PlayerDownedMessage로 따로 온다
         controller.CurHP = data.hp;
+    }
+
+    // 캐릭터 잡기와 놓기 (잡은 플레이어 또는 잡힌 플레이어 본인의 클라이언트가 보낸다)
+    private void ProcessPlayerData(PlayerGrabMessage data)
+    {
+        // 서버는 보낸 클라이언트에게도 다시 보내므로, 내가 보낸 잡기는 이미 처리했다
+        if (!TryGetSenderController(data.playerSession, out _)) return;
+
+        // 잡는 것은 잡은 플레이어만, 놓는 것은 둘 중 한 명만 알릴 수 있다
+        bool isFromGrabber = data.playerSession == data.grabberSession;
+        if (!isFromGrabber && (data.isGrab || data.playerSession != data.targetSession)) return;
+
+        PlayerController grabber = GetRemoteController(data.grabberSession);
+        PlayerController target = GetRemoteController(data.targetSession);
+        if (grabber == null || target == null || grabber == target) return;
+
+        if (data.isGrab) grabber.ReceiveCharacterGrab(target);
+        else grabber.ReceiveCharacterRelease(target);
     }
 
     private void ProcessSyncData(GameSyncMessage syncMessage)

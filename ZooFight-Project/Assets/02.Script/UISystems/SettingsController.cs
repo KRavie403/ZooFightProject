@@ -120,10 +120,14 @@ public class SettingsController : Singleton<SettingsController>
 
     private void ESC()
     {
-        if (!Input.GetKeyDown(KeyCode.Escape))
+        // 설정에서 바꾼 메뉴 키는 게임 중에만 받는다 (로그인 화면에서 받으면 아이디를 입력하다 설정 창이 열린다).
+        // 키 설정 창에서 ESC는 취소라 메뉴 키로 다시 지정할 수 없으므로, ESC는 항상 함께 받는다
+        bool isMenuKeyDown = SceneManager.GetActiveScene().name == "GameScene"
+            && Input.GetKeyDown(KeySetting.keys[KeyAction.Menu]);
+        if (!Input.GetKeyDown(KeyCode.Escape) && !isMenuKeyDown)
             return;
 
-        // 키 입력 대기나 중복 확인 창을 취소하는 ESC면 설정 창은 그대로 둔다
+        // 키 설정이 쓰는 입력(입력 대기, 중복 확인 취소, 방금 지정한 키)이면 설정 창은 그대로 둔다
         if (_keyController != null && _keyController.IsUsingEsc)
             return;
 

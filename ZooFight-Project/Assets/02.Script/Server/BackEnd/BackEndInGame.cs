@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using BackEnd;
 using BackEnd.Tcp;
 using static UnityEngine.InputSystem.InputControlScheme;
@@ -45,12 +46,30 @@ public partial class BackEndMatchManager : MonoBehaviour
         {
             SetAIPlayer();
         }
+        SplitOneOnOneTeams();
 
         if (IsHost() == true)
         {
             // 0.5초 후 ReadyToLoadRoom 함수 호출
             Invoke("ReadyToLoadRoom", 0.5f);
         }
+    }
+
+    // 블록, 골대, 승패는 모두 팀으로 나누므로 1:1에서도 두 사람의 팀이 달라야 한다.
+    // 서버가 같은 팀 번호를 주면 세션 번호 순으로 나눈다 (모든 클라이언트에서 같은 결과가 나온다)
+    private void SplitOneOnOneTeams()
+    {
+        if (nowModeType != MatchModeType.OneOnOne || gameRecords == null || gameRecords.Count != 2) return;
+
+        List<SessionId> sessions = new List<SessionId>(gameRecords.Keys);
+        sessions.Sort();
+        MatchUserGameRecord first = gameRecords[sessions[0]];
+        MatchUserGameRecord second = gameRecords[sessions[1]];
+        bool isSplit = first.m_teamNumber != second.m_teamNumber && first.m_teamNumber <= 1 && second.m_teamNumber <= 1;
+        if (isSplit) return;
+
+        first.m_teamNumber = 0;
+        second.m_teamNumber = 1;
     }
 
     private void OnGameReconnect()
@@ -74,6 +93,8 @@ public partial class BackEndMatchManager : MonoBehaviour
             gameRecords.Add(record.m_sessionId, record);
         }
         sessionIdList.Sort();
+        // 재접속하면 게임 시작 메시지를 받지 않으므로 여기서도 팀을 나눈다
+        SplitOneOnOneTeams();
     }
 
     // 클라이언트 들의 게임 룸 접속에 대한 리턴값
@@ -125,25 +146,222 @@ public partial class BackEndMatchManager : MonoBehaviour
     // 인게임 서버 접속 종료
     public void LeaveInGameRoom()
     {
+        bool wasConnected = isConnectInGameServer;
         isConnectInGameServer = false;
+        isEndedByServer = false;
+        isUploadingResult = false;
         if (IsOfflineMode)
         {
             // 싱글 테스트 모드: 접속한 인게임 서버가 없다
             Logger.Log("싱글 테스트 모드: LeaveGameServer 생략");
             return;
         }
+        // 이미 연결이 끊겼으면 나갈 서버가 없다
+        if (!wasConnected) return;
         Backend.Match.LeaveGameServer();
+    }
+
+    #region 탈주
+    // 탈주한 뒤 새 매칭을 시작하지 못하는 시간(초)
+    public const int MATCH_PENALTY_TIME = 180;
+
+    // 제한이 끝나는 시각을 이 컴퓨터에 저장한다. 계정마다 따로 두어 다른 계정은 막지 않는다
+    private static string MatchPenaltyKey => "MatchPenaltyEnd_" + Backend.UserInDate;
+
+    // 나간 팀원을 기다리는 시간(초). 처음에는 2분, 끝까지 기다린 뒤 돌아왔다가 또 나가면 1분, 그 뒤로는 기다리지 않는다
+    private static readonly float[] teammateWaitTimes = { 120.0f, 60.0f, 0.0f };
+    private int teammateWaitStep = 0;
+    private float teammateWaitElapsed = 0.0f;
+    private bool isTeammateWaiting = false;     // 지금 나간 팀원이 있어 시간을 재고 있는지
+    private bool hasWaitedTeammate = false;     // 한 번이라도 끝까지 기다렸는지
+
+    /// <summary>
+    /// 나간 팀원을 더 기다려야 하는 시간(초). 0이면 대기실로 갈 수 있다
+    /// </summary>
+    public float TeammateWaitLeft => Mathf.Max(0.0f, teammateWaitTimes[teammateWaitStep] - teammateWaitElapsed);
+
+    /// <summary>
+    /// 게임 중에 TeamLeaveUI가 매 프레임 불러 나간 팀원을 기다린 시간을 잰다
+    /// </summary>
+    public void UpdateTeammateWait(bool isTeammateOffline, float deltaTime)
+    {
+        if (!isTeammateOffline)
+        {
+            // 모두 돌아왔다. 첫 2분을 끝까지 기다렸으면 다음에는 짧게 기다린다
+            if (isTeammateWaiting && hasWaitedTeammate && teammateWaitStep < teammateWaitTimes.Length - 1) teammateWaitStep++;
+            isTeammateWaiting = false;
+            teammateWaitElapsed = 0.0f;
+            return;
+        }
+
+        isTeammateWaiting = true;
+        teammateWaitElapsed += deltaTime;
+        if (TeammateWaitLeft <= 0.0f) hasWaitedTeammate = true;
+    }
+
+    // 새 매치가 시작될 때 부른다
+    private void ResetTeammateWait()
+    {
+        teammateWaitStep = 0;
+        teammateWaitElapsed = 0.0f;
+        isTeammateWaiting = false;
+        hasWaitedTeammate = false;
+    }
+
+    /// <summary>
+    /// 게임 중에 지금 나가면 탈주인지. 상대 팀이 나갔는지는 상관없다.
+    /// 나간 팀원을 기다리는 동안에는 탈주이고, 한 번 끝까지 기다렸으면 팀원이 돌아와 있어도 탈주가 아니다
+    /// </summary>
+    public bool IsDesertion()
+    {
+        // 싱글 테스트 모드이거나, 이미 내 연결이 끊겼거나, 서버가 매치를 먼저 끝냈으면 탈주가 아니다
+        if (IsOfflineMode || !isConnectInGameServer || isEndedByServer) return false;
+        return IsTeammateOffline() ? TeammateWaitLeft > 0.0f : !hasWaitedTeammate;
+    }
+
+    /// <summary>
+    /// 상대 팀 사람이 모두 접속이 끊겼는지 (AI는 세지 않는다). 상대 팀에 사람이 없었으면 false
+    /// </summary>
+    public bool IsOpponentTeamGone()
+    {
+        SessionId mySession = GetMySessionId();
+        if (IsOfflineMode || !isConnectInGameServer || gameRecords == null || !gameRecords.ContainsKey(mySession)) return false;
+
+        bool hasOpponent = false;
+        foreach (SessionId session in gameRecords.Keys)
+        {
+            if (IsAISession(session) || GetTeamInfo(session) == GetTeamInfo(mySession)) continue;
+            if (!offlineSessions.Contains(session)) return false;
+            hasOpponent = true;
+        }
+        return hasOpponent;
+    }
+
+    // 나와 같은 팀의 다른 사람인지 (AI 제외)
+    private bool IsTeammate(SessionId session)
+    {
+        SessionId mySession = GetMySessionId();
+        if (session == mySession || IsAISession(session)) return false;
+        if (gameRecords == null || !gameRecords.ContainsKey(mySession) || !gameRecords.ContainsKey(session)) return false;
+        return GetTeamInfo(session) == GetTeamInfo(mySession);
+    }
+
+    /// <summary>
+    /// 접속이 끊긴 팀원이 있는지. 내 연결이 끊겼으면 false
+    /// </summary>
+    public bool IsTeammateOffline()
+    {
+        if (IsOfflineMode || !isConnectInGameServer) return false;
+        foreach (SessionId session in offlineSessions)
+        {
+            if (IsTeammate(session)) return true;
+        }
+        return false;
+    }
+
+    public void StartMatchPenalty()
+    {
+        long end = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + MATCH_PENALTY_TIME;
+        PlayerPrefs.SetString(MatchPenaltyKey, end.ToString());
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>
+    /// 새 매칭을 시작할 수 있을 때까지 남은 시간(초). 제한이 없으면 0
+    /// </summary>
+    public int GetMatchPenaltySeconds()
+    {
+        if (!long.TryParse(PlayerPrefs.GetString(MatchPenaltyKey), out long end)) return 0;
+        long left = end - System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        // 컴퓨터 시계를 뒤로 돌려도 제한 시간보다 오래 막히지 않게 한다
+        return (int)System.Math.Max(0, System.Math.Min(left, MATCH_PENALTY_TIME));
+    }
+    #endregion
+
+    // 게임이 끝나기 전에 서버가 먼저 매치를 끝냈는지 (콘솔의 매치 제한 시간이 게임 시간보다 짧을 때)
+    private bool isEndedByServer = false;
+
+    // 결과를 올리고 서버의 응답(OnMatchResult)을 기다리는 중인지
+    private bool isUploadingResult = false;
+
+    // 결과 응답을 기다리는 중에 연결이 끊기면 응답이 오지 않으므로, 결과 화면에 갇히지 않게 메인 메뉴로 나간다
+    private void ProcessDisconnectOnUpload()
+    {
+        if (!isUploadingResult) return;
+        isUploadingResult = false;
+
+        Debug.LogWarning("결과 응답을 받기 전에 인게임 서버 연결이 끊겨 메인 메뉴로 나갑니다.");
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+    }
+
+    // 게임 중 연결이 끊긴 뒤 메인 메뉴로 나가기까지 안내를 보여 주는 시간(초)
+    private const float DISCONNECT_NOTICE_TIME = 3.0f;
+
+    // 게임 중에 내 연결이 끊기면 게임이 멈춘 채로 남으므로, 안내한 뒤 재접속할 수 있는 메인 메뉴로 나간다
+    private void ProcessDisconnectInGame()
+    {
+        // 서버가 매치를 먼저 끝낸 경우에는 결과 화면에서 직접 나간다
+        if (isEndedByServer || !IsInGameScene()) return;
+        StartCoroutine(LeaveAfterDisconnect());
+    }
+
+    private IEnumerator LeaveAfterDisconnect()
+    {
+        Debug.LogWarning("게임 중에 인게임 서버 연결이 끊겨 메인 메뉴로 나갑니다.");
+        GameSceneManager ui = GameSceneManager.GetInstance();
+        if (ui != null) ui.SetDisconnectBoard();
+
+        yield return new WaitForSecondsRealtime(DISCONNECT_NOTICE_TIME);
+        // 게임 씬을 불러오는 중이면 끝난 뒤에 나간다
+        while (IsInGameScene() && SceneManager.GetActiveScene().name != "GameScene") yield return null;
+
+        // 기다리는 동안 직접 나갔거나 결과 화면으로 넘어갔으면 그대로 둔다
+        if (!IsInGameScene() || isConnectInGameServer) yield break;
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+    }
+
+    // 서버의 매치 종료 응답(OnMatchResult) 처리
+    private void ProcessMatchResult()
+    {
+        // 결과 화면을 보는 동안 응답이 또 오면 무시한다. 나가기 버튼을 누를 때 나간다
+        if (isEndedByServer) return;
+        isUploadingResult = false;
+
+        if (Gamemanager.GetInstance().GetGameState() == Gamemanager.GameState.InGame)
+        {
+            // 결과 화면을 거치지 않고 메인 메뉴로 나가지지 않게 한다
+            Debug.LogWarning("게임이 끝나기 전에 서버가 매치를 끝냈습니다. 콘솔의 매치 제한 시간을 확인해 주세요.");
+            isEndedByServer = true;
+            WorldManager.Inst.EndByServer();
+            return;
+        }
+
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
     }
 
     public async UniTask MatchEnd()
     {
         Logger.Log("게임 종료 중");
+        if (isEndedByServer)
+        {
+            // 서버 매치는 이미 끝나 결과를 올려도 응답이 없으므로 바로 나간다
+            Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+            return;
+        }
         if (IsOfflineMode)
         {
             // 싱글 테스트 모드: 결과를 서버에 올리지 않는다 (성공으로 처리하지 않고 여기서 멈춘다)
             Logger.LogWarning("싱글 테스트 모드: 서버 결과 업로드(MatchEnd)를 하지 않습니다.");
             return;
         }
+        if (!isConnectInGameServer)
+        {
+            // 결과 화면을 보는 동안 연결이 끊겼으면 결과를 올릴 수 없으므로 바로 나간다
+            Debug.LogWarning("인게임 서버 연결이 끊겨 결과를 올리지 못하고 메인 메뉴로 나갑니다.");
+            Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
+            return;
+        }
+        isUploadingResult = true;
         Backend.Match.MatchEnd(matchGameResult);
 
         // 바로 씬 전환하지 말고, 서버에서 게임 종료 반영됐는지 확인
@@ -178,6 +396,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             // 새 매치이므로 이전 매치의 역할을 지운다 (이번 매치 역할은 호스트가 게임 씬 전환 직전에 보낸다)
             commanderSessions.Clear();
             offlineSessions.Clear();
+            ResetTeammateWait();
             OnGameReady();
         }
     }
@@ -191,7 +410,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             // 샌드박스 모드면 ai 정보 송신
             foreach (var tmp in gameRecords)
             {
-                if ((int)tmp.Key > (int)SessionId.Reserve)
+                if (tmp.Key > SessionId.Reserve)
                 {
                     continue;
                 }
@@ -255,7 +474,8 @@ public partial class BackEndMatchManager : MonoBehaviour
     public bool IsAISession(SessionId session)
     {
         // 싱글 테스트의 내 세션(None)도 Reserve보다 작으므로 뺀다
-        return (int)session < (int)SessionId.Reserve && !(IsOfflineMode && IsMySessionId(session));
+        // SessionId는 uint다. int로 바꾸면 2^31 이상인 사람의 번호가 음수가 되어 AI로 잘못 판정된다
+        return session < SessionId.Reserve && !(IsOfflineMode && IsMySessionId(session));
     }
 
     /// <summary>
@@ -461,7 +681,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             str += "승자 : ";
             foreach (var tmp in matchGameResult.m_winners)
             {
-                if ((int)tmp < (int)SessionId.Reserve)
+                if (tmp < SessionId.Reserve)
                 {
                     aiSession.Add(tmp);
                 }
@@ -480,7 +700,7 @@ public partial class BackEndMatchManager : MonoBehaviour
             str += "패자 : ";
             foreach (var tmp in matchGameResult.m_losers)
             {
-                if ((int)tmp < (int)SessionId.Reserve)
+                if (tmp < SessionId.Reserve)
                 {
                     aiSession.Add(tmp);
                 }
@@ -492,23 +712,43 @@ public partial class BackEndMatchManager : MonoBehaviour
             str += "\n";
             matchGameResult.m_losers.RemoveAll(aiSession.Contains);
         }
+
+        aiSession.Clear();
+        if (matchGameResult.m_draws != null)
+        {
+            str += "무승부 : ";
+            foreach (var tmp in matchGameResult.m_draws)
+            {
+                if (tmp < SessionId.Reserve)
+                {
+                    aiSession.Add(tmp);
+                }
+                else
+                {
+                    str += tmp + " : ";
+                }
+            }
+            str += "\n";
+            matchGameResult.m_draws.RemoveAll(aiSession.Contains);
+        }
         Debug.Log(str);
     }
 
 
     // 1:1 게임 결과
+    // 팀전처럼 이긴 팀(골 판정, 상대 이탈)을 기준으로 나누고, 해당하지 않는 목록은 null로 보낸다
     private MatchGameResult OneOnOneRecord(Stack<SessionId> record)
     {
-        MatchGameResult nowGameResult = new MatchGameResult();
-
-        nowGameResult.m_winners = new List<SessionId>();
-        nowGameResult.m_winners.Add(record.Pop());
-
-        nowGameResult.m_losers = new List<SessionId>();
-        nowGameResult.m_losers.Add(record.Pop());
-
-        nowGameResult.m_draws = null;
-
+        MatchGameResult nowGameResult = TeamRecord(record);
+        if (nowGameResult.m_draws.Count > 0)
+        {
+            nowGameResult.m_winners = null;
+            nowGameResult.m_losers = null;
+        }
+        else
+        {
+            nowGameResult.m_draws = null;
+        }
         return nowGameResult;
     }
 
@@ -577,6 +817,8 @@ public partial class BackEndMatchManager : MonoBehaviour
             EnqueueOfflineRelay(byteArray);
             return;
         }
+        // 연결이 끊긴 뒤에 보내면 SDK가 매번 "Not connected" 예외를 낸다
+        if (!isConnectInGameServer) return;
         Backend.Match.SendDataToInGameRoom(byteArray);
     }
 

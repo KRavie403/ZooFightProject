@@ -46,6 +46,7 @@ public partial class MainMenuManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _matchingText;
 
     private bool _isMatchmaking;
+    public bool IsMatchmaking => _isMatchmaking;
     private bool _isMatchDone;
     private bool _isReconnect;
     private CancellationTokenSource _cts;
@@ -104,6 +105,29 @@ public partial class MainMenuManager : MonoBehaviour
             matchInfotabList[i].gameObject.SetActive(false);
             //matchRecordTabList[i].gameObject.SetActive(false);
         }
+
+        if (BackEndMatchManager.GetInstance().GetMatchPenaltySeconds() > 0) StartCoroutine(ShowMatchPenalty());
+    }
+
+    // 탈주한 뒤에는 플레이 버튼을 막고 남은 시간을 보여 준다. 하던 경기로 돌아가는 재접속은 막지 않는다
+    private IEnumerator ShowMatchPenalty()
+    {
+        Button button = playBtn.GetComponent<Button>();
+        int left;
+        while ((left = BackEndMatchManager.GetInstance().GetMatchPenaltySeconds()) > 0)
+        {
+            // 재접속 버튼이 나왔거나 재접속 응답을 기다리는 중이면 버튼을 건드리지 않는다
+            if (!_isReconnect && !_isMatchDone)
+            {
+                button.interactable = false;
+                _matchingText.text = $"<size=36><color=#FFFFFF99>매칭 제한 {left / 60}:{left % 60:00}</color></size>";
+            }
+            yield return new WaitForSecondsRealtime(0.2f);
+        }
+
+        if (_isReconnect || _isMatchDone) yield break;
+        button.interactable = true;
+        _matchingText.text = "플레이";
     }
 
     private void OnSettingsButtonClick()
@@ -133,6 +157,9 @@ public partial class MainMenuManager : MonoBehaviour
     /// </summary>
     public void ClickPlay()
     {
+        // 플레이 버튼에는 ReconnectInGameProcess도 연결되어 있다. 재접속할 때는 새 매칭을 신청하지 않는다
+        if (_isReconnect && !_isMatchmaking) return;
+
         if (_isMatchmaking)
         {
             StopMatchmaking();
@@ -177,6 +204,9 @@ public partial class MainMenuManager : MonoBehaviour
 
     public async void StartMatchmaking()
     {
+        // 탈주 제한 중에는 어느 경로로도 새 매칭을 시작하지 않는다
+        if (BackEndMatchManager.GetInstance().GetMatchPenaltySeconds() > 0) return;
+
         _isMatchmaking = true;
 
         var matchManager = BackEndMatchManager.GetInstance();
@@ -447,18 +477,29 @@ public partial class MainMenuManager : MonoBehaviour
     {
         await UniTask.Delay(1000); // 1초 대기
 
+        if (this == null) return;
+        // 기다리는 동안 매칭을 시작했으면 버튼을 바꾸지 않고, 매칭이 끝난 뒤 다시 확인한다
+        if (_isMatchmaking)
+        {
+            BackEndMatchManager.GetInstance().RetryMatchGameActivate();
+            return;
+        }
+
         _isReconnect = true;
         _matchingText.text = "경기 재접속하기";
+        // 탈주 제한으로 꺼 둔 버튼도 재접속할 때는 누를 수 있어야 한다
+        playBtn.GetComponent<Button>().interactable = true;
     }
 
     public void ReconnectInGameProcess()
     {
         if (_isReconnect)
         {
+            _isReconnect = false;
+            // 응답을 기다리는 동안 다시 누르지 못하게 한다. 실패하면 MatchFailCallback이 다시 켠다
+            playBtn.GetComponent<Button>().interactable = false;
             MatchDoneCallback();
             BackEndMatchManager.GetInstance().ProcessReconnect();
-
-            _isReconnect = false;
         }
     }
 

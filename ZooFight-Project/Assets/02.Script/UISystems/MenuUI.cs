@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TMPro;
 
 public class MenuUI : MonoBehaviour
 {
@@ -30,10 +31,20 @@ public class MenuUI : MonoBehaviour
     private void Start()
     {
         // Menu에 붙은 쪽은 메뉴를 처음 열 때 Start가 실행되므로, 열려 있으면 닫지 않는다
-        if (!IsMenuOpen) CloseMenu();
-        WarningPopup.SetActive(false);
+        // (OpenQuitWarning으로 처음 열면 확인 창도 함께 떠 있다)
+        if (!IsMenuOpen)
+        {
+            CloseMenu();
+            WarningPopup.SetActive(false);
+        }
 
         settingsController = SettingsController.Inst;
+    }
+
+    private void Update()
+    {
+        // 확인 창이 떠 있는 동안 다른 사람이 나가거나 돌아오면 탈주 여부가 바뀐다
+        if (WarningPopup.activeSelf) RefreshWarningText();
     }
 
     public void ClickESC()
@@ -43,6 +54,17 @@ public class MenuUI : MonoBehaviour
 
     public void ESC()
     {
+        // 결과 화면에서는 메뉴를 열지 않고 바로 메인 화면으로 나간다
+        Gamemanager.GameState state = Gamemanager.GetInstance().GetGameState();
+        if (state == Gamemanager.GameState.Over)
+        {
+            // 결과 연출 중이면 순위 패널까지만 건너뛴다
+            if (GameSceneManager.GetInstance().SkipResultIntro()) return;
+            ClickQuit();
+            return;
+        }
+        if (state == Gamemanager.GameState.Result) return;
+
         if (!IsMenuOpen)
         {
             Menu.SetActive(true);
@@ -66,6 +88,41 @@ public class MenuUI : MonoBehaviour
         CloseMenu();
     }
 
+    /// <summary>
+    /// 결과 화면이 나올 때 열려 있던 메뉴, 설정 창, 나가기 확인 창을 닫는다
+    /// </summary>
+    public static void CloseForResult()
+    {
+        if (!IsOpen) return;
+        if (!SettingsController.Inst.IsESC) SettingsController.Inst.ClickESC();
+        current.WarningPopup.SetActive(false);
+        current.CloseMenu();
+    }
+
+    /// <summary>
+    /// 메뉴를 열고 나가기 확인 창까지 띄운다
+    /// </summary>
+    public static void OpenQuitWarning()
+    {
+        if (current == null) return;
+        current.Menu.SetActive(true);
+        current.CanvasGroupOn(current.MenuGroup);
+        current.ShowWarningPopup();
+    }
+
+    /// <summary>
+    /// 나가기 확인 창과 같은 모양의 창을 메뉴 바로 아래 순서에 꺼진 채로 만든다. 문구와 버튼 동작은 부른 쪽에서 바꾼다
+    /// </summary>
+    public static GameObject CreatePopup(string popupName)
+    {
+        if (current == null) return null;
+        GameObject popup = Instantiate(current.WarningPopup, current.Menu.transform.parent);
+        popup.name = popupName;
+        popup.SetActive(false);
+        popup.transform.SetSiblingIndex(current.Menu.transform.GetSiblingIndex());
+        return popup;
+    }
+
     private void CloseMenu()
     {
         CanvasGroupOff(MenuGroup);
@@ -82,12 +139,28 @@ public class MenuUI : MonoBehaviour
     {
         if (WarningPopup != null)
         {
+            RefreshWarningText();
             WarningPopup.SetActive(true);
         }
         else
         {
             Debug.LogError("WarningPopup 경고창이 할당되었습니다");
         }
+    }
+
+    // 지금 나가면 어떻게 되는지에 맞춰 확인 창의 문구를 바꾼다
+    private void RefreshWarningText()
+    {
+        TMP_Text text = WarningPopup.GetComponentInChildren<TMP_Text>(true);
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (text == null || match == null) return;
+
+        if (match.IsDesertion())
+            text.text = "지금 나가면 탈주로 처리되며\n탈주에 따른 불이익이 있습니다";
+        else if (match.IsOfflineMode)
+            text.text = "정말로 나가시겠습니까?";
+        else
+            text.text = "지금 나가도 탈주로 처리되지 않습니다\n정말로 나가시겠습니까?";
     }
 
     // WarningPopup을 비활성화하는 함수
@@ -120,7 +193,18 @@ public class MenuUI : MonoBehaviour
             return;
         }
 
-        WorldManager.Inst.OnGameResult();
+        if (BackEndMatchManager.GetInstance().IsOfflineMode)
+        {
+            // 싱글 테스트 모드: 로그인하지 않아 돌아갈 메인 메뉴가 없다
+            WorldManager.Inst.OnGameResult();
+            return;
+        }
+
+        // 연결이 끊기기 전(Result 상태로 바꾸기 전)에 탈주인지 판단한다
+        if (BackEndMatchManager.GetInstance().IsDesertion()) BackEndMatchManager.GetInstance().StartMatchPenalty();
+
+        // 결과를 올리지 않고 게임 서버에서 나간 뒤 메인 메뉴로 돌아간다 (Result 상태 → OnGameResult + 메인 메뉴 씬 전환)
+        Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);
     }
 
     public void OnSettingsButtonClick()

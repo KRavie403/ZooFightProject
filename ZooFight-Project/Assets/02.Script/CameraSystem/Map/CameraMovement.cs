@@ -24,6 +24,9 @@ public class CameraMovement : MonoBehaviour
     private void Update()
     {
         if (MenuUI.IsOpen) return;
+        // 결과 화면에서는 움직이지 않는다
+        Gamemanager.GameState state = Gamemanager.Inst.GetGameState();
+        if (state == Gamemanager.GameState.Over || state == Gamemanager.GameState.Result) return;
 
         CameraHandler();
         HandleKeyboardInput();

@@ -1,9 +1,5 @@
 fileFormatVersion: 2
-<<<<<<<< HEAD:ZooFight-Project/Assets/TheBackend/Resources/TheBackendSettings.asset.meta
 guid: 576099db6a2ed3f4dbf1835f50b72d62
-========
-guid: 47bc9a6934f97d94081ebebe6a25dc2b
->>>>>>>> develop:ZooFight-Project/Assets/InputSystem.inputsettings.asset.meta
 NativeFormatImporter:
   externalObjects: {}
   mainObjectFileID: 11400000

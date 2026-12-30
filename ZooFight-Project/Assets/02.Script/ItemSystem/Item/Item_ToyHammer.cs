@@ -90,15 +90,19 @@ public class Item_ToyHammer : Items , IHitScanner
     // 망치를 머리 위로 들어 올리는 시간(초). 나머지 시간(SmashImpactDelay까지) 동안 내리찍는다
     const float swingRaiseTime = 0.1f;
     // 자루의 기울기(도): 0이면 수직, 90이면 캐릭터 정면으로 수평, 그보다 크면 앞쪽 바닥을 향한다
-    const float swingHoldAngle = 60.0f;
+    const float swingHoldAngle = 72.0f;
     const float swingRaiseAngle = -15.0f;
-    const float swingImpactAngle = 105.0f;
+    const float swingImpactAngle = 90.0f;
     // 자루 끝에서 손으로 쥐는 곳까지의 거리
     const float gripOffset = 0.08f;
+    // 망치 머리의 모양 (망치 기준): 자루 끝에서 머리 가운데까지의 높이, 앞뒤로 뻗은 길이의 절반, 굵기의 절반
+    const float headHeight = 0.43f;
+    const float headHalfLength = 0.24f;
+    const float headRadius = 0.12f;
 
-    protected override void LateUpdate()
+    public override void UpdateHeldPose(Vector3 carryPoint, Quaternion bodyRotation, float carryWeight, bool isUpright)
     {
-        base.LateUpdate();
+        base.UpdateHeldPose(carryPoint, bodyRotation, carryWeight, isUpright);
         if (swingTime < 0.0f || myPlayer == null || transform.parent != myPlayer.ItemPoint) return;
 
         // 손목 각도를 그대로 따르면 내리찍는 순간 머리가 위를 향하므로, 손의 위치만 따라가고 각도는 캐릭터 정면을 기준으로 정한다
@@ -115,6 +119,13 @@ public class Item_ToyHammer : Items , IHitScanner
         }
         transform.rotation = myPlayer.transform.rotation * Quaternion.Euler(angle, 0.0f, 0.0f);
         transform.position = myPlayer.ItemPoint.position - transform.up * (gripOffset * transform.lossyScale.y);
+        // 머리 위로 들어 올릴 때 캐릭터의 머리를 뚫지 않게 옆으로 비키고, 내리찍을 때 바닥에 묻히지 않게 한다
+        if (isUpright) PushOutOfBody(bodyRotation, actionClearMargin);
+        float scale = transform.lossyScale.y;
+        float headBottom = transform.TransformPoint(Vector3.up * headHeight).y
+            - (Mathf.Abs(transform.forward.y) * headHalfLength + Mathf.Abs(transform.up.y) * headRadius) * scale;
+        float sink = myPlayer.transform.position.y - headBottom;
+        if (sink > 0.0f) transform.position += Vector3.up * sink;
     }
 
     /// <summary>

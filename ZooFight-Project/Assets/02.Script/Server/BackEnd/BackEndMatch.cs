@@ -281,6 +281,7 @@ public partial class BackEndMatchManager : MonoBehaviour
         if (roomInfo == null)
         {
             Debug.LogError("재접속 할 룸 정보가 존재하지 않습니다.");
+            ProcessReconnectFail();
             return;
         }
         ErrorInfo errorInfo;
@@ -295,10 +296,52 @@ public partial class BackEndMatchManager : MonoBehaviour
         {
             var debugLog = string.Format(FAIL_ACCESS_INGAME, errorInfo.ToString(), string.Empty);
             Debug.Log(debugLog);
+            ProcessReconnectFail();
+            return;
         }
 
         isConnectInGameServer = true;
         isJoinGameRoom = false;
         isReconnectProcess = true;
+        isWaitingReconnect = true;
+
+        if (reconnectTimeoutRoutine != null) StopCoroutine(reconnectTimeoutRoutine);
+        reconnectTimeoutRoutine = StartCoroutine(ReconnectTimeout());
+    }
+
+    // 재접속을 요청하고 서버의 응답을 기다리는 중인지
+    private bool isWaitingReconnect = false;
+
+    // 재접속 응답을 기다리는 최대 시간(초)
+    private const float RECONNECT_TIMEOUT = 15.0f;
+    private Coroutine reconnectTimeoutRoutine = null;
+
+    // 서버가 끝까지 응답하지 않으면 재접속에 실패한 것으로 처리한다
+    private IEnumerator ReconnectTimeout()
+    {
+        yield return new WaitForSecondsRealtime(RECONNECT_TIMEOUT);
+        reconnectTimeoutRoutine = null;
+        if (!isWaitingReconnect) yield break;
+
+        Debug.LogWarning("재접속 응답이 없어 재접속을 중단합니다.");
+        // 접속 종료 이벤트에서 실패 처리가 한 번 더 실행되지 않게 먼저 끈다
+        isWaitingReconnect = false;
+        Backend.Match.LeaveGameServer();
+        ProcessReconnectFail();
+    }
+
+    // 재접속에 실패하면 연결되지 않은 상태로 두고, 매칭 화면을 처음 상태로 되돌려 다시 매칭할 수 있게 한다
+    private void ProcessReconnectFail()
+    {
+        isWaitingReconnect = false;
+        isReconnectProcess = false;
+        isConnectInGameServer = false;
+        JoinMatchServer();
+
+        MainMenuManager mainMenu = MainMenuManager.GetInstance();
+        if (mainMenu != null)
+        {
+            mainMenu.MatchFailCallback();
+        }
     }
 }

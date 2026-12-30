@@ -76,6 +76,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public GrabPoint grabPoint;
     public Transform AttackPoint;
     public Transform ItemPoint;
+    // 머리(귀 포함)의 반지름 (캐릭터 크기 1 기준). 손에 든 아이템이 머리를 뚫지 않게 할 때 쓴다
+    [SerializeField] float headRadius = 0.21f;
+    public float HeadRadius => headRadius;
 
 
     // 이펙트 작용점
@@ -414,6 +417,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     protected override void Update()
     {
         base.Update();
+        pushPose?.Restore();
         //MoveStateCheck();
         PlayerSM.CurrentState.LogicUpdate();
         //if (Input.GetKeyDown(KeyCode.Space))
@@ -425,10 +429,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isOwner)
         {
             UpdateGrabAlign();
+            UpdateCharacterGrab();
             StatusPolling();
             // AI는 아직 아이템을 쓰지 않으므로 받지 않는다
             if (!IsAIControlled) AutoGiveItem();
             SendHpIfChanged();
+        }
+        else
+        {
+            UpdateCharacterGrab();
+            // 다른 플레이어의 아이템은 메시지로 받는다. 여기서는 상태 창에 보여 줄 시간만 잰다
+            UpdateItemGiveTimer();
         }
 
         UpdateUpperBodyLayer();
@@ -441,7 +452,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         //PlayerSM.CurrentState.PhysicsUpdate();
 
         // 애니메이션이 적용된 뒤 손 위치를 읽어야 하므로 LateUpdate에서 한다
+        UpdatePushPose();
+        UpdateItemCarry();
         HoldDrinkItem();
+        UpdateThrowPreview();
 
     }
 
@@ -499,7 +513,6 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             nextAIIdleSendTime = Time.time + 1.0f;
         }
 
-        Logger.Log($"캐릭터 정보 보내는 중: curPos: {data.curPos}, curRot: {data.curRot}, curAxis: {data.curAxis}");
         BackEndMatchManager.GetInstance()
             .SendDataToInGame(data);
     }
@@ -585,19 +598,45 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         isRunning = IsRunning;
     }
 
-    // 실제로 달리는지. 달리기 키를 누르고 있어도 마시는 동안과 탈진한 동안은 걷는다
-    bool IsRunActive => isRunning && !isDrinking && !IsExhausted;
+    // 실제로 달리는지. 달리기 키를 누르고 있어도 마시는 동안, 탈진한 동안, 캐릭터를 잡거나 잡힌 동안은 걷는다
+    bool IsRunActive => isRunning && !isDrinking && !IsExhausted && !IsHoldingCharacter && !IsHeldByCharacter;
 
     // 달리기, 탈진, 소인화를 모두 반영한 지금 이동 속도
     float CurMoveSpeed => MoveSpeed
         * (IsRunActive ? RunSpeedRate : 1.0f)
         * (IsExhausted ? exhaustSpeedRate : 1.0f)
-        * (IsShrunk ? shrinkRate : 1.0f);
+        * (IsShrunk ? shrinkRate : 1.0f)
+        * (IsHoldingCharacter ? grabberSpeedRate : 1.0f)
+        * (IsHeldByCharacter ? grabbedSpeedRate : 1.0f);
 
-    // 달리면서 블록을 옮길 때(밀기, 잡고 밀고 당기기)의 속도. 걷는 속도의 이 배수로 줄인다.
-    // 이때 다리 모션은 걷기라서, 달리기 속도를 그대로 쓰면 발이 미끄러지며 블록이 너무 빨리 밀려 보인다
-    const float runPushRate = 1.3f;
-    float RunPushScale => IsRunActive && RunSpeedRate > runPushRate ? runPushRate / RunSpeedRate : 1.0f;
+    // 블록을 옮길 때(밀기, 잡고 밀고 당기기)의 속도. 걷는 속도의 배수다. 블록이 무겁게 느껴지도록 걷기보다 느리다
+    const float walkPushRate = 0.6f;
+    const float runPushRate = 0.8f;
+    // 블록에 힘을 주기 시작해서 움직일 때까지 버티는 시간과, 그 뒤 제 속도가 될 때까지의 시간
+    const float pushStartDelay = 0.15f;
+    const float pushRampTime = 0.5f;
+    // 이 시간보다 오래 힘을 주지 않으면 처음부터 다시 버틴다. 화면이 순간 끊긴 프레임은 계속 민 것으로 본다
+    const float pushResetTime = 0.15f;
+    BlockObject heavyBlock = null;
+    Vector3 heavyDir = Vector3.zero;
+    float heavyTime = 0.0f;
+    float heavyHold = 0.0f;
+
+    /// <summary>
+    /// dir 쪽으로 블록을 옮기려는 이번 프레임의 이동에 곱할 배수. 힘을 주는 동안 매 프레임 한 번 부른다
+    /// </summary>
+    float GetPushScale(BlockObject block, Vector3 dir)
+    {
+        bool isKeepPushing = block == heavyBlock && Vector3.Dot(dir, heavyDir) > 0.9f && Time.time - heavyTime <= Mathf.Max(pushResetTime, Time.deltaTime * 1.5f);
+        heavyHold = isKeepPushing ? heavyHold + Time.deltaTime : 0.0f;
+        heavyBlock = block;
+        heavyDir = dir;
+        heavyTime = Time.time;
+
+        // 버티는 동안에도 아주 조금은 움직여, 미는 중으로 처리되게 한다
+        float ramp = Mathf.Lerp(0.02f, 1.0f, Mathf.SmoothStep(0.0f, 1.0f, (heavyHold - pushStartDelay) / pushRampTime));
+        return ramp * (IsRunActive ? runPushRate / Mathf.Max(RunSpeedRate, runPushRate) : walkPushRate);
+    }
 
     public bool GetIsRunning()
     {
@@ -886,16 +925,28 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isGrab && grabPoint.curGrabBlock != null && grabPoint.curGrabBlock.GrabAxis != Vector3.zero)
         {
             Vector3 grabAxis = grabPoint.curGrabBlock.GrabAxis;
-            float along = Vector3.Dot(moveDelta, grabAxis) * RunPushScale;
+            float along = Vector3.Dot(moveDelta, grabAxis);
+            if (Mathf.Abs(along) > 1e-6f) along *= GetPushScale(grabPoint.curGrabBlock, grabAxis * Mathf.Sign(along));
 
             // 블록이 벽이나 다른 블록에 막히면 플레이어도 그 거리까지만 움직인다 (블록 안으로 파고들지 않게)
             float sign = Mathf.Sign(along);
             float movable = grabPoint.curGrabBlock.GetMovableDistance(grabAxis * sign, Mathf.Abs(along), this);
             moveDelta = grabAxis * (sign * movable);
 
+            // 잡고 밀거나 당길 때도 그냥 밀 때와 같은 미는 자세를 쓴다. 막힌 채 당기는 것은 멈춘 것으로 본다
+            bool isGrabPushing = Mathf.Abs(along) > 1e-6f && Vector3.Dot(grabAxis * sign, grabFaceNormal) < 0.0f;
+            if (isGrabPushing || moveDelta.sqrMagnitude >= 1e-8f)
+            {
+                lastPushContactTime = Time.time;
+                pushedBlock = grabPoint.curGrabBlock;
+            }
+
             if (moveDelta.sqrMagnitude < 1e-8f)
             {
-                MoveMotionStop();
+                // 막혀서 움직이지 않아도 미는 동안은 미는 모션을 유지한다
+                Vector3 localPush = Quaternion.Inverse(transform.rotation) * -grabFaceNormal;
+                if (isGrabPushing) UpdateMoveAnimation(new Vector2(localPush.x, localPush.z));
+                else MoveMotionStop();
                 return;
             }
 
@@ -1069,6 +1120,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (isPushing) return;
         // 미끄러지면 잡고 있던 블록을 놓는다
         if (isGrab || isGrabAligning) DeGrab();
+        BreakCharacterGrab();
 
         if (!isSliding)
         {
@@ -1147,6 +1199,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         // 밀려나면 잡고 있던 블록을 놓는다
         if (isGrab || isGrabAligning) DeGrab();
+        BreakCharacterGrab();
 
         // 미끄러지는 중이면 미끄러짐을 끊고 밀려난다. 끊긴 미끄러짐 코루틴은 끝 처리를 못 하므로 여기서 해제한다
         if (isSliding)
@@ -1242,6 +1295,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         // 기절/속박 중에는 점프하지 않는다
         if (IsMoveLocked) return;
+        // 잡힌 동안에는 뛰는 대신 벗어나려고 버둥거리고, 잡고 있는 동안에는 뛰지 않는다
+        if (IsHeldByCharacter)
+        {
+            StruggleFromGrab();
+            return;
+        }
+        if (IsHoldingCharacter) return;
         // 아이템 사용 동작(던지기·내리찍기 등)이 끝날 때까지와 쓰러짐·일어남 중에는 점프하지 않는다
         if (PlayerSM.CurrentState == p_States[pState.ItemUse]
             || PlayerSM.CurrentState == p_States[pState.Down]
@@ -1355,6 +1415,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     // 잡기 시작 판정: 캐릭터 정면과 블록 면을 마주보는 방향의 차이가 이 각도 이내여야 잡는다
     const float grabFacingAngle = 45.0f;
+    // 옆에 있는 블록과 캐릭터는 정면에서 이 각도까지 잡는다. 정면에 잡을 것이 있으면 그쪽이 먼저다
+    const float grabSideAngle = 135.0f;
+    // 옆으로 잡을 때는 몸에서 이 거리(중심에서 블록 면까지) 이내여야 한다. 앞보다 짧게 두어 지나가다 옆 블록이 잡히지 않게 한다
+    const float grabSideReach = 0.5f;
     // 잡기 시작 판정: 캐릭터 중심에서 블록 면까지 이 거리 이내여야 잡는다 (GrabPoint 감지 구의 앞쪽 끝)
     const float grabReach = 0.8f;
     // 잡은 뒤 블록 면과 캐릭터 콜라이더 사이에 두는 간격
@@ -1366,6 +1430,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     float grabAlignTimer = 0.0f;
     Vector3 grabAlignStart;
     Vector3 grabAlignTarget;
+    Vector3 grabFaceNormal;     // 잡은 면의 바깥 방향
     bool hasGrabYaw = false;
     float grabYaw = 0.0f;
 
@@ -1378,13 +1443,23 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void Grab()
     {
         if (isGrab) return;
-        // 탈진한 동안에는 블록을 잡지 못한다
+        // 탈진한 동안에는 블록도 캐릭터도 잡지 못한다
         if (IsExhausted) return;
         // 쓰러졌거나 일어나는 중에는 잡지 않는다
         if (PlayerSM.CurrentState == p_States[pState.Down] || PlayerSM.CurrentState == p_States[pState.Recovery]) return;
 
-        // 정면으로 마주본 블록 면이 없으면 잡지 않는다 (측면, 비스듬한 접근, 모서리)
-        if (!FindGrabTarget(out BlockObject block, out Vector3 faceNormal)) return;
+        if (IsHoldingCharacter || IsHeldByCharacter) return;
+
+        // 정면 블록, 정면 캐릭터, 옆 블록, 옆 캐릭터 순서로 잡는다
+        if (!FindGrabTarget(false, out BlockObject block, out Vector3 faceNormal))
+        {
+            if (TryGrabCharacter(grabFacingAngle)) return;
+            if (!FindGrabTarget(true, out block, out faceNormal))
+            {
+                TryGrabCharacter(characterGrabSideAngle);
+                return;
+            }
+        }
 
         block.Grab(this, faceNormal);
 
@@ -1396,12 +1471,185 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void DeGrab()
     {
         isGrabAligning = false;
+        ReleaseCharacter(this);
         if (grabPoint.curGrabBlock != null)
         {
             isGrab = false;
             grabPoint.curGrabBlock.DeGrab(this);
         }
     }
+
+    #region 캐릭터 잡기
+
+    // 블록 잡기와 같은 키로 앞에 있는 캐릭터(팀 구분 없음)를 잡아 끌어온다. 블록을 잡을 수 있으면 블록이 먼저다.
+    // 잡힌 캐릭터가 끌려가는 움직임은 그 플레이어의 클라이언트가 계산한다(각자 자기 이동에 권한이 있다). 수치는 임시값
+    [SerializeField] float characterGrabTime = 1.5f;            // 최대로 잡고 있는 시간
+    [SerializeField] float characterGrabImmuneTime = 3.0f;      // 풀려난 뒤 다시 잡히지 않는 시간
+    [SerializeField] int characterGrabEscapeCount = 5;          // 벗어나는 데 필요한 점프 키 횟수
+    [SerializeField, Range(0.1f, 1.0f)] float grabberSpeedRate = 0.6f;
+    [SerializeField, Range(0.1f, 1.0f)] float grabbedSpeedRate = 0.4f;
+    const float characterGrabReach = 0.5f;                      // 두 캐릭터의 몸 사이가 이 거리 이내여야 잡는다
+    const float characterGrabBreakReach = 1.0f;                 // 이보다 멀어지면 놓친다
+    const float characterGrabGap = 0.03f;                       // 끌어와 붙였을 때 몸 사이의 간격
+    const float characterGrabSideAngle = 110.0f;                // 옆에 있는 캐릭터는 정면에서 이 각도까지 잡는다
+    const float characterGrabBreakAngle = 135.0f;               // 잡은 쪽이 이보다 많이 돌아서면 놓친다
+    const float characterGrabMaxHeight = 0.5f;                  // 높이 차이가 이보다 크면 잡지 못한다
+    const float characterGrabNetworkMargin = 0.5f;              // 놓기 메시지를 받지 못해도 이만큼 더 지나면 푼다
+
+    PlayerController heldCharacter = null;      // 내가 잡고 있는 캐릭터
+    PlayerController heldBy = null;             // 나를 잡고 있는 캐릭터
+    float characterGrabEndTime = 0.0f;
+    float characterGrabImmuneEndTime = 0.0f;
+    int escapeCount = 0;
+
+    public bool IsHoldingCharacter => heldCharacter != null;
+    public bool IsHeldByCharacter => heldBy != null;
+
+    bool IsDownOrRecovering => PlayerSM.CurrentState == p_States[pState.Down] || PlayerSM.CurrentState == p_States[pState.Recovery];
+
+    // 몸과 몸 사이의 수평 거리와 이 캐릭터에서 other로 가는 수평 방향
+    float GetBodyGap(PlayerController other, out Vector3 dir)
+    {
+        dir = Vector3.ProjectOnPlane(other.transform.position - transform.position, Vector3.up);
+        float dist = dir.magnitude;
+        dir = dist > 1e-4f ? dir / dist : transform.forward;
+        return dist - GetBodyRadius() - other.GetBodyRadius();
+    }
+
+    bool CanBeHeldBy(PlayerController grabber)
+    {
+        return heldBy == null && heldCharacter != grabber && Time.time >= characterGrabImmuneEndTime
+            && !IsDownOrRecovering && !Gamemanager.Inst.IsGameEnd;
+    }
+
+    /// <summary>
+    /// 정면에서 maxAngle 안, 손이 닿는 거리에서 가장 가까운 캐릭터를 잡고 다른 클라이언트에 알린다. 잡았으면 true
+    /// </summary>
+    bool TryGrabCharacter(float maxAngle)
+    {
+        if (heldCharacter != null || heldBy != null) return false;
+        // 기절·밀려남·아이템 사용 중에는 손을 쓸 수 없다
+        if (IsMoveLocked || isForceMoving || PlayerSM.CurrentState == p_States[pState.ItemUse] || Gamemanager.Inst.IsGameEnd) return false;
+
+        PlayerController target = null;
+        float bestGap = characterGrabReach;
+        foreach (Collider col in Physics.OverlapSphere(transform.position, characterGrabReach + 1.0f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            PlayerController other = col.GetComponentInParent<PlayerController>();
+            if (other == null || other == this || !other.CanBeHeldBy(this)) continue;
+            if (Mathf.Abs(other.transform.position.y - transform.position.y) > characterGrabMaxHeight) continue;
+
+            float gap = GetBodyGap(other, out Vector3 dir);
+            if (gap > bestGap || Vector3.Angle(transform.forward, dir) > maxAngle) continue;
+            // 사이에 벽이나 블록이 있으면 잡지 못한다
+            if (CastBody(dir, Mathf.Max(gap, 0.01f), out RaycastHit hit, default, true) && hit.collider.GetComponentInParent<PlayerController>() == null) continue;
+
+            bestGap = gap;
+            target = other;
+        }
+        if (target == null) return false;
+
+        StartCharacterHold(target);
+        SendCharacterGrab(this, target, true);
+        return true;
+    }
+
+    void StartCharacterHold(PlayerController target)
+    {
+        heldCharacter = target;
+        characterGrabEndTime = Time.time + characterGrabTime;
+        target.heldBy = this;
+        target.escapeCount = 0;
+
+        // 잡힌 캐릭터는 잡고 있던 블록과 캐릭터를 놓는다
+        if (target.isOwner) target.DeGrab();
+    }
+
+    void EndCharacterHold()
+    {
+        PlayerController target = heldCharacter;
+        heldCharacter = null;
+        if (target == null || target.heldBy != this) return;
+
+        target.heldBy = null;
+        target.characterGrabImmuneEndTime = Time.time + characterGrabImmuneTime;
+    }
+
+    // 잡고 있는 캐릭터를 놓는다. sender는 놓게 만든 쪽(잡은 캐릭터나 잡힌 캐릭터)이고, 이 클라이언트가 조종할 때만 알린다
+    void ReleaseCharacter(PlayerController sender)
+    {
+        if (heldCharacter == null) return;
+        PlayerController target = heldCharacter;
+        EndCharacterHold();
+        if (sender.isOwner) sender.SendCharacterGrab(this, target, false);
+    }
+
+    // 잡고 있던 것과 잡혀 있던 것을 모두 푼다 (쓰러짐, 밀려남, 미끄러짐)
+    void BreakCharacterGrab()
+    {
+        ReleaseCharacter(this);
+        if (heldBy != null) heldBy.ReleaseCharacter(this);
+    }
+
+    void SendCharacterGrab(PlayerController grabber, PlayerController target, bool isGrabbing)
+    {
+        Player grabberInfo = grabber.GetComponent<Player>();
+        Player targetInfo = target.GetComponent<Player>();
+        if (grabberInfo == null || targetInfo == null) return;
+        BackEndMatchManager.GetInstance().SendDataToInGame<PlayerGrabMessage>(
+            new PlayerGrabMessage(MySession, grabberInfo.GetIndex(), targetInfo.GetIndex(), isGrabbing));
+    }
+
+    /// <summary>
+    /// 다른 클라이언트가 알린 잡기. 잡힌 쪽이 내 캐릭터이고 잡힐 수 없는 상태면 놓으라고 답한다
+    /// </summary>
+    public void ReceiveCharacterGrab(PlayerController target)
+    {
+        if (target.heldBy == this) return;
+        if (!target.CanBeHeldBy(this))
+        {
+            if (target.isOwner) target.SendCharacterGrab(this, target, false);
+            return;
+        }
+        if (heldCharacter != null) EndCharacterHold();
+        StartCharacterHold(target);
+    }
+
+    public void ReceiveCharacterRelease(PlayerController target)
+    {
+        if (heldCharacter == target) EndCharacterHold();
+    }
+
+    void UpdateCharacterGrab()
+    {
+        if (heldCharacter != null)
+        {
+            if (Gamemanager.Inst.IsGameEnd) EndCharacterHold();
+            else if (isOwner)
+            {
+                float gap = GetBodyGap(heldCharacter, out Vector3 dir);
+                if (Time.time >= characterGrabEndTime || gap > characterGrabBreakReach
+                    || Vector3.Angle(transform.forward, dir) > characterGrabBreakAngle) ReleaseCharacter(this);
+            }
+            else if (Time.time >= characterGrabEndTime + characterGrabNetworkMargin) EndCharacterHold();
+        }
+
+        // 끌려가는 움직임은 잡힌 캐릭터를 조종하는 클라이언트에서만 계산한다
+        if (heldBy != null && isOwner && !isForceMoving)
+        {
+            float gap = GetBodyGap(heldBy, out Vector3 dir) - characterGrabGap;
+            if (gap > 0.0f) transform.position += dir * LimitForcedMove(dir, Mathf.Min(gap, MoveSpeed * Time.deltaTime));
+        }
+    }
+
+    // 잡힌 동안 점프 키를 연타하면 벗어난다
+    void StruggleFromGrab()
+    {
+        escapeCount++;
+        if (escapeCount >= characterGrabEscapeCount) heldBy.ReleaseCharacter(this);
+    }
+
+    #endregion
 
     // 걸어서 밀기: 이동 방향이 블록 면을 미는 방향과 이 각도 이내일 때만 민다 (비스듬하면 밀지 않고 물리 충돌로 막힌다)
     const float pushAngle = 45.0f;
@@ -1441,11 +1689,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 캐릭터가 블록의 어느 면 바깥에 있는지로 미는 축을 정한다. 블록은 0°/90°로만 배치되므로 면 방향이 월드 축이다
         Bounds b = block.GetGrabBounds();
         Vector3 rel = transform.position - b.center;
-        float outX = Mathf.Abs(rel.x) - b.extents.x;
-        float outZ = Mathf.Abs(rel.z) - b.extents.z;
-        Vector3 faceNormal = outX >= outZ
-            ? (rel.x >= 0.0f ? Vector3.right : Vector3.left)
-            : (rel.z >= 0.0f ? Vector3.forward : Vector3.back);
+        Vector3 faceNormal = PushPose.GetFaceNormal(b, transform.position);
         Vector3 pushDir = -faceNormal;
 
         // 정면으로 밀 때만 민다. 비스듬한 입력이나 모서리(캐릭터 중심이 면 폭 밖)에서는 밀지 않는다
@@ -1457,15 +1701,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (nearest.distance <= pushSkin + pushContactTolerance)
         {
             lastPushContactTime = Time.time;
+            pushedBlock = block;
         }
 
         // 미는 동안 캐릭터는 미는 축으로만 움직인다 (옆으로 미끄러지지 않게)
         float along = Vector3.Dot(flat, pushDir);
         float gap = Mathf.Max(0.0f, nearest.distance - pushSkin);
-        float pushAmount = (along - gap) * RunPushScale;
+        float pushAmount = along - gap;
         float pushed = 0.0f;
         if (pushAmount > 0.0f)
         {
+            pushAmount *= GetPushScale(block, pushDir);
             pushed = block.GetMovableDistance(pushDir, pushAmount, this);
             block.PushMove(pushDir * pushed);
         }
@@ -1556,6 +1802,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const string upperBodyLayerName = "UpperBody Layer";
     // 블록 면에 닿았다고 보는 거리 여유 (pushSkin 간격에 더한다)
     const float pushContactTolerance = 0.05f;
+    // 원격 캐릭터가 블록을 당기는지 볼 때의 거리. 캐릭터와 블록이 따라오는 시차가 달라 여유를 둔다
+    const float pullContactRange = 0.2f;
     // 마지막으로 블록 면에 닿은 뒤 이 시간 안이면 밀고 있는 것으로 본다
     const float pushAnimHoldTime = 0.1f;
     // 레이어 가중치가 0↔1로 바뀌는 시간(초)
@@ -1563,6 +1811,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     const float upperBodyRaiseTime = 0.04f;
 
     float lastPushContactTime = -1.0f;
+    BlockObject pushedBlock = null;     // 마지막으로 민 블록
+    PushPose pushPose = null;
     int upperBodyLayer = -2;   // -2: 아직 찾지 않음, -1: 이 캐릭터의 Animator에 레이어가 없음
 
     // 아이템 사용 모션: 상체 레이어의 상태를 한 번 재생하고, 하체는 기본 레이어의 Idle/걷기를 따른다.
@@ -1644,6 +1894,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         BeginDrinkHold();
         AudioManager.Inst.PlayItemSound("Drink(1)", transform.position);
     }
+
+    // 던지기, 주문, 마시기 같은 상체 모션을 재생하는 중인지
+    public bool IsUpperMotionPlaying => upperAction != null;
 
     /// <summary>
     /// 던지는 모션을 재생한다 (Bomb, BananaTrap, SpiderBomb, InkBomb)
@@ -1878,12 +2131,14 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    // 다 마신 병은 손에서 숨긴다. 효과가 끝날 때까지 아이템 칸은 그대로 차지한다
     void EndDrinkHold()
     {
         if (drinkItem != null && drinkItem.parent == drinkItemParent)
         {
             drinkItem.localPosition = drinkItemLocalPos;
             drinkItem.localRotation = drinkItemLocalRot;
+            if (drinkItem.TryGetComponent(out Items drink)) drink.SetModelVisible(false);
         }
         drinkItem = null;
     }
@@ -1900,9 +2155,93 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         Vector3 moveDir = transform.rotation * new Vector3(curNetAxis.x, 0.0f, curNetAxis.y);
         moveDir.y = 0.0f;
         if (moveDir.sqrMagnitude < 1e-6f) return false;
+        // 이동 방향 반대쪽에 붙은 블록이 같이 움직이고 있으면 잡고 당기는 중이다
+        if (CastBody(-moveDir.normalized, pullContactRange, out RaycastHit behind, default, true))
+        {
+            BlockObject pulled = behind.collider.GetComponentInParent<BlockObject>();
+            if (pulled != null && pulled.IsNetMovingAlong(moveDir))
+            {
+                pushedBlock = pulled;
+                return true;
+            }
+        }
         if (IsMovingBackward(moveDir.normalized)) return false;   // 뒤로 걸을 때는 밀지 않는다 (TryPushBlock과 같은 규칙)
         if (!CastBody(moveDir.normalized, pushSkin + pushContactTolerance, out RaycastHit hit)) return false;
-        return hit.collider.GetComponentInParent<BlockObject>() != null;
+        BlockObject block = hit.collider.GetComponentInParent<BlockObject>();
+        if (block != null) pushedBlock = block;
+        return block != null;
+    }
+
+    /// <summary>
+    /// 미는 동안 상체를 블록 쪽으로 돌리고 손을 블록 면에 붙인다. 캐릭터를 잡고 있으면 그 캐릭터에게 손을 뻗는다. 상체 모션(마시기, 던지기, 피격 등) 중에는 그 모션을 따른다
+    /// </summary>
+    void UpdatePushPose()
+    {
+        if (myAnim == null) return;
+        if (pushPose == null) pushPose = new PushPose(transform);
+
+        bool isUpperAction = upperAction != null;
+        bool isHoldingItem = curItems != null && curItems.gameObject.activeInHierarchy && !curItems.IsModelHidden && ItemPoint != null && curItems.transform.IsChildOf(ItemPoint);
+        // 잡고 있는 동안에는 멈춰 있어도 손을 붙여 둔다. 잡은 직후 위치와 방향을 맞추는 동안은 뺀다
+        BlockObject touchedBlock = isGrab && !isGrabAligning && grabPoint.curGrabBlock != null ? grabPoint.curGrabBlock
+            : IsPushingBlock() ? pushedBlock : null;
+        pushPose.Apply(isUpperAction ? null : touchedBlock, isUpperAction, !isHoldingItem,
+            isUpperAction || heldCharacter == null ? null : heldCharacter.transform,
+            heldCharacter != null ? heldCharacter.GetBodyRadius() : 0.0f);
+    }
+
+    // 아이템을 든 손의 자리 (캐릭터 기준, 크기 1). 흔드는 손을 그대로 따라가면 아이템이 몸을 뚫으므로 몸 옆에 고정한다
+    static readonly Vector3 carryPoint = new Vector3(0.2f, 0.24f, 0.04f);
+    const float carryBlendTime = 0.12f;
+    float carryWeight = 0.0f;
+
+    /// <summary>
+    /// 손에 든 아이템을 몸 옆에 들게 한다. 던지기, 쏘기 같은 상체 모션과 쓰러짐, 승패 모션에서는 애니메이션의 손을 따라간다
+    /// </summary>
+    void UpdateItemCarry()
+    {
+        bool isHolding = curItems != null && curItems.gameObject.activeInHierarchy && !curItems.IsModelHidden && ItemPoint != null && curItems.transform.parent == ItemPoint;
+        if (!isHolding || pushPose == null)
+        {
+            carryWeight = 0.0f;
+            return;
+        }
+        bool isUpright = !IsDownOrRecovering && !isResultMotion;
+        bool isCarrying = isUpright && upperAction == null;
+        carryWeight = Mathf.MoveTowards(carryWeight, isCarrying ? 1.0f : 0.0f, Time.deltaTime / carryBlendTime);
+        // 마시는 동안의 병 위치는 HoldDrinkItem이 정한다
+        if (isDrinking) return;
+
+        Quaternion bodyRotation = Quaternion.AngleAxis(pushPose.BodyAngle, Vector3.up) * transform.rotation;
+        Vector3 point = transform.position + bodyRotation * (carryPoint * transform.lossyScale.y);
+        pushPose.CarryRight(ItemPoint, point, carryWeight);
+        curItems.UpdateHeldPose(point, bodyRotation, carryWeight, isUpright);
+
+        // 큰 아이템은 겉면에 손을 얹는다. 아이템은 손의 자식이므로 손만 옮기고 제자리에 되돌린다
+        if (!isUpright || carryWeight <= 0.0f || !curItems.TryGetGripPoint(bodyRotation, out Vector3 grip)) return;
+        Transform item = curItems.transform;
+        Vector3 itemPosition = item.position;
+        Quaternion itemRotation = item.rotation;
+        pushPose.CarryRight(ItemPoint, grip, carryWeight);
+        item.SetPositionAndRotation(itemPosition, itemRotation);
+    }
+
+    ThrowPreview throwPreview;
+
+    /// <summary>
+    /// 던지는 아이템을 준비한 동안 날아갈 경로와 떨어질 자리를 내 화면에만 보여 준다. 쓸 수 없는 상태(기절, 탈진)에서는 숨긴다
+    /// </summary>
+    void UpdateThrowPreview()
+    {
+        bool canThrow = Gamemanager.Inst.currentPlayer == this && curItems != null && curItems.gameObject.activeInHierarchy
+            && !isResultMotion && PlayerSM.CurrentState == p_States[pState.ItemReady] && !IsStunned && !IsItemBlockedByExhaustion;
+        if (!canThrow)
+        {
+            if (throwPreview != null) throwPreview.Hide();
+            return;
+        }
+        if (throwPreview == null) throwPreview = gameObject.AddComponent<ThrowPreview>();
+        throwPreview.Show(curItems);
     }
 
     void UpdateUpperBodyLayer()
@@ -1978,10 +2317,10 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
-    /// GrabPoint 감지 구 안의 블록 중, 캐릭터가 정면으로 마주보고 면 폭 안에 서 있는 면을 고르는 함수.
+    /// GrabPoint 감지 구 안의 블록 중, 캐릭터가 정면으로 마주보고 면 폭 안에 서 있는 면을 고르는 함수. isSide면 몸 바로 옆에 있는 면을 고른다.
     /// 블록은 0°/90°로만 배치되므로 면 방향은 월드 ±x, ±z 중 하나다
     /// </summary>
-    bool FindGrabTarget(out BlockObject target, out Vector3 faceNormal)
+    bool FindGrabTarget(bool isSide, out BlockObject target, out Vector3 faceNormal)
     {
         target = null;
         faceNormal = Vector3.zero;
@@ -2000,6 +2339,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             Vector3 s = sensor.transform.lossyScale;
             sensorRadius = sensor.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
         }
+        if (isSide)
+        {
+            // 감지 구는 앞에 있으므로 옆은 몸 가운데를 중심으로 찾는다. 높이는 감지 구와 같게 둔다
+            sensorCenter = new Vector3(transform.position.x, sensorCenter.y, transform.position.z);
+            sensorRadius = grabSideReach;
+        }
         foreach (Collider col in Physics.OverlapSphere(sensorCenter, sensorRadius, ~0, QueryTriggerInteraction.Collide))
         {
             BlockObject block = col.GetComponentInParent<BlockObject>();
@@ -2010,7 +2355,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             candidates.Add(grabPoint.GrabableBlock);
         }
 
-        float minFacing = Mathf.Cos(grabFacingAngle * Mathf.Deg2Rad);
+        float minFacing = Mathf.Cos((isSide ? grabSideAngle : grabFacingAngle) * Mathf.Deg2Rad);
+        float reach = isSide ? grabSideReach : grabReach;
         float bodyRadius = GetBodyRadius();
         Vector3 pos = transform.position;
         float bestDist = float.MaxValue;
@@ -2021,13 +2367,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             Bounds b = block.GetGrabBounds();
             foreach (Vector3 n in normals)
             {
-                // 캐릭터가 이 면을 마주보는지 (정면이 면 안쪽 방향 -n과 45° 이내)
+                // 캐릭터가 이 면을 마주보는지 (정면이 면 안쪽 방향 -n과 45° 이내, 옆으로 잡을 때는 135° 이내)
                 if (Vector3.Dot(forward, -n) < minFacing) continue;
 
                 // 면에서 캐릭터 중심까지 거리. 블록 안쪽으로 몸 반지름 이상 들어가 있거나 손이 닿지 않으면 제외
                 float halfDepth = Mathf.Abs(Vector3.Dot(b.extents, n));
                 float dist = Vector3.Dot(pos - b.center, n) - halfDepth;
-                if (dist < -bodyRadius || dist > grabReach) continue;
+                if (dist < -bodyRadius || dist > reach) continue;
 
                 // 캐릭터 중심이 면 폭 안에 있어야 한다 (모서리, 옆면 끝에서는 잡지 않는다)
                 Vector3 side = Vector3.Cross(Vector3.up, n);
@@ -2047,7 +2393,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     }
 
     /// <summary>
-    /// 잡은 면 앞(면 + 몸 반지름 + 간격)으로 위치를, 면을 마주보는 방향으로 몸을 맞추기 시작한다. 좌우 위치와 높이는 그대로 둔다
+    /// 잡은 면 앞(면 + 몸 반지름 + 간격)으로 위치를, 면을 마주보는 방향(옆으로 잡았으면 면과 나란한 방향)으로 몸을 맞추기 시작한다. 좌우 위치와 높이는 그대로 둔다
     /// </summary>
     void StartGrabAlign(BlockObject block, Vector3 faceNormal)
     {
@@ -2061,7 +2407,11 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         grabAlignTimer = 0.0f;
         isGrabAligning = true;
 
-        grabYaw = Quaternion.LookRotation(-faceNormal, Vector3.up).eulerAngles.y;
+        // 옆으로 잡았으면 블록이 있던 쪽 옆구리가 면을 향하게 한다. 상체는 PushPose가 면 쪽으로 돌린다
+        grabFaceNormal = faceNormal;
+        float sideAngle = Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward, Vector3.up), -faceNormal, Vector3.up);
+        grabYaw = Quaternion.LookRotation(-faceNormal, Vector3.up).eulerAngles.y
+            - (Mathf.Abs(sideAngle) > grabFacingAngle ? 90.0f * Mathf.Sign(sideAngle) : 0.0f);
         hasGrabYaw = true;
     }
 
@@ -2241,6 +2591,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (IsStunned) return;
         if (IsItemBlockedByExhaustion) return;
 
+        // 아이템을 쓰면 잡고 있던 캐릭터를 놓는다
+        ReleaseCharacter(this);
         PlayerSM.ChangeState(p_States[pState.ItemUse]);
         curItems.ItemUse();
 
@@ -2358,9 +2710,54 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    /// <summary>
+    /// 가지고 있는 아이템을 버리는 함수. 버린 아이템은 바로 사라지고, 다른 클라이언트에도 알린다
+    /// </summary>
+    public void DiscardItem()
+    {
+        if (curItems == null) return;
+        // 이미 사용한 아이템(사용 동작 중, 지속 효과 중)은 버릴 수 없다
+        if (curItems.IsItemUsed) return;
+        if (PlayerSM.CurrentState == p_States[pState.ItemUse]) return;
+        if (PlayerSM.CurrentState == p_States[pState.Down]) return;
+        if (PlayerSM.CurrentState == p_States[pState.Recovery]) return;
+        if (IsStunned) return;
+
+        ExecuteDiscardItem();
+
+        ItemDrop msg = new ItemDrop(BackEndMatchManager.GetInstance().GetMySessionId(), transform.position);
+        BackEndMatchManager.GetInstance().SendDataToInGame<ItemDrop>(msg);
+    }
+
+    /// <summary>
+    /// 쓰지 않은 아이템을 풀로 돌려보내고 칸을 비운다. 다른 클라이언트의 버리기 알림(WorldManager)에서는 이것만 실행한다
+    /// </summary>
+    public void ExecuteDiscardItem()
+    {
+        if (curItems == null) return;
+        if (curItems.IsItemUsed) return;
+
+        bool wasItemReady = PlayerSM.CurrentState == p_States[pState.ItemReady];
+        Items oldItem = curItems;
+        oldItem.ReturnItem();
+        curItems = null;
+
+        if (wasItemReady)
+        {
+            // 밀려나는 중에는 MoveStateCheck가 상태를 바꾸지 않으므로, 아이템 없이 준비 상태로 남지 않게 먼저 Idle로 바꾼다
+            PlayerSM.ChangeState(p_States[pState.Idle]);
+            MoveStateCheck();
+        }
+    }
+
     // 아이템이 없을 때 자동 지급까지 걸리는 시간(초)
     [SerializeField] float itemGiveInterval = 10.0f;
     float itemGiveTimer = 0.0f;
+
+    /// <summary>
+    /// 다음 아이템이 지급될 때까지의 진행 (0~1). 아이템을 가지고 있거나 쓴 아이템의 효과가 남아 있으면 0
+    /// </summary>
+    public float ItemGiveRatio => itemGiveInterval > 0.0f ? Mathf.Clamp01(itemGiveTimer / itemGiveInterval) : 0.0f;
 
     /// <summary>
     /// 인게임 중 아이템이 없는 상태로 itemGiveInterval 초가 지나면 무작위 아이템을 지급하는 함수
@@ -2368,19 +2765,24 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// </summary>
     void AutoGiveItem()
     {
+        UpdateItemGiveTimer();
+        if (itemGiveTimer < itemGiveInterval)
+            return;
+
+        itemGiveTimer = 0.0f;
+        GetItem();
+    }
+
+    // 인게임 중 아이템이 없는 동안의 시간을 잰다
+    void UpdateItemGiveTimer()
+    {
         if (Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame
             || curItems != null)
         {
             itemGiveTimer = 0.0f;
             return;
         }
-
         itemGiveTimer += Time.deltaTime;
-        if (itemGiveTimer < itemGiveInterval)
-            return;
-
-        itemGiveTimer = 0.0f;
-        GetItem();
     }
 
 
@@ -2398,6 +2800,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     public void GetDamaged(float Damage)
     {
         Debug.Log("Damaged");
+        // 맞으면 잡고 있던 캐릭터를 놓친다
+        ReleaseCharacter(this);
         if(isShield)
         {
             CurShield -= Damage;
@@ -2507,7 +2911,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         {
             if (isOwner)
             {
-                if (IsSprinting)
+                // 캐릭터를 잡고 있는 동안에도 달릴 때처럼 줄어든다
+                if (IsSprinting || IsHoldingCharacter)
                 {
                     CurSP -= Time.deltaTime * SPConsumption;
                     if (CurSP <= 0.0f) StartExhaustion();
@@ -2536,6 +2941,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     {
         exhaustEndTime = Time.time + exhaustTime;
         if (isGrab || isGrabAligning) DeGrab();
+        ReleaseCharacter(this);
         // 준비한 아이템은 내려놓는다 (다른 클라이언트에도 알림)
         if (PlayerSM.CurrentState == p_States[pState.ItemReady] && IsItemBlockedByExhaustion) ItemReady();
     }
@@ -2629,6 +3035,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     public void GetStun(float time)
     {
+        ReleaseCharacter(this);
         StartCoroutine(Stun(time));
     }
 
@@ -2793,6 +3200,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         // 쓰러지면 잡고 있던 블록을 놓는다
         if (isGrab || isGrabAligning) DeGrab();
+        BreakCharacterGrab();
 
         // 공중에서 쓰러지면 점프를 끝낸 것으로 친다. 남겨 두면 착지할 때 Jump 상태가 아니라 JumpEnd가 불리지 않고,
         // isJump 때문에 일어난 뒤 MoveStateCheck가 아무것도 하지 않아 Recovery 상태에 계속 머문다

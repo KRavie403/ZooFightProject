@@ -16,10 +16,4 @@ public class EffTest : MonoBehaviour
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ps.Play(true);
     }
-
-    private void Update()
-    {
-        Logger.Log($"PS Count: {ps.particleCount}");
-        
-    }
 }

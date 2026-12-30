@@ -29,6 +29,7 @@ public class FindID : LoginBase
 
         btnFindID.interactable = false;
         SetMessage("메일 발송 중입니다.");
+        FindCustomID();
     }
 
     private void FindCustomID()

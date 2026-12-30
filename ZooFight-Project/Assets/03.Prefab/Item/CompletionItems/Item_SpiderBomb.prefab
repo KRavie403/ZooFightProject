@@ -65,6 +65,12 @@ MonoBehaviour:
   holdPosition: {x: 0.07079705, y: 0.18548034, z: 0.024182932}
   holdEuler: {x: 353.05, y: 323.55, z: 159.11}
   ItemEffect: 0
+  aimForward: 0
+  carryEuler: {x: 0, y: 0, z: 0}
+  carryOffset: {x: 0, y: -0.2, z: -0.04}
+  bodyClearRadius: 0.235
+  bodyClearCenter: {x: 0, y: 0.24, z: 0}
+  gripDirection: {x: -0.75, y: 0.45, z: -0.5}
 --- !u!1001 &2902408076521627375
 PrefabInstance:
   m_ObjectHideFlags: 0

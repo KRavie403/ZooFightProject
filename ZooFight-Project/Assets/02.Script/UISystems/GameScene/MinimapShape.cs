@@ -12,6 +12,9 @@ public class MinimapShape : MaskableGraphic
     readonly Vector2[] points = new Vector2[maxPoints];
     int pointCount = 0;
 
+    // 0이면 속을 채우고, 0보다 크면 다각형 안쪽으로 이 두께의 선만 그린다
+    public float lineWidth = 0.0f;
+
     /// <summary>
     /// 다각형 꼭짓점 설정. 볼록 다각형을 순서대로 넘긴다 (첫 꼭짓점 기준 부채꼴로 삼각형을 만든다)
     /// </summary>
@@ -35,6 +38,11 @@ public class MinimapShape : MaskableGraphic
     {
         vh.Clear();
         if (pointCount < 3) return;
+        if (lineWidth > 0.0f)
+        {
+            PopulateLine(vh);
+            return;
+        }
 
         UIVertex v = UIVertex.simpleVert;
         v.color = color;
@@ -47,5 +55,38 @@ public class MinimapShape : MaskableGraphic
         {
             vh.AddTriangle(0, i, i + 1);
         }
+    }
+
+    void PopulateLine(VertexHelper vh)
+    {
+        Vector2 center = Vector2.zero;
+        for (int i = 0; i < pointCount; i++) center += points[i] / pointCount;
+
+        UIVertex v = UIVertex.simpleVert;
+        v.color = color;
+        for (int i = 0; i < pointCount; i++)
+        {
+            Vector2 p = points[i];
+            Vector2 n1 = InwardNormal(points[(i + pointCount - 1) % pointCount], p, center);
+            Vector2 n2 = InwardNormal(p, points[(i + 1) % pointCount], center);
+            v.position = p;
+            vh.AddVert(v);
+            v.position = p + (n1 + n2) * (lineWidth / Mathf.Max(0.2f, 1.0f + Vector2.Dot(n1, n2)));
+            vh.AddVert(v);
+        }
+        for (int i = 0; i < pointCount; i++)
+        {
+            int a = i * 2;
+            int b = (i + 1) % pointCount * 2;
+            vh.AddTriangle(a, b, b + 1);
+            vh.AddTriangle(a, b + 1, a + 1);
+        }
+    }
+
+    static Vector2 InwardNormal(Vector2 from, Vector2 to, Vector2 center)
+    {
+        Vector2 dir = (to - from).normalized;
+        Vector2 normal = new Vector2(-dir.y, dir.x);
+        return Vector2.Dot(center - from, normal) < 0.0f ? -normal : normal;
     }
 }

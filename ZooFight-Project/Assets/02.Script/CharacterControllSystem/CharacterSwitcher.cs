@@ -12,6 +12,11 @@ public class CharacterSwitcher : MonoBehaviour
     [SerializeField]private Button _rightButton; 
     [SerializeField]private Button _leftButton;
     [SerializeField]private Button _selectButton;       // 캐릭터 선택 버튼
+    [SerializeField]private CharacterDisplayLight _displayLight;    // 메뉴 캐릭터 전용 조명
+
+    private Quaternion _spawnRotation = Quaternion.identity;
+    private Vector3 _spawnScale = Vector3.one;
+    private RuntimeAnimatorController _idleController;  // 씬에 놓인 캐릭터의 컨트롤러. 다른 캐릭터도 같은 대기 모션을 하게 한다
 
     private BackendGameData _gameData;                  // 이벤트를 해제할 때 쓸 참조 (씬이 끝날 때 Inst를 새로 만들지 않게)
 
@@ -22,6 +27,10 @@ public class CharacterSwitcher : MonoBehaviour
         if (currentCharacter != null)
         {
             spawnPoint = currentCharacter.transform.position;
+            _spawnRotation = currentCharacter.transform.rotation;
+            _spawnScale = currentCharacter.transform.localScale;
+            Animator animator = currentCharacter.GetComponentInChildren<Animator>();
+            if (animator != null) _idleController = animator.runtimeAnimatorController;
         }
 
     }
@@ -70,24 +79,32 @@ public class CharacterSwitcher : MonoBehaviour
         Logger.Log($"캐릭터 변경: {index}");
 
         // 기존 캐릭터 삭제
-        if (currentCharacter != null)
-        {
-            // 기존 캐릭터의 transform 값을 가져옴
-            Vector3 oldPosition = currentCharacter.transform.position;
-            Quaternion oldRotation = currentCharacter.transform.rotation;
-            Vector3 oldScale = currentCharacter.transform.localScale;
+        if (currentCharacter != null) Destroy(currentCharacter);
 
-            Destroy(currentCharacter);
+        // 항상 씬에 놓인 캐릭터의 자리와 크기로 만든다
+        currentCharacter = Instantiate(characterPrefabs[index], spawnPoint, _spawnRotation);
+        currentCharacter.transform.localScale = _spawnScale;
+        SetDisplayOnly(currentCharacter);
+        if (_displayLight != null) _displayLight.Apply(currentCharacter, index);
+    }
 
-            // 새로운 캐릭터 스폰
-            currentCharacter = Instantiate(characterPrefabs[index], oldPosition, oldRotation);
-            currentCharacter.transform.localScale = oldScale;  // 기존 스케일 값 적용
-        }
-        else
+    // 메뉴에서는 보여 주기만 한다. 게임용 스크립트(PlayerController)가 켜져 있으면 받은 위치가 없어 (0,0,0)으로 끌려가 화면에서 사라진다
+    private void SetDisplayOnly(GameObject character)
+    {
+        foreach (MonoBehaviour script in character.GetComponentsInChildren<MonoBehaviour>())
         {
-            // 처음 스폰할 때는 spawnPoint 사용
-            currentCharacter = Instantiate(characterPrefabs[index], spawnPoint, Quaternion.identity);
+            script.enabled = false;
         }
+        foreach (Rigidbody body in character.GetComponentsInChildren<Rigidbody>())
+        {
+            body.isKinematic = true;
+        }
+
+        // 강아지와 도마뱀 모델에는 Animator가 없다. 게임용 프리팹(DogPlayer, LizzardPlayer)처럼 루트에 붙인다
+        Animator animator = character.GetComponentInChildren<Animator>();
+        if (animator == null) animator = character.AddComponent<Animator>();
+        animator.applyRootMotion = false;
+        if (_idleController != null) animator.runtimeAnimatorController = _idleController;
     }
 
     public void UpdateGameData()

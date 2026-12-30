@@ -5,7 +5,7 @@ using UnityEngine;
 /// <summary>
 /// 아이템명 : 폭탄
 /// Value 1 데미지
-/// Value 2 폭탄 유지 시간
+/// Value 2 (사용 안 함) 착지하면 바로 터진다
 /// Value 3 폭발범위
 /// Value 4 폭탄 속도
 /// Value 5 사거리
@@ -142,25 +142,14 @@ public class Item_Bomb : Items ,IHitScanner
             });
         AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
 
-        float duringTime = 0;
-
-        // 던진 뒤 Value2초가 지나거나 적이 가까이(0.5) 오면 터진다
-        while (true)
+        while (!isMoveEnd)
         {
-            duringTime += Time.deltaTime;
-
-            if (isMoveEnd)
-            {
-                ScanHitTarget(0.5f);
-                if (isHit || duringTime >= Value2)
-                {
-                    Explode();
-                    break;
-                }
-            }
-
             yield return null;
         }
+
+        // 착지하면 조금 구르고 바로 터진다
+        yield return RollOnGround();
+        Explode();
 
         //myHitScanner.SetScanActive(false);
 
@@ -241,6 +230,10 @@ public class Item_Bomb : Items ,IHitScanner
 
 
 
+
+    protected override float ThrowRange => Value3;
+    protected override bool IsRolling => true;
+    protected override bool IsExplodingAtWall => true;
 
     // 던지는 아이템은 같은 던지기 모션을 쓴다
     protected override void PlayUseMotion()

@@ -47,6 +47,7 @@ namespace Protocol
         RoleAssign,     // 지시자 역할 배정 (호스트가 게임 씬 전환 직전에 보낸다)
         BlockOrder,     // 지시자의 블록 지시 (지시자 본인이 보낸다)
         PlayerHp,       // 플레이어의 현재 체력 (체력이 바뀐 플레이어 본인이 보낸다)
+        PlayerGrab,     // 캐릭터 잡기와 놓기 (잡을 때는 잡은 플레이어, 놓을 때는 잡은 플레이어나 잡힌 플레이어가 보낸다)
         Max
     }
 
@@ -257,6 +258,26 @@ namespace Protocol
         {
             this.playerSession = session;
             this.hp = hp;
+        }
+    }
+
+    /// <summary>
+    /// 캐릭터 잡기와 놓기. 잡을 때는 잡은 플레이어가 보내고, 놓을 때는 잡은 플레이어나 잡힌 플레이어(벗어남, 거절)가 보낸다.
+    /// 끌려가는 움직임은 잡힌 플레이어의 클라이언트가 계산해 이동 동기화로 알린다
+    /// </summary>
+    public class PlayerGrabMessage : Message
+    {
+        public SessionId playerSession;     // 보낸 플레이어
+        public SessionId grabberSession;
+        public SessionId targetSession;
+        public bool isGrab;
+
+        public PlayerGrabMessage(SessionId session, SessionId grabber, SessionId target, bool isGrab) : base(Type.PlayerGrab)
+        {
+            this.playerSession = session;
+            this.grabberSession = grabber;
+            this.targetSession = target;
+            this.isGrab = isGrab;
         }
     }
 

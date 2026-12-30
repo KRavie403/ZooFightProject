@@ -82,6 +82,7 @@ public class Player : MonoBehaviour
             // 씬의 아무 PlayerController가 아니라 이 캐릭터의 컨트롤러를 내 캐릭터로 지정
             Gamemanager.Inst.currentPlayer = GetComponent<PlayerController>();
             AddEffCameraToStack();
+            Commander.SetScreenCameraDrawing(false);
         }
 
         CharacterCamera cam = GetComponentInChildren<CharacterCamera>();
@@ -113,6 +114,13 @@ public class Player : MonoBehaviour
 
         playerModelObject = this.gameObject;
         playerModelObject.transform.rotation = Quaternion.Euler(0, rot, 0);
+
+        // 다른 플레이어의 캐릭터가 첫 위치 메시지를 받기 전에 원점으로 끌려가지 않게 생성된 자리를 목표로 둔다
+        if (TryGetComponent(out PlayerController controller))
+        {
+            controller.curNetPos = transform.position;
+            controller.curNetRot = transform.eulerAngles;
+        }
 
         rigidBody = this.GetComponent<Rigidbody>();
 

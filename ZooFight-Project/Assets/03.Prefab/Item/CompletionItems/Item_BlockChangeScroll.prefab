@@ -65,6 +65,10 @@ MonoBehaviour:
   holdEuler: {x: 49.18, y: 237.23, z: 97.32}
   ItemEffect: 0
   aimForward: 0
+  carryEuler: {x: -35, y: 0, z: 0}
+  carryOffset: {x: 0.08, y: -0.02, z: 0.02}
+  bodyClearRadius: 0.13
+  bodyClearCenter: {x: 0, y: 0, z: 0}
   myEffect: {fileID: 0}
   mySound: {fileID: 0}
   myBlock: {fileID: 0}
