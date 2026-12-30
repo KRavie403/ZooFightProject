@@ -128,11 +128,11 @@ public class MenuUI : MonoBehaviour
         if (text == null || match == null) return;
 
         if (match.IsDesertion())
-            text.text = "지금 나가면 탈주로 처리되며\n탈주에 따른 불이익이 있습니다.";
+            text.text = "지금 나가면 탈주로 처리되며\n탈주에 따른 불이익이 있습니다";
         else if (match.IsOfflineMode)
             text.text = "정말로 나가시겠습니까?";
         else
-            text.text = "지금 나가도 탈주로 처리되지 않습니다.\n정말로 나가시겠습니까?";
+            text.text = "지금 나가도 탈주로 처리되지 않습니다\n정말로 나가시겠습니까?";
     }
 
     // WarningPopup을 비활성화하는 함수
