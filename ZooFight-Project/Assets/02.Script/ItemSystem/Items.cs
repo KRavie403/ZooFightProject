@@ -541,12 +541,21 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     /// </summary>
     protected float GetClearDistance(Vector3 origin, Vector3 dir, float length)
     {
+        return GetClearDistance(origin, dir, length, out _);
+    }
+
+    // normal은 막은 면이 향한 방향 (막히지 않으면 zero)
+    protected float GetClearDistance(Vector3 origin, Vector3 dir, float length, out Vector3 normal)
+    {
         float distance = length;
+        normal = Vector3.zero;
         foreach (RaycastHit hit in Physics.RaycastAll(origin, dir, length, ~0, QueryTriggerInteraction.Ignore))
         {
             if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
             if (hit.collider.GetComponentInParent<Items>() != null) continue;
-            distance = Mathf.Min(distance, hit.distance);
+            if (hit.distance >= distance) continue;
+            distance = hit.distance;
+            normal = hit.normal;
         }
         return distance;
     }
