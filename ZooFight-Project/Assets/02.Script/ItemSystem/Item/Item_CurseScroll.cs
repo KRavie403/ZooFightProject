@@ -94,9 +94,11 @@ public class Item_CurseScroll : Items
         myPlayer.ItemUseEnd();
 
 
+        // 두루마리는 주문 모션이 끝나면 손에서 사라지고, 효과가 끝날 때까지 아이템 칸은 그대로 차지한다
         while (duringTime < Value1)
         {
             duringTime += Time.deltaTime;
+            HideModelAfterMotion();
 
 
             yield return null;

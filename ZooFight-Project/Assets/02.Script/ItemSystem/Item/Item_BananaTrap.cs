@@ -252,6 +252,9 @@ public class Item_BananaTrap : Items , IHitScanner
     }
 
 
+    // 바나나는 밟아야 걸리므로 놓일 자리만 작게 보여 준다
+    protected override float ThrowRange => 0.3f;
+
     // 던지는 아이템은 같은 던지기 모션을 쓴다
     protected override void PlayUseMotion()
     {

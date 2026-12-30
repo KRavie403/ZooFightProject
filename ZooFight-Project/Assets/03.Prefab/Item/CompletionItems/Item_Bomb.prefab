@@ -71,6 +71,7 @@ MonoBehaviour:
   carryOffset: {x: 0, y: -0.2, z: -0.04}
   bodyClearRadius: 0.235
   bodyClearCenter: {x: 0, y: 0.24, z: 0}
+  gripDirection: {x: -0.75, y: 0.45, z: -0.5}
   myEffect: {fileID: 0}
   NonActiveObj: {fileID: 0}
   ActivedObj: {fileID: 0}

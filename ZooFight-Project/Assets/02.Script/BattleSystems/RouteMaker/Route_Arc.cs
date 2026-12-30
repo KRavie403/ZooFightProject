@@ -108,6 +108,14 @@ public class Route_Arc : Route , IRoute
         }
     }
 
+    /// <summary>
+    /// 던진 물건이 지나는 위치. rate가 0이면 start, PI이면 던진 높이로 돌아와 착지한다 (ThrowPreview도 같은 식으로 그린다)
+    /// </summary>
+    public static Vector3 GetPoint(Vector3 start, Vector3 dir, float dist, float rate)
+    {
+        return start + dir * (dist * rate) + Vector3.up * (dist * Mathf.Sin(rate));
+    }
+
     public IEnumerator RouteMaker2(Transform Target,Vector3 Dir,float Speed,float Dist, UnityAction e = null)
     {
         float duringTime = 0;
@@ -128,8 +136,7 @@ public class Route_Arc : Route , IRoute
         {
             duringTime += Time.deltaTime;
 
-            pos = StartPos + dir * (Dist * duringTime / WholeTime);
-            pos.y = StartHeight + Dist * Mathf.Sin(duringTime / WholeTime);
+            pos = GetPoint(StartPos, dir, Dist, duringTime / WholeTime);
 
             Target.position = pos;
 

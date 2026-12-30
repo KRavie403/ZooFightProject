@@ -77,6 +77,7 @@ public class Item_SpiderBomb : Items
         }
 
         SnapToGround();
+        yield return RollOnGround();
 
         // 거미줄이 퍼지는 이펙트 (크기는 잠금 반경 Value3 = 2에 맞춰 만들었다)
         EffectManager.Inst.PlayOnce(EffectCode.E_SpiderBomb, transform.position);
@@ -115,6 +116,9 @@ public class Item_SpiderBomb : Items
     }
 
 
+
+    protected override float ThrowRange => Value3;
+    protected override bool IsRolling => true;
 
     // 던지는 아이템은 같은 던지기 모션을 쓴다
     protected override void PlayUseMotion()

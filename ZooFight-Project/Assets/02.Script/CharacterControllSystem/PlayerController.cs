@@ -455,6 +455,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         UpdatePushPose();
         UpdateItemCarry();
         HoldDrinkItem();
+        UpdateThrowPreview();
 
     }
 
@@ -1894,6 +1895,9 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         AudioManager.Inst.PlayItemSound("Drink(1)", transform.position);
     }
 
+    // 던지기, 주문, 마시기 같은 상체 모션을 재생하는 중인지
+    public bool IsUpperMotionPlaying => upperAction != null;
+
     /// <summary>
     /// 던지는 모션을 재생한다 (Bomb, BananaTrap, SpiderBomb, InkBomb)
     /// </summary>
@@ -2177,7 +2181,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (pushPose == null) pushPose = new PushPose(transform);
 
         bool isUpperAction = upperAction != null;
-        bool isHoldingItem = curItems != null && curItems.gameObject.activeInHierarchy && ItemPoint != null && curItems.transform.IsChildOf(ItemPoint);
+        bool isHoldingItem = curItems != null && curItems.gameObject.activeInHierarchy && !curItems.IsModelHidden && ItemPoint != null && curItems.transform.IsChildOf(ItemPoint);
         // 잡고 있는 동안에는 멈춰 있어도 손을 붙여 둔다. 잡은 직후 위치와 방향을 맞추는 동안은 뺀다
         BlockObject touchedBlock = isGrab && !isGrabAligning && grabPoint.curGrabBlock != null ? grabPoint.curGrabBlock
             : IsPushingBlock() ? pushedBlock : null;
@@ -2196,7 +2200,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     /// </summary>
     void UpdateItemCarry()
     {
-        bool isHolding = curItems != null && curItems.gameObject.activeInHierarchy && ItemPoint != null && curItems.transform.parent == ItemPoint;
+        bool isHolding = curItems != null && curItems.gameObject.activeInHierarchy && !curItems.IsModelHidden && ItemPoint != null && curItems.transform.parent == ItemPoint;
         if (!isHolding || pushPose == null)
         {
             carryWeight = 0.0f;
@@ -2212,6 +2216,32 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         Vector3 point = transform.position + bodyRotation * (carryPoint * transform.lossyScale.y);
         pushPose.CarryRight(ItemPoint, point, carryWeight);
         curItems.UpdateHeldPose(point, bodyRotation, carryWeight, isUpright);
+
+        // 큰 아이템은 겉면에 손을 얹는다. 아이템은 손의 자식이므로 손만 옮기고 제자리에 되돌린다
+        if (!isUpright || carryWeight <= 0.0f || !curItems.TryGetGripPoint(bodyRotation, out Vector3 grip)) return;
+        Transform item = curItems.transform;
+        Vector3 itemPosition = item.position;
+        Quaternion itemRotation = item.rotation;
+        pushPose.CarryRight(ItemPoint, grip, carryWeight);
+        item.SetPositionAndRotation(itemPosition, itemRotation);
+    }
+
+    ThrowPreview throwPreview;
+
+    /// <summary>
+    /// 던지는 아이템을 준비한 동안 날아갈 경로와 떨어질 자리를 내 화면에만 보여 준다. 쓸 수 없는 상태(기절, 탈진)에서는 숨긴다
+    /// </summary>
+    void UpdateThrowPreview()
+    {
+        bool canThrow = Gamemanager.Inst.currentPlayer == this && curItems != null && curItems.gameObject.activeInHierarchy
+            && !isResultMotion && PlayerSM.CurrentState == p_States[pState.ItemReady] && !IsStunned && !IsItemBlockedByExhaustion;
+        if (!canThrow)
+        {
+            if (throwPreview != null) throwPreview.Hide();
+            return;
+        }
+        if (throwPreview == null) throwPreview = gameObject.AddComponent<ThrowPreview>();
+        throwPreview.Show(curItems);
     }
 
     void UpdateUpperBodyLayer()

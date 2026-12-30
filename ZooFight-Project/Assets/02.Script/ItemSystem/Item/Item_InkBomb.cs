@@ -90,7 +90,7 @@ public class Item_InkBomb : Items , IHitScanner
 
     /// <summary>
     /// 사용하면 폭탄처럼 아치 경로(사거리 Value5, 속도 Value4)로 날아가고,
-    /// 착지 지점에서 반경 Value3 안의 적 한 명에게 Hit을 호출한 뒤 반납된다.
+    /// 착지해 조금 구른 자리에서 반경 Value3 안의 적 한 명에게 Hit을 호출한 뒤 반납된다.
     /// 맞은 쪽 처리(Value2초 동안 시야 가림)는 PlayerController.Hit에서 하며, 맞은 사람의 클라이언트에서만 적용된다(A안).
     /// </summary>
     protected override IEnumerator ItemActions()
@@ -118,8 +118,9 @@ public class Item_InkBomb : Items , IHitScanner
         }
 
         SnapToGround();
+        yield return RollOnGround();
 
-        // 착지 지점에서 한 번 터진다
+        // 구르다 멈춘 자리에서 한 번 터진다
         EffectManager.Inst.PlayOnce(EffectCode.E_InkBomb, transform.position);
         ScanHitTarget(Value3);
         if (isHit && myTarget != null && myTarget.Length > 0 && myTarget[0] != null)
@@ -141,6 +142,9 @@ public class Item_InkBomb : Items , IHitScanner
 
 
 
+
+    protected override float ThrowRange => Value3;
+    protected override bool IsRolling => true;
 
     // 던지는 아이템은 같은 던지기 모션을 쓴다
     protected override void PlayUseMotion()
