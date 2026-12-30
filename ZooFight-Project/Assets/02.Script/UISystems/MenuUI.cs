@@ -31,8 +31,12 @@ public class MenuUI : MonoBehaviour
     private void Start()
     {
         // Menu에 붙은 쪽은 메뉴를 처음 열 때 Start가 실행되므로, 열려 있으면 닫지 않는다
-        if (!IsMenuOpen) CloseMenu();
-        WarningPopup.SetActive(false);
+        // (OpenQuitWarning으로 처음 열면 확인 창도 함께 떠 있다)
+        if (!IsMenuOpen)
+        {
+            CloseMenu();
+            WarningPopup.SetActive(false);
+        }
 
         settingsController = SettingsController.Inst;
     }
@@ -93,6 +97,30 @@ public class MenuUI : MonoBehaviour
         if (!SettingsController.Inst.IsESC) SettingsController.Inst.ClickESC();
         current.WarningPopup.SetActive(false);
         current.CloseMenu();
+    }
+
+    /// <summary>
+    /// 메뉴를 열고 나가기 확인 창까지 띄운다
+    /// </summary>
+    public static void OpenQuitWarning()
+    {
+        if (current == null) return;
+        current.Menu.SetActive(true);
+        current.CanvasGroupOn(current.MenuGroup);
+        current.ShowWarningPopup();
+    }
+
+    /// <summary>
+    /// 나가기 확인 창과 같은 모양의 창을 메뉴 바로 아래 순서에 꺼진 채로 만든다. 문구와 버튼 동작은 부른 쪽에서 바꾼다
+    /// </summary>
+    public static GameObject CreatePopup(string popupName)
+    {
+        if (current == null) return null;
+        GameObject popup = Instantiate(current.WarningPopup, current.Menu.transform.parent);
+        popup.name = popupName;
+        popup.SetActive(false);
+        popup.transform.SetSiblingIndex(current.Menu.transform.GetSiblingIndex());
+        return popup;
     }
 
     private void CloseMenu()

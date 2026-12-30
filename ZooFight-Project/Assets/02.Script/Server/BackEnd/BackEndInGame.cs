@@ -163,6 +163,22 @@ public partial class BackEndMatchManager : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 접속이 끊긴 같은 팀 사람(나와 AI는 빼고)을 result에 채운다. 내 연결이 끊겼으면 비운다
+    /// </summary>
+    public void GetOfflineTeammates(HashSet<SessionId> result)
+    {
+        result.Clear();
+        SessionId mySession = GetMySessionId();
+        if (IsOfflineMode || !isConnectInGameServer || gameRecords == null || !gameRecords.ContainsKey(mySession)) return;
+
+        foreach (SessionId session in offlineSessions)
+        {
+            if (session == mySession || IsAISession(session) || !gameRecords.ContainsKey(session)) continue;
+            if (GetTeamInfo(session) == GetTeamInfo(mySession)) result.Add(session);
+        }
+    }
+
     public void StartMatchPenalty()
     {
         long end = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + MATCH_PENALTY_TIME;

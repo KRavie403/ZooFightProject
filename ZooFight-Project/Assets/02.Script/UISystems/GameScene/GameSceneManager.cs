@@ -99,6 +99,7 @@ public class GameSceneManager : MonoBehaviour
         startCountUI = gameObject.AddComponent<StartCountUI>();
         startCountUI.Init(startCountObject, gameTimerObject, characterStats[0].transform.parent.gameObject);
         reconnectBoardText = reconnectBoardObject.GetComponentInChildren<TMP_Text>();
+        gameObject.AddComponent<TeamLeaveUI>();
 
         Logger.Log($"인게임 UI 설정 완료");
 

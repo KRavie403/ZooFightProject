@@ -33,7 +33,9 @@ public class ClientInputManager : Singleton<ClientInputManager>
         // 승패가 정해진 뒤에는 새 동작을 시작하지 않는다 (승패 모션 유지). 누르고 있던 키를 떼는 것은 처리한다
         // 메뉴가 열린 동안에도 같다
         // 시작 카운트다운이 끝나기 전에도 같다
-        if (!IsPlayEnded && !IsBeforeStart && !MenuUI.IsOpen) InputKeyDown();
+        // 팀원 이탈 창의 버튼을 누르는 클릭은 게임 조작으로 받지 않는다
+        bool isClickOnPopup = Input.GetMouseButtonDown(0) && TeamLeaveUI.IsPointerOver;
+        if (!IsPlayEnded && !IsBeforeStart && !MenuUI.IsOpen && !isClickOnPopup) InputKeyDown();
         SyncRunOnStart();
         InputKeyStay();
         InputKeyUp();
