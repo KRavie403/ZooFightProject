@@ -20,7 +20,7 @@ public class Item_SpiderBomb : Items
 
     EffectPlayer myEffect;
 
-    // 고정된 블록에 씌울 거미줄 재질
+    // 고정된 블록 위에 얹히는 거미줄 재질
     [SerializeField] Material blockWebMaterial;
 
     protected override void Awake()
@@ -82,7 +82,7 @@ public class Item_SpiderBomb : Items
         SnapToGround();
         yield return RollOnGround();
 
-        // 거미줄이 퍼지는 이펙트 (크기는 잠금 반경 Value3 = 2에 맞춰 만들었다)
+        // 터지는 이펙트. 거미줄은 LockBlocksInRange에서 BlockWeb이 만든다
         EffectManager.Inst.PlayOnce(EffectCode.E_SpiderBomb, transform.position);
         LockBlocksInRange(lockTeam);
 
@@ -100,8 +100,9 @@ public class Item_SpiderBomb : Items
             BlockObject block = col.GetComponentInParent<BlockObject>();
             if (block == null || !locked.Add(block)) continue;
 
-            block.LockBlock(Value2, lockTeam, blockWebMaterial);
+            block.LockBlock(Value2, lockTeam);
         }
+        if (blockWebMaterial != null) BlockWeb.Create(transform.position, Value3, Value2, locked, blockWebMaterial);
         Debug.Log($"{gameObject.name} lock {locked.Count} blocks for {lockTeam}");
     }
 
