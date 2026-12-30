@@ -8,16 +8,16 @@ using UnityEngine.UI;
 /// 이긴 팀의 탈출구 → 내 캐릭터의 승패 모션과 WIN/LOSE 그림 → 순위 패널 순서로 보여 준다.
 /// 이 클라이언트의 화면만 바꾸며 메시지를 보내지 않는다. 게임 시간도 건드리지 않는다
 /// - 이긴 쪽은 고리, 색종이, 빛과 함께 글자가 튀어나오고, 진 쪽은 글자가 떨어지고 화면이 어두워지며 비가 내린다(ResultEffects)
-/// - 화면 가장자리에 승패 색(승리 상아색, 패배 하늘색, 무승부 금색)의 연기가 일렁이다가 순위 패널이 나올 때 사라진다
+/// - 화면 가장자리에 승패 색(승리 상아색, 패배 하늘색, 무승부 금색)의 연기가 일렁이고, 순위 패널이 나온 뒤에도 남는다
 /// - 연출이 시작되면 타이머, 프로필, 미니맵을 숨긴다
 /// - 무승부는 카메라를 옮기지 않고 그림과 패널만 보여 준다
 /// - 지시자는 캐릭터가 없으므로 지시자 카메라를 탈출구 위로 옮긴 채 그림과 패널을 보여 준다
 /// </summary>
 public class ResultIntro : MonoBehaviour
 {
-    const float goalTime = 1.3f;        // 탈출구를 비추는 시간
-    const float motionTime = 2.5f;      // 내 캐릭터의 모션과 그림을 보여 주는 시간
-    const float drawTime = 1.6f;        // 무승부와 지시자 화면에서 그림만 보여 주는 시간
+    const float goalTime = 1.8f;        // 탈출구를 비추는 시간
+    const float motionTime = 4.7f;      // 내 캐릭터의 모션과 그림을 보여 주는 시간. 패배 모션(4.7초)이 한 번 끝날 때까지다
+    const float drawTime = 2.5f;        // 무승부와 지시자 화면에서 그림만 보여 주는 시간
     const float titleWinTime = 0.4f;
     const float titleLoseTime = 0.5f;
     const float titleLoseDrop = 900.0f;     // 진 쪽의 글자가 떨어지기 시작하는 높이
@@ -75,7 +75,7 @@ public class ResultIntro : MonoBehaviour
     const float goalViewMargin = 3.0f;
     Image shade;            // 진 쪽 화면을 어둡게 덮는 그림. 연출 동안만 있다
     static readonly Color shadeColor = new Color(0.05f, 0.09f, 0.22f, 0.15f);
-    // 화면 가장자리의 연기. 승패가 정해진 순간에 가장 짙고, 캐릭터를 비출 때 옅어졌다가, 순위 패널이 나오면 사라진다
+    // 화면 가장자리의 연기. 승패가 정해진 순간에 가장 짙고, 캐릭터를 비출 때부터 옅어진 채로 결과 화면이 끝날 때까지 남는다
     Image smoke;
     const string smokeShaderPath = "ResultIntro/EdgeSmoke";
     static readonly Color smokeWinColor = new Color(1.0f, 0.99f, 0.96f);
@@ -146,6 +146,7 @@ public class ResultIntro : MonoBehaviour
     private void OnDestroy()
     {
         effects?.Clear();
+        if (smoke != null) Destroy(smoke.material);
     }
 
     void FindHud(Transform canvas)
@@ -250,7 +251,6 @@ public class ResultIntro : MonoBehaviour
             title.anchoredPosition = Vector2.Lerp(titlePosition, fromPosition, left * left);
             title.localScale = Vector3.Lerp(Vector3.one, fromScale, left * left);
             SetShadeAlpha(left);
-            SetSmokeAlpha(smokeAlpha * left);
             yield return null;
         }
         Finish();
@@ -261,11 +261,8 @@ public class ResultIntro : MonoBehaviour
         isPlaying = false;
         effects.Clear();
         if (shade != null) Destroy(shade.gameObject);
-        if (smoke != null)
-        {
-            Destroy(smoke.material);
-            Destroy(smoke.gameObject);
-        }
+        // 건너뛰면 연기가 옅어지는 중에 멈추므로 남을 짙기로 맞춘다
+        SetSmokeAlpha(SmokeRestAlpha);
         SetHudAlpha(0.0f);
         blur.SetActive(true);
         title.gameObject.SetActive(true);
@@ -319,7 +316,7 @@ public class ResultIntro : MonoBehaviour
         Vector3 right = cam.right;
         Vector3 behind = body - (cam.position - body).normalized * 0.5f;
         effects.Rays(behind, new Color(1.0f, 0.99f, 0.96f, 0.45f), 2.8f, motionTime + panelSlideTime, body.y - lookHeight);
-        foreach (float delay in new[] { 0.1f, 1.1f })
+        foreach (float delay in new[] { 0.1f, 1.3f, 2.5f })
         {
             effects.Confetti(behind + right * 0.9f + Vector3.down * 0.4f, Vector3.up * 2.0f - right * 0.5f, teamColor, 20, 2.6f, 0.08f, delay);
             effects.Confetti(behind - right * 0.9f + Vector3.down * 0.4f, Vector3.up * 2.0f + right * 0.5f, teamColor, 20, 2.6f, 0.08f, delay);
@@ -396,9 +393,11 @@ public class ResultIntro : MonoBehaviour
         smoke.color = new Color(color.r, color.g, color.b, 0.0f);
     }
 
+    float SmokeRestAlpha => isMyLose ? smokeLoseRestAlpha : smokeRestAlpha;
+
     IEnumerator PlaySmoke()
     {
-        float restAlpha = isMyLose ? smokeLoseRestAlpha : smokeRestAlpha;
+        float restAlpha = SmokeRestAlpha;
         for (float t = 0.0f; t < smokeInTime; t += Time.unscaledDeltaTime)
         {
             smokeAlpha = smokePeakAlpha * t / smokeInTime;
