@@ -1,9 +1,10 @@
-// 던질 경로의 띠와 떨어질 자리의 원 (ThrowPreview). 블록에 가려도 보이게 깊이를 검사하지 않는다
+// 던질 경로의 띠와, 블록에 가린 바닥의 원 (ThrowPreview). 보이는 표면의 원은 ThrowRange가 그린다
 Shader "ZooFight/ThrowPreview"
 {
     Properties
     {
         _Disc ("Disc (0: path, 1: disc)", Float) = 0
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 8
         _Range ("Disc Radius (world)", Float) = 1
     }
     SubShader
@@ -11,7 +12,7 @@ Shader "ZooFight/ThrowPreview"
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
         Cull Off
         ZWrite Off
-        ZTest Always
+        ZTest [_ZTest]
         Blend SrcAlpha OneMinusSrcAlpha
 
         Pass
@@ -60,14 +61,14 @@ Shader "ZooFight/ThrowPreview"
                     float edge = 0.8 * smoothstep(_Range - rim - aa, _Range - rim, d);
                     float glow = 0.35 * pow(saturate(d / _Range), 6.0);
                     float spot = 1.0 - smoothstep(0.1, 0.1 + aa, d);
-                    col.a *= inside * max(max(edge, spot * 0.85), 0.08 + glow);
+                    col.a *= inside * max(max(edge, spot * 0.85), 0.08 + glow) * 0.5;
                 }
                 else
                 {
                     // 진한 가운데도 함께 벌어지고, 가장자리까지 경계 없이 옅어진다. 손 앞은 서서히 나타난다
                     float fade = 1.0 - smoothstep(0.45, 1.0, abs(i.uv.y));
                     // 꼭대기를 지나 내려가는 쪽은 옅게 해서, 겹쳐 보여도 앞뒤가 구분된다
-                    float body = lerp(0.85, 0.5, smoothstep(0.3, 0.55, i.uv.x));
+                    float body = lerp(0.62, 0.36, smoothstep(0.3, 0.55, i.uv.x));
                     // 손에서 착지점으로 3초마다 천천히 흐르는 빛
                     float flow = 1.0 - saturate(abs(frac(i.uv.x * 0.7 - _Time.y / 3.0) - 0.5) / 0.22);
                     flow = flow * flow * (3.0 - 2.0 * flow);

@@ -233,6 +233,7 @@ public class Item_Bomb : Items ,IHitScanner
 
     protected override float ThrowRange => Value3;
     protected override bool IsRolling => true;
+    protected override bool IsExplodingAtWall => true;
 
     // 던지는 아이템은 같은 던지기 모션을 쓴다
     protected override void PlayUseMotion()

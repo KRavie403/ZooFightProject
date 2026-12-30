@@ -514,6 +514,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     /// </summary>
     protected void SnapToGround()
     {
+        if (isThrowBlocked && IsExplodingAtWall) return;
+
         float bottom = transform.position.y;
         // 바나나의 감지 범위처럼 모델보다 큰 콜라이더가 있어, 보이는 모델의 아랫면을 기준으로 한다
         foreach (MeshRenderer model in GetComponentsInChildren<MeshRenderer>())
@@ -521,7 +523,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             bottom = Mathf.Min(bottom, model.bounds.min.y);
         }
 
-        if (!TryGetGround(transform.position, out float groundY)) return;
+        // 블록 윗면에 닿은 원점은 윗면보다 조금 낮을 수 있어 공의 중심에서 찾는다
+        if (!TryGetGround(transform.TransformPoint(bodyClearCenter), out float groundY)) return;
 
         transform.position += Vector3.up * (groundY - bottom);
     }
@@ -547,29 +550,126 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     protected virtual float ThrowRange => 0.0f;
     // 착지한 뒤 구르는지 (폭탄 3종)
     protected virtual bool IsRolling => false;
+    // 벽이나 블록 옆면에 맞은 자리에서 터지는지. false면 그 앞 바닥에 떨어진다 (바나나, 거미줄 폭탄)
+    protected virtual bool IsExplodingAtWall => false;
+
+    // 던진 아이템이 벽이나 블록 옆면에 맞아 멈췄는지 (바닥이나 블록 윗면에 착지하면 false)
+    bool isThrowBlocked = false;
+
+    static readonly RaycastHit[] throwHits = new RaycastHit[32];
+
+    // 공이 from에서 to로 갈 때 처음 닿는 벽, 블록, 바닥을 찾는다. 캐릭터와 아이템은 지나친다. stop은 닿은 순간 공의 중심
+    static bool TryGetThrowStop(Vector3 from, Vector3 to, float radius, out Vector3 stop, out RaycastHit nearest)
+    {
+        stop = to;
+        nearest = default;
+        Vector3 move = to - from;
+        float length = move.magnitude;
+        if (length <= 0.0f) return false;
+
+        Ray ray = new Ray(from, move);
+        float distance = float.MaxValue;
+        int count = Physics.SphereCastNonAlloc(ray, radius, throwHits, length, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = throwHits[i];
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (hit.collider.GetComponentInParent<Items>() != null) continue;
+            // 벽에 붙어 서서 던지면 처음부터 겹쳐 있다. 옆으로 스치면 지나가고, 중심이 벽 안으로 들어가려 하면 막는다
+            if (hit.distance <= 0.0f && !hit.collider.Raycast(ray, out hit, length)) continue;
+            if (hit.distance >= distance) continue;
+            distance = hit.distance;
+            nearest = hit;
+        }
+        if (distance > length) return false;
+
+        stop = from + ray.direction * Mathf.Max(0.0f, distance - 0.01f);
+        return true;
+    }
+
+    // 멈춘 공(중심 center)이 바닥이나 블록 윗면에 얹혔는지. 아니면 옆면에 맞은 것이다
+    static bool IsOnGround(Vector3 center, float radius)
+    {
+        return TryGetGround(center, out float groundY) && center.y - groundY < radius * 1.3f;
+    }
 
     /// <summary>
-    /// 지금 던지면 지날 경로를 path에 채우고, 멈출 자리(바닥)와 범위를 구한다. 던지는 아이템이 아니면 false
+    /// 던진 아이템이 from에서 to로 가는 동안 벽이나 블록에 닿으면 true와 멈출 위치. 던지기 경로(Route_Arc)가 매 프레임 부른다
     /// </summary>
-    public bool TryGetThrowPreview(Vector3[] path, out Vector3 center, out float range)
+    public bool TryStopThrow(Vector3 from, Vector3 to, out Vector3 stop)
     {
-        center = Vector3.zero;
-        range = ThrowRange;
-        if (range <= 0.0f || isItemUse || myPlayer == null) return false;
+        Vector3 offset = transform.TransformPoint(bodyClearCenter) - transform.position;
+        float radius = BodyRadius;
+        isThrowBlocked = false;
+        if (!TryGetThrowStop(from + offset, to + offset, radius, out stop, out _)) return false;
+
+        isThrowBlocked = !IsOnGround(stop, radius);
+        stop -= offset;
+        return true;
+    }
+
+    /// <summary>
+    /// 지금 던졌을 때 멈출 자리 (TryGetThrowPreview)
+    /// </summary>
+    public struct ThrowLanding
+    {
+        public Vector3 center;      // 터지거나 놓이는 자리. 이 점에서 range 안이 범위다
+        public float range;
+        public bool hasContact;     // 벽이나 블록에 맞는지
+        public Vector3 contact;     // 맞는 자리. 맞지 않으면 center와 같다
+        public Vector3 heldCenter;  // 지금 손에 든 아이템 (범위가 그 위에 그려지지 않게 뺀다)
+        public float heldRadius;
+    }
+
+    /// <summary>
+    /// 지금 던지면 지날 경로를 path에 채우고, 멈출 자리와 범위를 구한다. 던지는 아이템이 아니면 false
+    /// </summary>
+    public bool TryGetThrowPreview(Vector3[] path, out ThrowLanding landing)
+    {
+        landing = new ThrowLanding { range = ThrowRange };
+        if (landing.range <= 0.0f || isItemUse || myPlayer == null) return false;
 
         // 실제 던지기(Route_Arc)와 같은 식을 쓴다. 높이와 거리는 Value4로 정해진다
         Vector3 forward = myPlayer.transform.forward.normalized;
         Vector3 offset = transform.TransformPoint(bodyClearCenter) - transform.position;
-        for (int i = 0; i < path.Length; i++)
-        {
-            path[i] = Route_Arc.GetPoint(transform.position, forward, Value4, Mathf.PI * i / (path.Length - 1)) + offset;
-        }
-
-        center = path[path.Length - 1];
+        Vector3 start = transform.position + offset;
         float radius = BodyRadius;
-        if (TryGetGround(center - offset, out float groundY)) center.y = groundY + radius;
-        if (IsRolling) center += forward * GetRollDistance(center, forward, radius);
-        center.y -= radius;
+        int last = path.Length - 1;
+        float endRate = Mathf.PI;
+        Vector3 center = Route_Arc.GetPoint(start, forward, Value4, endRate);
+        bool isBlocked = false;
+        Vector3 from = start;
+        for (int i = 1; i <= last; i++)
+        {
+            Vector3 to = Route_Arc.GetPoint(start, forward, Value4, Mathf.PI * i / last);
+            if (TryGetThrowStop(from, to, radius, out Vector3 stop, out RaycastHit hit))
+            {
+                endRate = Mathf.PI * (i - 1 + Vector3.Distance(from, stop) / Vector3.Distance(from, to)) / last;
+                center = stop;
+                isBlocked = !IsOnGround(stop, radius);
+                landing.hasContact = isBlocked;
+                landing.contact = hit.point;
+                break;
+            }
+            from = to;
+        }
+        for (int i = 0; i < last; i++)
+        {
+            path[i] = Route_Arc.GetPoint(start, forward, Value4, endRate * i / last);
+        }
+        path[last] = center;
+
+        // 옆면에 맞아 그 자리에서 터지는 아이템이 아니면 바닥이나 블록 윗면에 내려놓인다
+        if (!(isBlocked && IsExplodingAtWall) && TryGetGround(center, out float groundY)) center.y = groundY + radius;
+        if (!isBlocked && IsRolling) center += forward * GetRollDistance(center, forward, radius);
+        landing.center = center + Vector3.down * radius;
+        if (!isBlocked)
+        {
+            landing.contact = landing.center;
+            landing.hasContact = landing.center.y - myPlayer.transform.position.y > 0.3f;
+        }
+        landing.heldCenter = start;
+        landing.heldRadius = radius;
         return true;
     }
 
@@ -579,20 +679,26 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     // 공으로 본 아이템의 반지름(월드). 소인화된 캐릭터가 던지면 폭탄도 작다
     float BodyRadius => bodyClearRadius * (normalScale.y > 0.0f ? transform.lossyScale.y / normalScale.y : 1.0f);
 
-    // center에 놓인 아이템이 벽이나 블록에 닿기 전까지 구르는 거리
+    // center에 놓인 아이템이 벽이나 블록에 닿거나, 얹힌 블록의 끝에 이르기 전까지 구르는 거리
     float GetRollDistance(Vector3 center, Vector3 forward, float radius)
     {
-        return Mathf.Max(0.0f, GetClearDistance(center, forward, rollDistance + radius) - radius);
+        const float step = 0.05f;
+        float distance = Mathf.Max(0.0f, GetClearDistance(center, forward, rollDistance + radius) - radius);
+        for (float moved = step; moved <= distance; moved += step)
+        {
+            if (!IsOnGround(center + forward * moved, radius)) return moved - step;
+        }
+        return distance;
     }
 
     /// <summary>
-    /// 착지한 폭탄을 던진 방향으로 조금 굴린다. 벽이나 블록에 닿으면 거기서 멈춘다. SnapToGround 다음에 부른다.
+    /// 착지한 폭탄을 던진 방향으로 조금 굴린다. 벽이나 블록에 닿으면 거기서 멈추고, 옆면에 맞은 폭탄은 구르지 않는다. SnapToGround 다음에 부른다.
     /// 끝나면 아이템 원점을 공이 닿은 바닥에 맞추므로, 그 자리에서 바로 터뜨리면 된다
     /// </summary>
     protected IEnumerator RollOnGround()
     {
         Vector3 forward = Vector3.ProjectOnPlane(dir, Vector3.up).normalized;
-        if (forward == Vector3.zero || bodyClearRadius <= 0.0f) yield break;
+        if (isThrowBlocked || forward == Vector3.zero || bodyClearRadius <= 0.0f) yield break;
 
         float radius = BodyRadius;
         Vector3 start = transform.TransformPoint(bodyClearCenter);
