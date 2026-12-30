@@ -148,6 +148,34 @@ public class WorldManager : MonoBehaviour
         BackEndMatchManager.GetInstance().SendDataToInGame<GameEndMessage>(message);
     }
 
+    // 상대 팀이 모두 나간 뒤 승리로 끝내기까지 기다리는 시간(초). 잠깐 끊긴 것으로 끝나지 않게 한다
+    const float OPPONENT_LEAVE_TIME = 10.0f;
+    float opponentLeaveElapsed = 0.0f;
+
+    private void Update()
+    {
+        CheckOpponentLeave();
+    }
+
+    // 상대 팀 사람이 모두 나가면 우리 팀의 승리로 끝낸다. 골 판정처럼 호스트가 정하고 GameEnd로 알린다
+    private void CheckOpponentLeave()
+    {
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (match == null || !match.IsHost() || Gamemanager.Inst.GetGameState() != Gamemanager.GameState.InGame
+            || Gamemanager.Inst.IsGameEnd || Gamemanager.Inst.IsGameEndSent || !match.IsOpponentTeamGone())
+        {
+            opponentLeaveElapsed = 0.0f;
+            return;
+        }
+
+        opponentLeaveElapsed += Time.unscaledDeltaTime;
+        if (opponentLeaveElapsed < OPPONENT_LEAVE_TIME) return;
+
+        Logger.Log("상대 팀이 모두 나가 승리로 끝냄");
+        Gamemanager.Inst.VictoryTeam = match.ConvertTeamNumberToEnum(match.GetTeamInfo(match.GetMySessionId()));
+        SendGameEndOrder();
+    }
+
     public SessionId GetMyPlayerIndex()
     {
         return myPlayerIndex;
