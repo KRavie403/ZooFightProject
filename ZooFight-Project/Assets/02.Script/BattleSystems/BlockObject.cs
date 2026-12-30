@@ -187,6 +187,9 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     [SerializeField] protected GameObject RedBlock;
     [SerializeField] protected GameObject BlueBlock;
     [SerializeField] protected GameObject[] DefaultBlock;
+    // 팀 상자(Gift_Box_R/B)의 몸통 재질. 두 상자는 모델이 같고 이 재질만 달라서, 팀이 바뀌면 재질을 바꾼다
+    [SerializeField] Material redTeamMaterial;
+    [SerializeField] Material blueTeamMaterial;
 
     protected Vector2[] JudgeVector = new Vector2[2] {new(1,1),new(-1,1) };
     protected Vector3[] myDirs = new Vector3[5] {Vector3.zero , Vector3.forward, Vector3.left, Vector3.back, Vector3.right };
@@ -240,7 +243,8 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     public void Initate(Team myteam)
     {
         myTeam = myteam;
-        // 팀 블록 프리팹(Gift_Box_R/B)은 모델 자체에 팀 색이 있어 RedBlock/BlueBlock을 연결하지 않는다
+        // 팀 블록 프리팹(Gift_Box_R/B)은 RedBlock/BlueBlock 대신 재질로 팀 색을 나타낸다
+        ApplyTeamMaterial();
         if (myTeam == Team.BlueTeam)
         {
             if (RedBlock != null) RedBlock.SetActive(false);
@@ -252,6 +256,20 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
             if (RedBlock != null) RedBlock.SetActive(true);
             if (BlueBlock != null) BlueBlock.SetActive(false);
             Gamemanager.Inst.RedTeamBlock = this;
+        }
+    }
+
+    // 팀 색 재질을 쓰는 부분만 지금 팀의 재질로 바꾼다 (리본은 그대로 둔다)
+    void ApplyTeamMaterial()
+    {
+        if (redTeamMaterial == null || blueTeamMaterial == null) return;
+        if (myTeam != Team.RedTeam && myTeam != Team.BlueTeam) return;
+
+        Material from = myTeam == Team.RedTeam ? blueTeamMaterial : redTeamMaterial;
+        Material to = myTeam == Team.RedTeam ? redTeamMaterial : blueTeamMaterial;
+        foreach (MeshRenderer part in GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (part.sharedMaterial == from) part.sharedMaterial = to;
         }
     }
 

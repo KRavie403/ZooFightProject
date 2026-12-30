@@ -170,6 +170,8 @@ MonoBehaviour:
   RedBlock: {fileID: 0}
   BlueBlock: {fileID: 0}
   DefaultBlock: []
+  redTeamMaterial: {fileID: 2100000, guid: 32413f5b71db46d43a4c68a4d67e7105, type: 2}
+  blueTeamMaterial: {fileID: 2100000, guid: 7af2ecdd781f1fe4b9050e6983f11ff3, type: 2}
   isChangeActive: 0
 --- !u!65 &2299979956158402423
 BoxCollider:
