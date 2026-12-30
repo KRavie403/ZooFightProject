@@ -318,7 +318,7 @@ public class GameSceneManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 카운트 메시지(10~0)를 받으면 숫자를, isEnable이 false면(게임 시작, 재접속) 시작 화면을 보여 준다.
+    /// 카운트 메시지(9~0)를 받으면 숫자를, isEnable이 false면(게임 시작, 재접속) 시작 화면을 보여 준다.
     /// 호스트는 0을 보내고 1초 뒤에 게임을 시작하므로 받은 수에 1을 더해, 움직일 수 있게 되는 순간에 "시작!"이 나오게 한다
     /// </summary>
     public void SetStartCount(int time, bool isEnable = true)

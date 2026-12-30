@@ -324,8 +324,8 @@ public class WorldManager : MonoBehaviour
     {
         StartCountMessage msg = new StartCountMessage(START_COUNT);
 
-        // 카운트 다운
-        for (int i = 0; i < START_COUNT + 1; ++i)
+        // 카운트 다운. 9~0을 보내고, 화면에는 1을 더한 10~1이 보인다 (GameSceneManager.SetStartCount)
+        for (int i = 1; i <= START_COUNT; ++i)
         {
             msg.time = START_COUNT - i;
             BackEndMatchManager.GetInstance().SendDataToInGame<StartCountMessage>(msg);
