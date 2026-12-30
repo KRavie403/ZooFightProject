@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TMPro;
 
 public class MenuUI : MonoBehaviour
 {
@@ -34,6 +35,12 @@ public class MenuUI : MonoBehaviour
         WarningPopup.SetActive(false);
 
         settingsController = SettingsController.Inst;
+    }
+
+    private void Update()
+    {
+        // 확인 창이 떠 있는 동안 다른 사람이 나가거나 돌아오면 탈주 여부가 바뀐다
+        if (WarningPopup.activeSelf) RefreshWarningText();
     }
 
     public void ClickESC()
@@ -104,12 +111,28 @@ public class MenuUI : MonoBehaviour
     {
         if (WarningPopup != null)
         {
+            RefreshWarningText();
             WarningPopup.SetActive(true);
         }
         else
         {
             Debug.LogError("WarningPopup 경고창이 할당되었습니다");
         }
+    }
+
+    // 지금 나가면 어떻게 되는지에 맞춰 확인 창의 문구를 바꾼다
+    private void RefreshWarningText()
+    {
+        TMP_Text text = WarningPopup.GetComponentInChildren<TMP_Text>(true);
+        BackEndMatchManager match = BackEndMatchManager.GetInstance();
+        if (text == null || match == null) return;
+
+        if (match.IsDesertion())
+            text.text = "지금 나가면 탈주로 처리되며\n탈주에 따른 불이익이 있습니다.";
+        else if (match.IsOfflineMode)
+            text.text = "정말로 나가시겠습니까?";
+        else
+            text.text = "지금 나가도 탈주로 처리되지 않습니다.\n정말로 나가시겠습니까?";
     }
 
     // WarningPopup을 비활성화하는 함수
@@ -148,6 +171,9 @@ public class MenuUI : MonoBehaviour
             WorldManager.Inst.OnGameResult();
             return;
         }
+
+        // 연결이 끊기기 전(Result 상태로 바꾸기 전)에 탈주인지 판단한다
+        if (BackEndMatchManager.GetInstance().IsDesertion()) BackEndMatchManager.GetInstance().StartMatchPenalty();
 
         // 결과를 올리지 않고 게임 서버에서 나간 뒤 메인 메뉴로 돌아간다 (Result 상태 → OnGameResult + 메인 메뉴 씬 전환)
         Gamemanager.GetInstance().ChangeState(Gamemanager.GameState.Result);

@@ -141,6 +141,47 @@ public partial class BackEndMatchManager : MonoBehaviour
         Backend.Match.LeaveGameServer();
     }
 
+    #region 탈주
+    // 탈주한 뒤 새 매칭을 시작하지 못하는 시간(초)
+    public const int MATCH_PENALTY_TIME = 180;
+
+    // 제한이 끝나는 시각을 이 컴퓨터에 저장한다. 계정마다 따로 두어 다른 계정은 막지 않는다
+    private static string MatchPenaltyKey => "MatchPenaltyEnd_" + Backend.UserInDate;
+
+    /// <summary>
+    /// 게임 중에 지금 나가면 탈주인지. 먼저 접속이 끊긴 사람이 있으면 탈주로 보지 않는다
+    /// </summary>
+    public bool IsDesertion()
+    {
+        // 싱글 테스트 모드이거나, 이미 내 연결이 끊겼거나, 서버가 매치를 먼저 끝냈으면 탈주가 아니다
+        if (IsOfflineMode || !isConnectInGameServer || isEndedByServer) return false;
+
+        foreach (SessionId session in offlineSessions)
+        {
+            if (!IsMySessionId(session)) return false;
+        }
+        return true;
+    }
+
+    public void StartMatchPenalty()
+    {
+        long end = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + MATCH_PENALTY_TIME;
+        PlayerPrefs.SetString(MatchPenaltyKey, end.ToString());
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>
+    /// 새 매칭을 시작할 수 있을 때까지 남은 시간(초). 제한이 없으면 0
+    /// </summary>
+    public int GetMatchPenaltySeconds()
+    {
+        if (!long.TryParse(PlayerPrefs.GetString(MatchPenaltyKey), out long end)) return 0;
+        long left = end - System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        // 컴퓨터 시계를 뒤로 돌려도 제한 시간보다 오래 막히지 않게 한다
+        return (int)System.Math.Max(0, System.Math.Min(left, MATCH_PENALTY_TIME));
+    }
+    #endregion
+
     // 게임이 끝나기 전에 서버가 먼저 매치를 끝냈는지 (콘솔의 매치 제한 시간이 게임 시간보다 짧을 때)
     private bool isEndedByServer = false;
 

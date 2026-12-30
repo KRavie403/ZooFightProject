@@ -105,6 +105,29 @@ public partial class MainMenuManager : MonoBehaviour
             matchInfotabList[i].gameObject.SetActive(false);
             //matchRecordTabList[i].gameObject.SetActive(false);
         }
+
+        if (BackEndMatchManager.GetInstance().GetMatchPenaltySeconds() > 0) StartCoroutine(ShowMatchPenalty());
+    }
+
+    // 탈주한 뒤에는 플레이 버튼을 막고 남은 시간을 보여 준다. 하던 경기로 돌아가는 재접속은 막지 않는다
+    private IEnumerator ShowMatchPenalty()
+    {
+        Button button = playBtn.GetComponent<Button>();
+        int left;
+        while ((left = BackEndMatchManager.GetInstance().GetMatchPenaltySeconds()) > 0)
+        {
+            // 재접속 버튼이 나왔거나 재접속 응답을 기다리는 중이면 버튼을 건드리지 않는다
+            if (!_isReconnect && !_isMatchDone)
+            {
+                button.interactable = false;
+                _matchingText.text = $"<size=36><color=#FFFFFF99>매칭 제한 {left / 60}:{left % 60:00}</color></size>";
+            }
+            yield return new WaitForSecondsRealtime(0.2f);
+        }
+
+        if (_isReconnect || _isMatchDone) yield break;
+        button.interactable = true;
+        _matchingText.text = "플레이";
     }
 
     private void OnSettingsButtonClick()
@@ -181,6 +204,9 @@ public partial class MainMenuManager : MonoBehaviour
 
     public async void StartMatchmaking()
     {
+        // 탈주 제한 중에는 어느 경로로도 새 매칭을 시작하지 않는다
+        if (BackEndMatchManager.GetInstance().GetMatchPenaltySeconds() > 0) return;
+
         _isMatchmaking = true;
 
         var matchManager = BackEndMatchManager.GetInstance();
@@ -461,6 +487,8 @@ public partial class MainMenuManager : MonoBehaviour
 
         _isReconnect = true;
         _matchingText.text = "경기 재접속하기";
+        // 탈주 제한으로 꺼 둔 버튼도 재접속할 때는 누를 수 있어야 한다
+        playBtn.GetComponent<Button>().interactable = true;
     }
 
     public void ReconnectInGameProcess()
