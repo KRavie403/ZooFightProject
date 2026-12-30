@@ -3147,6 +3147,13 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
     float curseEffectEndTime = 0.0f;
     Coroutine curseEffectRoutine = null;
+    const float curseTintFadeTime = 0.3f;
+    static readonly Color curseTintMultiply = new Color(0.42f, 0.31f, 0.63f);
+    static readonly Color curseTintAdd = new Color(0.05f, 0.025f, 0.12f);
+    // 깜빡일 때 오가는 연한 보라색과 한 번 깜빡이는 시간
+    static readonly Color curseTintLightMultiply = new Color(0.59f, 0.49f, 0.81f);
+    static readonly Color curseTintLightAdd = new Color(0.15f, 0.10f, 0.29f);
+    const float curseTintBlinkTime = 0.8f;
 
     /// <summary>
     /// time초 동안 저주에 걸린 이펙트를 보인다. 키 반전과 달리 다른 플레이어의 캐릭터에서도 재생한다
@@ -3169,10 +3176,23 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             ReverseEffectObj.SetActive(true);
         }
 
-        while (Time.time < curseEffectEndTime)
+        // 저주에 걸린 동안 캐릭터를 보라색으로 물들인다
+        CharacterTint tint = new CharacterTint(gameObject);
+        float tintRate = 0.0f;
+        float blinkTime = 0.0f;
+        // 경기가 끝나면 결과 연출에 남지 않게 바로 푼다
+        while (Time.time < curseEffectEndTime
+            && Gamemanager.Inst.GetGameState() != Gamemanager.GameState.Over
+            && Gamemanager.Inst.GetGameState() != Gamemanager.GameState.Result)
         {
+            float target = Mathf.Clamp01((curseEffectEndTime - Time.time) / curseTintFadeTime);
+            tintRate = Mathf.MoveTowards(tintRate, target, Time.deltaTime / curseTintFadeTime);
+            blinkTime += Time.deltaTime;
+            float light = 0.5f - 0.5f * Mathf.Cos(blinkTime / curseTintBlinkTime * 2.0f * Mathf.PI);
+            tint.Apply(Color.Lerp(curseTintMultiply, curseTintLightMultiply, light), Color.Lerp(curseTintAdd, curseTintLightAdd, light), tintRate);
             yield return null;
         }
+        tint.Clear();
 
         curseEffectRoutine = null;
         if (ReverseEffectObj != null)
