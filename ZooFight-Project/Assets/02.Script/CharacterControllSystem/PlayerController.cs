@@ -3129,13 +3129,36 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         // 반전 중에 다시 걸리면 더 늦게 끝나는 쪽까지 이어진다
         keyReverseEndTime = Mathf.Max(keyReverseEndTime, Time.time + time);
         if (keyReverseRoutine == null) keyReverseRoutine = StartCoroutine(GetKeyReverse());
+        PlayCurseEffect(time);
     }
     
     IEnumerator GetKeyReverse()
     {
         isKeyReverse = true;
 
-        // 키가 반전된 동안 발밑에 저주 이펙트를 반복 재생한다
+        while (Time.time < keyReverseEndTime)
+        {
+            yield return null;
+        }
+
+        isKeyReverse = false;
+        keyReverseRoutine = null;
+    }
+
+    float curseEffectEndTime = 0.0f;
+    Coroutine curseEffectRoutine = null;
+
+    /// <summary>
+    /// time초 동안 저주에 걸린 이펙트를 보인다. 키 반전과 달리 다른 플레이어의 캐릭터에서도 재생한다
+    /// </summary>
+    public void PlayCurseEffect(float time)
+    {
+        curseEffectEndTime = Mathf.Max(curseEffectEndTime, Time.time + time);
+        if (curseEffectRoutine == null) curseEffectRoutine = StartCoroutine(CurseEffect());
+    }
+
+    IEnumerator CurseEffect()
+    {
         // 이펙트가 풀에 등록되지 않았으면 이펙트 없이 진행한다
         GameObject ReverseEffectObj = EffectManager.Inst.effectPool != null
             ? EffectManager.Inst.effectPool.GetEffectObject(EffectCode.E_CurseScroll, transform, false)
@@ -3146,13 +3169,12 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             ReverseEffectObj.SetActive(true);
         }
 
-        while (Time.time < keyReverseEndTime)
+        while (Time.time < curseEffectEndTime)
         {
             yield return null;
         }
 
-        isKeyReverse = false;
-        keyReverseRoutine = null;
+        curseEffectRoutine = null;
         if (ReverseEffectObj != null)
         {
             EffectManager.Inst.effectPool.ReturnObject(ReverseEffectObj);

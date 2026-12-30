@@ -86,8 +86,12 @@ public class Item_CurseScroll : Items
             localPlayer.KeyReverse(Value1);
         }
 
-        // 저주 이펙트 출력 대기
-        //CuresEffectSetting();
+        // 저주 이펙트는 모든 클라이언트에서 적 팀 전원에게 보인다 (메시지 없이 각자 재생한다)
+        foreach (PlayerController player in FindObjectsOfType<PlayerController>())
+        {
+            if (player != myPlayer && player.myTeam == myPlayer.GetEnemyTeam()) player.PlayCurseEffect(Value1);
+        }
+
         // 저주 사운드 재생 대기
         //CurseSoundSetting();
 

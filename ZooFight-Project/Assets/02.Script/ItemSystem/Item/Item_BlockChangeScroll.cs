@@ -100,6 +100,9 @@ public class Item_BlockChangeScroll : Items
         enemyBlock.isChangeActive = true;
         myBlock.ForceDeGrab();
         enemyBlock.ForceDeGrab();
+        // 상자가 떠오르며 사라졌다가 바뀐 색으로 나타나는 연출. 지금 색으로 시작하도록 팀을 바꾸기 전에 부른다
+        BlockSwapMotion.Play(myBlock);
+        BlockSwapMotion.Play(enemyBlock);
         // 블럭 교환
         myBlock.ChangeBlockTeam();
         enemyBlock.ChangeBlockTeam();

@@ -114,6 +114,7 @@
 | KI-119 | `Server/UI&ServerTest/RoomUI.cs` (`CreateRoomResult`) | 매칭할 때마다 NRE가 한 번 난다. 대기방 화면(`readyRoomObject`)이 연결할 수 없는 private 필드라 늘 비어 있는데 켜려고 한다. 대기방 화면을 쓰지 않으므로 매칭에는 영향이 없고 Console에 오류만 남는다 | 플레이 로그 (2026-12-30) | 미해결 |
 | KI-120 | `Server/BackEnd/BackEndInGame.cs` (`OneOnOneRecord`) | 매치 모드가 `OneOnOne`이면 결과를 집계할 때 승리 팀(`VictoryTeam`)을 보지 않고 `GameEnd`의 세션 목록 순서대로 첫 번째를 승자, 두 번째를 패자로 올린다. 목록은 세션 번호 순이라 실제 승패와 반대로 기록될 수 있고, 무승부도 승패로 기록된다. 골 판정과 상대 팀 전원 이탈 모두 해당한다. 팀전(`TeamOnTeam`)은 `TeamRecord`가 승리 팀으로 나누므로 문제없다. 무승부 때는 `m_draws`가 null이라 결과 화면(`LoadUserName`)도 오류가 난다. 1:1도 `TeamRecord`로 나누게 하고, 서버가 두 사람에게 같은 팀 번호를 주면 세션 번호 순으로 나눈다(`SplitOneOnOneTeams`). 1:1 모드에서 서버가 주는 팀 번호는 확인하지 못했다 | 정적 확인 (2026-12-30) | 수정함 (2026-12-30, 플레이 확인 필요) |
 | KI-121 | `BattleSystems/BlockObject.cs`, `03.Prefab/Block/ColorBlock/Gift_Box_R·B.prefab` | 블록 교환 두루마리를 쓰면 두 팀 상자의 팀은 바뀌지만 상자 색은 그대로다. 색이 모델에 들어 있고 `RedBlock`/`BlueBlock`이 연결되어 있지 않다. 교환 이펙트가 사라지면 어느 상자가 우리 팀 것인지 색으로 알 수 없다. 두 프리팹에 빨강·파랑 재질을 연결하고, 팀이 바뀌면 몸통 재질을 바꾸게 했다(`BlockObject.ApplyTeamMaterial`) | 게임 씬 시험 (2026-12-30) | 수정함 (2026-12-30, 2인 플레이 확인 필요) |
+| KI-122 | `ItemSystem/Item/Item_CurseScroll.cs`, `PlayerController.cs` (`KeyReverse`) | 저주 이펙트가 저주에 걸린 본인 화면에서만 재생되어, 쓴 사람과 다른 플레이어 화면에서는 상대에게 아무 표시도 없었다. 키 반전과 이펙트를 나누고(`PlayCurseEffect`), 모든 클라이언트가 적 팀 전원에게 이펙트를 재생하게 했다 | 게임 씬 시험 (2026-12-31) | 수정함 (2026-12-31, 2인 플레이 확인 필요) |
 
 ## 3. 위험 요소 (당장 결함은 아니지만 변경 시 주의)
 
