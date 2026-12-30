@@ -317,7 +317,8 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
             {
                 case ItemCode.Bomb:
                     PushedOut(component.transform.position, component.GetComponent<Item_Bomb>().Value3, 10.0f);
-                    GetDamaged(component.GetComponent<Item_Bomb>().Value1);
+                    // 같은 팀이 던진 폭탄에는 피해 없이 밀려나기만 한다
+                    if (!item.IsUsedByTeamOf(this)) GetDamaged(component.GetComponent<Item_Bomb>().Value1);
                     PlayHit();
                     break;
                 case ItemCode.BananaTrap:
@@ -1185,6 +1186,17 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         if (dir.sqrMagnitude < 0.01f) return 0.0f;
         if (!CastBody(dir, dist + pushSkin, out RaycastHit hit)) return dist;
         return Mathf.Clamp(hit.distance - pushSkin, 0.0f, dist);
+    }
+
+    /// <summary>
+    /// 바라보는 반대쪽으로 dist만큼 물러난다 (휘핑기 반동). 벽·블록·다른 캐릭터 앞에서 멈추고, 조작과 상태는 그대로 둔다
+    /// </summary>
+    public void Recoil(float dist)
+    {
+        Vector3 back = -transform.forward;
+        back.y = 0.0f;
+        back.Normalize();
+        transform.position += back * LimitForcedMove(back, dist);
     }
 
     /// <summary>

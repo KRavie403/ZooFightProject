@@ -439,9 +439,10 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     }
 
     /// <summary>
-    /// 범위 안의 적 팀 플레이어를 모두 찾는 함수. 사용자 본인과 같은 팀은 제외하고, 콜라이더가 여러 개여도 한 번만 넣는다
+    /// 범위 안의 적 팀 플레이어를 모두 찾는 함수. 사용자 본인과 같은 팀은 제외하고, 콜라이더가 여러 개여도 한 번만 넣는다.
+    /// includeAllies이면 사용자 본인만 빼고 같은 팀도 찾는다
     /// </summary>
-    protected List<PlayerController> ScanEnemies(float range)
+    protected List<PlayerController> ScanEnemies(float range, bool includeAllies = false)
     {
         List<PlayerController> targets = new List<PlayerController>();
         if (myPlayer == null) return targets;
@@ -456,11 +457,19 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             PlayerController target = comp as PlayerController;
             if (target == null) continue;
             if (target == myPlayer) continue;
-            if (target.myTeam != enemyTeam) continue;
+            if (!includeAllies && target.myTeam != enemyTeam) continue;
             if (!targets.Contains(target)) targets.Add(target);
         }
 
         return targets;
+    }
+
+    /// <summary>
+    /// target이 이 아이템을 쓴 사람과 같은 팀인지
+    /// </summary>
+    public bool IsUsedByTeamOf(PlayerController target)
+    {
+        return myPlayer != null && target != null && myPlayer.myTeam == target.myTeam;
     }
 
     // 총류 아이템의 발사 높이 (캐릭터 몸 가운데)
@@ -469,9 +478,10 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     protected Vector3 ShootOrigin => myPlayer.transform.position + Vector3.up * shootHeight * myPlayer.SizeRate;
 
     /// <summary>
-    /// 캐릭터 정면으로 length까지, 반경 radius 안에 있는 적을 모두 찾는다. 벽이나 블록에 가려진 적은 제외한다
+    /// 캐릭터 정면으로 length까지, 반경 radius 안에 있는 적을 모두 찾는다. 벽이나 블록에 가려진 적은 제외한다.
+    /// includeAllies이면 사용자 본인만 빼고 같은 팀도 찾는다
     /// </summary>
-    protected List<PlayerController> ScanEnemiesAhead(float length, float radius)
+    protected List<PlayerController> ScanEnemiesAhead(float length, float radius, bool includeAllies = false)
     {
         List<PlayerController> targets = new List<PlayerController>();
         if (myPlayer == null) return targets;
@@ -482,7 +492,8 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         foreach (Collider col in Physics.OverlapCapsule(origin, origin + forward * length, radius))
         {
             PlayerController target = col.GetComponentInParent<PlayerController>();
-            if (target == null || target == myPlayer || target.myTeam != enemyTeam || targets.Contains(target)) continue;
+            if (target == null || target == myPlayer || targets.Contains(target)) continue;
+            if (!includeAllies && target.myTeam != enemyTeam) continue;
 
             Vector3 toTarget = target.transform.position + Vector3.up * shootHeight * target.SizeRate - origin;
             // 캡슐의 둥근 끝이 뒤쪽까지 닿으므로 정면의 적만 남긴다
@@ -491,6 +502,38 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
             targets.Add(target);
         }
         return targets;
+    }
+
+    /// <summary>
+    /// 캐릭터 정면으로 length까지, 반경 radius 안에 있고 다른 것에 가려지지 않은 블록을 앞쪽으로 dist만큼 민다.
+    /// 블록은 캐릭터를 향한 면의 축으로만 밀리고, 벽이나 다른 블록, 캐릭터에 막히면 그 앞에서 멈춘다.
+    /// 옮긴 위치를 BlockObject가 전송하므로 사용자 본인의 클라이언트에서만 부른다
+    /// </summary>
+    protected void PushBlocksAhead(float length, float radius, float dist)
+    {
+        Vector3 origin = ShootOrigin;
+        Vector3 forward = myPlayer.transform.forward;
+        HashSet<BlockObject> pushed = new HashSet<BlockObject>();
+        foreach (Collider col in Physics.OverlapCapsule(origin, origin + forward * length, radius, ~0, QueryTriggerInteraction.Ignore))
+        {
+            BlockObject block = col.GetComponentInParent<BlockObject>();
+            if (block == null || !pushed.Add(block)) continue;
+            // 다른 클라이언트가 옮기는 중인 블록은 그쪽 위치를 따른다
+            if (!block.CanBePushedBy(myPlayer) || block.IsNetMoving) continue;
+
+            Bounds bounds = block.GetGrabBounds();
+            // 딛고 선 블록이나 머리 위의 블록은 밀지 않는다
+            if (origin.y <= bounds.min.y || origin.y >= bounds.max.y) continue;
+            Vector3 pushDir = -PushPose.GetFaceNormal(bounds, origin);
+            if (Vector3.Dot(forward, pushDir) < 0.7f) continue;
+
+            Vector3 toBlock = bounds.ClosestPoint(origin) - origin;
+            if (Vector3.Dot(toBlock, forward) < 0.0f) continue;
+            // 앞의 벽이나 다른 블록에 가려졌으면 바람이 닿지 않는다
+            if (GetClearDistance(origin, toBlock.normalized, toBlock.magnitude) < toBlock.magnitude - 0.05f) continue;
+
+            block.PushMove(pushDir * block.GetMovableDistance(pushDir, dist, null));
+        }
     }
 
     /// <summary>

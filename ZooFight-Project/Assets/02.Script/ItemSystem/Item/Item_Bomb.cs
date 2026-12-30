@@ -9,7 +9,7 @@ using UnityEngine;
 /// Value 3 폭발범위
 /// Value 4 폭탄 속도
 /// Value 5 사거리
-/// 캐릭터만 밀려남 블럭은 밀려나지않음
+/// 캐릭터만 밀려남 블럭은 밀려나지않음. 같은 팀은 피해 없이 밀려나기만 하고, 던진 사람은 맞지 않는다
 /// <param name="Value1">데미지</param>
 /// </summary>
 public class Item_Bomb : Items ,IHitScanner
@@ -159,13 +159,13 @@ public class Item_Bomb : Items ,IHitScanner
     }
 
     /// <summary>
-    /// 터진다. 반경 Value3 안의 적 모두에게 Hit을 호출한다 (피해와 밀려남은 PlayerController.Hit)
+    /// 터진다. 반경 Value3 안의 캐릭터 모두(던진 사람 제외)에게 Hit을 호출한다 (피해와 밀려남은 PlayerController.Hit)
     /// </summary>
     void Explode()
     {
         BombExplosionEffect();
         BombExplosionSound();
-        foreach (PlayerController target in ScanEnemies(Value3))
+        foreach (PlayerController target in ScanEnemies(Value3, true))
         {
             ((IHitScanTarget)target).Hit(this);
         }

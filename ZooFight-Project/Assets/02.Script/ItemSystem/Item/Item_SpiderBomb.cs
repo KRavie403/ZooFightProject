@@ -20,6 +20,9 @@ public class Item_SpiderBomb : Items
 
     EffectPlayer myEffect;
 
+    // 고정된 블록에 씌울 거미줄 재질
+    [SerializeField] Material blockWebMaterial;
+
     protected override void Awake()
     {
         base.Awake();
@@ -97,7 +100,7 @@ public class Item_SpiderBomb : Items
             BlockObject block = col.GetComponentInParent<BlockObject>();
             if (block == null || !locked.Add(block)) continue;
 
-            block.LockBlock(Value2, lockTeam);
+            block.LockBlock(Value2, lockTeam, blockWebMaterial);
         }
         Debug.Log($"{gameObject.name} lock {locked.Count} blocks for {lockTeam}");
     }

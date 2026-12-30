@@ -71,6 +71,7 @@ MonoBehaviour:
   bodyClearRadius: 0.235
   bodyClearCenter: {x: 0, y: 0.24, z: 0}
   gripDirection: {x: -0.75, y: 0.45, z: -0.5}
+  blockWebMaterial: {fileID: 2100000, guid: da0f5e5b043765a48818e739da99b4b5, type: 2}
 --- !u!1001 &2902408076521627375
 PrefabInstance:
   m_ObjectHideFlags: 0

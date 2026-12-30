@@ -370,6 +370,7 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     // 고정이 끝나는 시각(Time.time 기준)과 잡기가 금지된 팀
     float lockEndTime = 0.0f;
     Team lockedTeam = Team.NotSetting;
+    BlockWeb web = null;
 
     /// <summary>
     /// time초 동안 lockTeam 팀 플레이어가 이 블럭을 잡지 못하게 고정하는 함수
@@ -377,12 +378,15 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
     /// </summary>
     /// <param name="time">고정 시간</param>
     /// <param name="lockTeam">잡기가 금지되는 팀</param>
-    public void LockBlock(float time, Team lockTeam)
+    /// <param name="webMaterial">고정된 동안 블록에 씌울 거미줄 재질. 없으면 씌우지 않는다</param>
+    public void LockBlock(float time, Team lockTeam, Material webMaterial = null)
     {
         if (time <= 0.0f) return;
 
         lockedTeam = lockTeam;
         lockEndTime = Mathf.Max(lockEndTime, Time.time + time);
+        if (web != null) web.SetEndTime(lockEndTime);
+        else if (webMaterial != null) web = BlockWeb.Create(this, webMaterial, lockEndTime);
 
         if (myPlayer != null && myPlayer.myTeam == lockTeam)
         {
@@ -609,6 +613,11 @@ public class BlockObject : MonoBehaviour , IBlock , IObjectId
         SendBlockStop();
     }
     #endregion
+
+    /// <summary>
+    /// 다른 클라이언트가 옮기는 중인지
+    /// </summary>
+    public bool IsNetMoving => hasNetTarget;
 
     /// <summary>
     /// 다른 클라이언트가 옮기는 중이고, 지금 dir 쪽으로 따라가고 있는지
