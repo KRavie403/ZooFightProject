@@ -116,6 +116,15 @@ public class Route_Arc : Route , IRoute
         return start + dir * (dist * rate) + Vector3.up * (dist * Mathf.Sin(rate));
     }
 
+    /// <summary>
+    /// 중력에 끌려 떨어지는 포물선. 높이와 거리는 GetPoint와 같고, rate가 PI를 넘으면 던진 높이 아래로 계속 떨어진다
+    /// </summary>
+    public static Vector3 GetFallPoint(Vector3 start, Vector3 dir, float dist, float rate)
+    {
+        float t = rate / Mathf.PI;
+        return start + dir * (dist * rate) + Vector3.up * (dist * 4.0f * t * (1.0f - t));
+    }
+
     public IEnumerator RouteMaker2(Transform Target,Vector3 Dir,float Speed,float Dist, UnityAction e = null)
     {
         float duringTime = 0;
@@ -127,7 +136,6 @@ public class Route_Arc : Route , IRoute
         Vector3 pos = Vector3.zero;
 
         float WholeTime = Dist / Speed;
-        float StartHeight = Target.position.y;
 
         // 종료 판정은 던질 때마다 새로 시작한다 (Route_Arc 하나를 모든 던지기가 함께 쓰므로 필드 isEnd를 쓰면 첫 던지기 뒤로는 바로 끝난다)
         bool isRouteEnd = false;
@@ -138,7 +146,8 @@ public class Route_Arc : Route , IRoute
         {
             duringTime += Time.deltaTime;
 
-            pos = GetPoint(StartPos, dir, Dist, duringTime / WholeTime);
+            float rate = duringTime / WholeTime;
+            pos = item != null ? item.GetThrowPoint(StartPos, dir, Dist, rate) : GetPoint(StartPos, dir, Dist, rate);
 
             // 벽이나 블록에 닿으면 거기서 멈춘다
             if (item != null && item.TryStopThrow(lastPos, pos, out Vector3 stopPos))
@@ -150,7 +159,7 @@ public class Route_Arc : Route , IRoute
             Target.position = pos;
 
             // 지면보다 낮아지면 멈추게하기
-            if(Target.position.y < StartHeight)
+            if(rate >= (item != null ? item.ThrowEndRate : Mathf.PI))
             {
                 isRouteEnd = true;
             }

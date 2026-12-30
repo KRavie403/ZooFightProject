@@ -450,6 +450,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
 
         UpdateUpperBodyLayer();
         UpdateRunDust();
+        UpdateSlideMotion();
 
     }
     protected override void LateUpdate()
@@ -1149,12 +1150,15 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         //StartCoroutine(CharacterSlide(dir, dist, Speed, e));   
     }
 
+    // 밟자마자 발이 앞으로 빠지도록 Slide 클립의 앞부분을 건너뛴다 (클립 길이 비율)
+    const float slideStartTime = 0.08f;
+
     /// <summary>
     /// Slide 함수의 동적 연출을 담당하는 함수
     /// </summary>
     /// <param name="dir">밀려나는 방향</param>
     /// <param name="Dist">밀려나는 거리</param>
-    /// <param name="Speed">밀려나는 속도</param>
+    /// <param name="Speed">평균 속도. 처음에는 두 배로 빠르게 미끄러지고 점점 느려져 멈춘다</param>
     /// <param name="e">행동종료후 동작</param>
     /// <returns></returns>
     public IEnumerator CharacterSlide(Vector3 dir, float Dist,float Speed, UnityAction e = null)
@@ -1165,13 +1169,18 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         newDir.Normalize();
 
         myAnim.SetBool("IsSlide", true);
-        myAnim.SetTrigger("Sliding");
+        CrossFadeBaseState("Slide", slideStartTime);
 
-        while (duringTime < Dist/Speed)
+        float slideTime = Dist / Speed;
+        float moved = 0.0f;
+        while (duringTime < slideTime)
         {
             duringTime += Time.deltaTime;
             //CharacterMove(false, dir.x, dir.z);
-            transform.position += newDir * LimitForcedMove(newDir, Speed * Time.deltaTime);
+            float left = 1.0f - Mathf.Clamp01(duringTime / slideTime);
+            float target = Dist * (1.0f - left * left);
+            transform.position += newDir * LimitForcedMove(newDir, target - moved);
+            moved = target;
             yield return null;
         }
         
@@ -1995,7 +2004,7 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
     IEnumerator ShowRemoteSlip(float time)
     {
         myAnim.SetBool("IsSlide", true);
-        myAnim.SetTrigger("Sliding");
+        CrossFadeBaseState("Slide", slideStartTime);
         yield return new WaitForSeconds(time);
         myAnim.SetBool("IsSlide", false);
     }
@@ -3206,17 +3215,30 @@ public class PlayerController : MovementController, IHitScanTarget , IHitScanner
         }
     }
 
+    // 미끄러질 때 넘어지는 모션을 느리게 재생한다 (배속)
+    const float slideMotionSpeed = 0.55f;
+
+    /// <summary>
+    /// 미끄러지는 동안만 모션을 느리게 한다. 도중에 끊겨도(폭탄에 밀려남) 다음 프레임에 원래 속도로 돌아온다
+    /// </summary>
+    void UpdateSlideMotion()
+    {
+        if (myAnim == null || myAnim.runtimeAnimatorController == null) return;
+        float speed = myAnim.GetBool("IsSlide") ? slideMotionSpeed : 1.0f;
+        if (myAnim.speed != speed) myAnim.speed = speed;
+    }
+
     GameObject runDust;
     ParticleSystem[] runDustParticles;
 
     /// <summary>
-    /// 땅에서 달리는 동안 발밑에 먼지를 낸다. 파티클이 이동 거리에 따라 나오므로 켜고 끄기만 한다.
+    /// 땅에서 달리거나 바나나에 미끄러지는 동안 발밑에 먼지를 낸다. 파티클이 이동 거리에 따라 나오므로 켜고 끄기만 한다.
     /// 달리며 블록을 밀 때는 모션이 걷기(Walking)이므로 IsRunning이 아니라 IsRunActive로 판단한다
     /// </summary>
     void UpdateRunDust()
     {
         if (myAnim == null || myAnim.runtimeAnimatorController == null) return;
-        bool isEmitting = myAnim.GetBool("IsMoving") && IsRunActive && !isJump;
+        bool isEmitting = (myAnim.GetBool("IsMoving") && IsRunActive && !isJump) || myAnim.GetBool("IsSlide");
 
         if (runDust == null)
         {

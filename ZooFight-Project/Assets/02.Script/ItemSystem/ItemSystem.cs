@@ -89,7 +89,9 @@ public class ItemSystem : Singleton<ItemSystem>
         {
             ItemKeys.Add(ItemBase[i].myCode,ItemBase[i]);
         }
-        ItemKeys[ItemCode.BananaTrap].Value1 = 3;
+        // 미끄러지는 평균 속도와 거리
+        ItemKeys[ItemCode.BananaTrap].Value1 = 1.6f;
+        ItemKeys[ItemCode.BananaTrap].Value3 = 1.8f;
     }
 
     // Update is called once per frame

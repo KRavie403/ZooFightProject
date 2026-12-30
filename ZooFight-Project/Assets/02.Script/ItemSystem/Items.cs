@@ -605,6 +605,25 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
     // 벽이나 블록 옆면에 맞은 자리에서 터지는지. false면 그 앞 바닥에 떨어진다 (바나나, 거미줄 폭탄)
     protected virtual bool IsExplodingAtWall => false;
 
+    // 중력에 끌려 바닥까지 떨어지는지. false면 던진 높이로 돌아온 자리에서 멈춘다 (바나나)
+    protected virtual bool IsFalling => false;
+
+    // 바닥까지 떨어지는 아이템이 바닥을 못 찾았을 때(맵 밖) 멈추는 지점. 바닥이 있으면 그 전에 닿아 멈춘다
+    const float fallEndRate = Mathf.PI * 1.5f;
+
+    /// <summary>
+    /// 던지기 경로가 끝나는 지점 (Route_Arc의 rate)
+    /// </summary>
+    public float ThrowEndRate => IsFalling ? fallEndRate : Mathf.PI;
+
+    /// <summary>
+    /// 던진 아이템이 지나는 위치. 실제 던지기(Route_Arc)와 미리보기가 함께 쓴다
+    /// </summary>
+    public Vector3 GetThrowPoint(Vector3 start, Vector3 forward, float dist, float rate)
+    {
+        return IsFalling ? Route_Arc.GetFallPoint(start, forward, dist, rate) : Route_Arc.GetPoint(start, forward, dist, rate);
+    }
+
     // 던진 아이템이 벽이나 블록 옆면에 맞아 멈췄는지 (바닥이나 블록 윗면에 착지하면 false)
     bool isThrowBlocked = false;
 
@@ -687,16 +706,17 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         Vector3 start = transform.position + offset;
         float radius = BodyRadius;
         int last = path.Length - 1;
-        float endRate = Mathf.PI;
-        Vector3 center = Route_Arc.GetPoint(start, forward, Value4, endRate);
+        float wholeRate = ThrowEndRate;
+        float endRate = wholeRate;
+        Vector3 center = GetThrowPoint(start, forward, Value4, endRate);
         bool isBlocked = false;
         Vector3 from = start;
         for (int i = 1; i <= last; i++)
         {
-            Vector3 to = Route_Arc.GetPoint(start, forward, Value4, Mathf.PI * i / last);
+            Vector3 to = GetThrowPoint(start, forward, Value4, wholeRate * i / last);
             if (TryGetThrowStop(from, to, radius, out Vector3 stop, out RaycastHit hit))
             {
-                endRate = Mathf.PI * (i - 1 + Vector3.Distance(from, stop) / Vector3.Distance(from, to)) / last;
+                endRate = wholeRate * (i - 1 + Vector3.Distance(from, stop) / Vector3.Distance(from, to)) / last;
                 center = stop;
                 isBlocked = !IsOnGround(stop, radius);
                 landing.hasContact = isBlocked;
@@ -707,7 +727,7 @@ public class Items : ItemProperty , IItems , IEffect ,IObjectId
         }
         for (int i = 0; i < last; i++)
         {
-            path[i] = Route_Arc.GetPoint(start, forward, Value4, endRate * i / last);
+            path[i] = GetThrowPoint(start, forward, Value4, endRate * i / last);
         }
         path[last] = center;
 

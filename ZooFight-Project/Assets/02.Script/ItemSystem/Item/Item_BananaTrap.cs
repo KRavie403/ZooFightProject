@@ -27,6 +27,15 @@ public class Item_BananaTrap : Items , IHitScanner
     GameObject ActivedObj;
 
 
+    const float spinSpeed = 540.0f;     // 날아가며 도는 속도 (도/초)
+    const float bounceTime = 0.25f;     // 떨어져서 튀는 시간
+    const float bounceHeight = 0.15f;
+    // 던지기 전 모델의 자리와 각도
+    Vector3 modelPosition;
+    Quaternion modelRotation;
+    Vector3 peelPosition;
+    bool isSpinning = false;
+
     EffectCode myEffectCode = EffectCode.E_BananaTrap;
 
     [SerializeField]
@@ -184,6 +193,14 @@ public class Item_BananaTrap : Items , IHitScanner
             });
         AudioManager.Inst.PlayCharacterSound("CharacterThrow", transform.position);
         //myPlayer.SetState()
+        // 날아가는 동안 던진 방향으로 빙글빙글 돈다
+        Transform model = NonActiveObj.transform;
+        modelPosition = model.localPosition;
+        modelRotation = model.localRotation;
+        peelPosition = ActivedObj.transform.localPosition;
+        isSpinning = true;
+        Vector3 spinAxis = Vector3.Cross(Vector3.up, dir).normalized;
+        MeshRenderer modelMesh = NonActiveObj.GetComponentInChildren<MeshRenderer>();
         float duringTime = 0;
         myHitScanner.SetScanActive(true);
 
@@ -194,10 +211,14 @@ public class Item_BananaTrap : Items , IHitScanner
 
             if (!isMoveEnd)
             {
+                if (modelMesh != null) model.RotateAround(modelMesh.bounds.center, spinAxis, spinSpeed * Time.deltaTime);
                 yield return null;
                 continue;
             }
             duringTime += Time.deltaTime;
+            // 바닥에 떨어지면 껍질이 살짝 튀었다가 놓인다
+            float bounce = Mathf.Clamp01(duringTime / bounceTime);
+            ActivedObj.transform.localPosition = peelPosition + Vector3.up * (bounceHeight * 4.0f * bounce * (1.0f - bounce));
             // 유지시간 체크
 
             Logger.Log($"test3: banana trap on");
@@ -227,7 +248,15 @@ public class Item_BananaTrap : Items , IHitScanner
     public override void ItemEnd()
     {
         base.ItemEnd();
-        
+
+        // 날아가다 반납돼도 다음에 들 때 모델이 돌아가 있거나 떠 있지 않게 한다
+        if (isSpinning)
+        {
+            NonActiveObj.transform.localPosition = modelPosition;
+            NonActiveObj.transform.localRotation = modelRotation;
+            ActivedObj.transform.localPosition = peelPosition;
+            isSpinning = false;
+        }
         NonActiveObj.SetActive (true);
         ActivedObj.SetActive (false);
 
@@ -254,6 +283,9 @@ public class Item_BananaTrap : Items , IHitScanner
 
     // 바나나는 밟아야 걸리므로 놓일 자리만 작게 보여 준다
     protected override float ThrowRange => 0.3f;
+
+    // 바닥에 닿을 때까지 떨어진다
+    protected override bool IsFalling => true;
 
     // 던지는 아이템은 같은 던지기 모션을 쓴다
     protected override void PlayUseMotion()
